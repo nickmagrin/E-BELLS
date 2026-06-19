@@ -1,0 +1,7 @@
+{
+  "name": "MotoreStepper",
+  "version": "1.0.0",
+  "description": "Logica di calcolo rampa e controllo oscillazione isocrona per motore stepper di campanile (separata in parte pura testabile e parte hardware).",
+  "frameworks": "arduino",
+  "platforms": "atmelavr"
+}
