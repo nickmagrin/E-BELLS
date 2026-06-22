@@ -2,6 +2,21 @@
 
 Firmware Arduino per la motorizzazione di un campanile in miniatura con motori stepper e CNC shield (banco di prova su Arduino Uno, progettato per scalare fino a 6 campane su Arduino Mega).
 
+## Storia del progetto
+
+Il progetto nasce nel 20?? dalla passione di Michele per le campane ed in particolare per il sistema alla veronese.
+
+La prima versione del campanile aveva 6 campane, suonabili a corda o con marteletti comandati da una tastiera fissata su un lato de lcampanile stesso.
+
+Successivamente Michele ha voluto aggiungere 3 campane, aumentando l'altezza del campanile con l'aggiunta di una cella campanaria.
+
+Nel frattempo erano iniziate alcune prove di elettrificazione di una delle campane, con motore Nema 17 e scheda Arduino UNO, con la preziosa collaborazione del cugino di Michele, ????, che ha realizzato una prima implementazione del software di controllo (non versionata in questa repository).
+
+Questa nuova fase di lavoro ha come punto di partenza quella prima realizzazione software, con l'introduzione di alcuni elementi evolutivi (ed altri in futuro...)
+1. adozione di un modello fisico di riferimento il più possibile vicino alla cinematica reale di un sistema di campane
+2. introduzione, per il controllo di ogni campana, di pulsanti e led per SALITA, CONCERTO, DISCESA, DISTESA
+3. associazioni tra gruppi di pulsanti e campane facilmente configurabili, per predisporsi a futura migrazione ad Arduino MEGA (6 campane mosse da 6 motori Nema 17 o Nema 23).
+
 ## Funzionamento
 
 Il firmware simula la fisica di un pendolo non lineare (serie di Lindstedt) e traduce l'angolo calcolato in passi motore in tempo reale. La campana parte da riposo e può essere portata in quattro modalità via pulsante:
