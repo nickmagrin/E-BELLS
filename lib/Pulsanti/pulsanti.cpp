@@ -1,98 +1,81 @@
 #include "pulsanti.h"
 
 static const unsigned long DEBOUNCE_MS = 50;
+
 static PulsantiCallbacks _cb;
-
-static const uint8_t PIN_BTN[4] = {PIN_BTN_1, PIN_BTN_2, PIN_BTN_3, PIN_BTN_4};
-static const uint8_t PIN_LED[4] = {PIN_LED_1, PIN_LED_2, PIN_LED_3, PIN_LED_4};
-
-struct StatoPulsante {
-    bool raw;
-    bool confermato;
-    unsigned long tCambio;
-};
-
-struct StatoBlink {
-    bool attivo;
-    bool infinito;         // se true, non scade mai (spento solo da spegniLed)
-    bool riaccendi;        // se true, al termine del blink il LED torna acceso fisso
-    unsigned long periodo; // semi-periodo in ms
-    unsigned long fine;
-    unsigned long ultimoToggle;
-    bool ledOn;
-};
-
-static StatoPulsante btn[4];
-static StatoBlink    blink[4];
+static GruppoPulsanti*   _g = nullptr;
 
 // ------------------------------------------------------------------ init ---
 
-void pulsantiInit(PulsantiCallbacks cb) {
+void pulsantiInit(GruppoPulsanti* gruppo, PulsantiCallbacks cb) {
+    _g  = gruppo;
     _cb = cb;
 
     for (int i = 0; i < 4; i++) {
-        pinMode(PIN_BTN[i], INPUT_PULLUP);
-        pinMode(PIN_LED[i], OUTPUT);
-        digitalWrite(PIN_LED[i], LOW);
-        btn[i]   = {HIGH, HIGH, 0};
-        blink[i] = {false, false, false, PERIODO_BLINK_MS, 0, 0, false};
+        pinMode(_g->pinBtn[i], INPUT_PULLUP);
+        pinMode(_g->pinLed[i], OUTPUT);
+        digitalWrite(_g->pinLed[i], LOW);
+        _g->statoPulsante[i] = {HIGH, HIGH, 0};
+        _g->statoBlink[i]    = {false, false, false, PERIODO_BLINK_MS, 0, 0, false};
     }
 }
 
 // ----------------------------------------------------------------- LED API ---
 
 void accendiLed(uint8_t i) {
-    if (i >= 4) return;
-    blink[i].attivo   = false;
-    blink[i].infinito = false;
-    blink[i].riaccendi = false;
-    digitalWrite(PIN_LED[i], HIGH);
+    if (!_g || i >= 4) return;
+    _g->statoBlink[i].attivo    = false;
+    _g->statoBlink[i].infinito  = false;
+    _g->statoBlink[i].riaccendi = false;
+    digitalWrite(_g->pinLed[i], HIGH);
 }
 
 void avviaBlinkLed(uint8_t i) {
-    if (i >= 4) return;
+    if (!_g || i >= 4) return;
     unsigned long now = millis();
-    blink[i] = {true, false, false, PERIODO_BLINK_MS, now + DURATA_BLINK_MS, now, true};
-    digitalWrite(PIN_LED[i], HIGH);
+    _g->statoBlink[i] = {true, false, false, PERIODO_BLINK_MS, now + DURATA_BLINK_MS, now, true};
+    digitalWrite(_g->pinLed[i], HIGH);
 }
 
 void avviaBlinkInfinito(uint8_t i) {
-    if (i >= 4) return;
+    if (!_g || i >= 4) return;
     unsigned long now = millis();
-    blink[i] = {true, true, false, PERIODO_BLINK_MS, 0, now, true};
-    digitalWrite(PIN_LED[i], HIGH);
+    _g->statoBlink[i] = {true, true, false, PERIODO_BLINK_MS, 0, now, true};
+    digitalWrite(_g->pinLed[i], HIGH);
 }
 
 void avviaBlinkErrore(uint8_t i, bool riaccendiDopo) {
-    if (i >= 4) return;
+    if (!_g || i >= 4) return;
     unsigned long now = millis();
-    blink[i] = {true, false, riaccendiDopo, PERIODO_ERRORE_MS, now + DURATA_ERRORE_MS, now, true};
-    digitalWrite(PIN_LED[i], HIGH);
+    _g->statoBlink[i] = {true, false, riaccendiDopo, PERIODO_ERRORE_MS, now + DURATA_ERRORE_MS, now, true};
+    digitalWrite(_g->pinLed[i], HIGH);
 }
 
 void spegniLed(uint8_t i) {
-    if (i >= 4) return;
-    blink[i].attivo    = false;
-    blink[i].infinito  = false;
-    blink[i].riaccendi = false;
-    digitalWrite(PIN_LED[i], LOW);
+    if (!_g || i >= 4) return;
+    _g->statoBlink[i].attivo    = false;
+    _g->statoBlink[i].infinito  = false;
+    _g->statoBlink[i].riaccendi = false;
+    digitalWrite(_g->pinLed[i], LOW);
 }
 
 // --------------------------------------------------------------- aggiorna ---
 
 void aggiornaPulsanti() {
+    if (!_g) return;
     unsigned long now = millis();
 
     for (int i = 0; i < 4; i++) {
-        bool lettura = digitalRead(PIN_BTN[i]);
+        bool lettura = digitalRead(_g->pinBtn[i]);
 
-        if (lettura != btn[i].raw) {
-            btn[i].raw     = lettura;
-            btn[i].tCambio = now;
+        if (lettura != _g->statoPulsante[i].raw) {
+            _g->statoPulsante[i].raw     = lettura;
+            _g->statoPulsante[i].tCambio = now;
         }
-        if ((now - btn[i].tCambio) >= DEBOUNCE_MS && btn[i].raw != btn[i].confermato) {
-            btn[i].confermato = btn[i].raw;
-            if (btn[i].confermato == LOW) {
+        if ((now - _g->statoPulsante[i].tCambio) >= DEBOUNCE_MS &&
+            _g->statoPulsante[i].raw != _g->statoPulsante[i].confermato) {
+            _g->statoPulsante[i].confermato = _g->statoPulsante[i].raw;
+            if (_g->statoPulsante[i].confermato == LOW) {
                 if (i == 0 && _cb.onPulsante1) _cb.onPulsante1();
                 if (i == 1 && _cb.onPulsante2) _cb.onPulsante2();
                 if (i == 2 && _cb.onPulsante3) _cb.onPulsante3();
@@ -101,18 +84,17 @@ void aggiornaPulsanti() {
         }
     }
 
-    // Aggiornamento blink non-bloccante
     for (int i = 0; i < 4; i++) {
-        if (!blink[i].attivo) continue;
+        StatoBlink& b = _g->statoBlink[i];
+        if (!b.attivo) continue;
 
-        if (!blink[i].infinito && now >= blink[i].fine) {
-            blink[i].attivo = false;
-            // Dopo il blink: LED torna acceso se era in corso un'azione, spento altrimenti
-            digitalWrite(PIN_LED[i], blink[i].riaccendi ? HIGH : LOW);
-        } else if ((now - blink[i].ultimoToggle) >= blink[i].periodo) {
-            blink[i].ledOn = !blink[i].ledOn;
-            digitalWrite(PIN_LED[i], blink[i].ledOn ? HIGH : LOW);
-            blink[i].ultimoToggle = now;
+        if (!b.infinito && now >= b.fine) {
+            b.attivo = false;
+            digitalWrite(_g->pinLed[i], b.riaccendi ? HIGH : LOW);
+        } else if ((now - b.ultimoToggle) >= b.periodo) {
+            b.ledOn = !b.ledOn;
+            digitalWrite(_g->pinLed[i], b.ledOn ? HIGH : LOW);
+            b.ultimoToggle = now;
         }
     }
 }

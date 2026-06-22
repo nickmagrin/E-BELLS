@@ -13,7 +13,7 @@ enum FaseOperativa {
     REGIME        // A costante: nessuna spinta, nessuno smorzamento (CONCERTO)
 };
 
-// Parametri fisici e geometrici passati una sola volta in setup().
+// Parametri fisici e geometrici derivati da ConfigCampana in setup().
 struct ConfigFisica {
     float         omega0;
     float         aIniziale;
@@ -23,49 +23,65 @@ struct ConfigFisica {
     float         incrementoA;
     float         kSmorzamentoNaturale;
     float         kSmorzamentoForzato;
-    float         passiPerRad;          // = PASSI_GIRO * RAPPORTO / (2*PI)
+    float         passiPerRad;          // = passiGiroMotore * rapportoRiduzione / (2*PI)
     unsigned long intervalloMinStepUs;
+};
+
+// Stato runtime completo di un motore stepper + fisica associata.
+// Un'istanza per ogni campana: motori[] in main.cpp.
+struct IstanzaMotore {
+    // Hardware (pin CNC shield per questa campana)
+    uint8_t       pinStep;
+    uint8_t       pinDir;
+    uint8_t       pinEn;
+    // Configurazione fisica (copiata da ConfigCampana in setup)
+    ConfigFisica  cfg;
+    // Stato runtime
+    FaseOperativa faseOperativa;
+    float         A;
+    float         faseAngolare;
+    float         theta;
+    float         thetaPrec;
+    long          stepAttuale;
+    long          stepTarget;
+    unsigned long tPrec_us;
+    unsigned long tUltimoStep;
 };
 
 // ============================================================================
 // LOGICA PURA — nessuna dipendenza da pin/delay, testabile senza hardware
 // ============================================================================
 
-// Frequenza angolare del pendolo in funzione dell'ampiezza (serie di Lindstedt).
 float omegaDaAmpiezza(float omega0, float ampiezza);
-
-// Tratto di percorso coperto all'interno della zona [-limite, +limite].
 float trattoPercorsoNellaZonaSpinta(float theta1, float theta2, float limite);
-
-// Clamp in virgola mobile.
 float constrainFloat(float x, float minimo, float massimo);
 
 // ============================================================================
 // LOGICA HARDWARE — richiede pin configurati e Arduino runtime
 // ============================================================================
 
-void motoreStepperInit();
-void motoreFisicaConfigura(const ConfigFisica& cfg);
+// Inizializza i pin dell'istanza e abilita il driver.
+void motoreStepperInit(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn);
+
+// Carica la configurazione fisica e azzera lo stato dinamico.
+void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg);
 
 // Da chiamare ogni iterazione di loop().
-void aggiornaModelloFisico();
-void aggiornaMotore();
+void aggiornaModelloFisico(IstanzaMotore* m);
+void aggiornaMotore(IstanzaMotore* m);
 
-// Controllo della fase operativa (usato dai pulsanti).
-void           setFaseOperativa(FaseOperativa f);
-FaseOperativa  getFaseOperativa();
+// Controllo della fase operativa.
+void           setFaseOperativa(IstanzaMotore* m, FaseOperativa f);
+FaseOperativa  getFaseOperativa(IstanzaMotore* m);
 
 // Porta il target motore a zero (usare alla fine di CALATA).
-// aggiornaMotore() completa il movimento residuo senza fisica attiva.
-void azzeraTarget();
+void azzeraTarget(IstanzaMotore* m);
 
 // Scatta la fase angolare al vero picco (+1 = destra, -1 = sinistra).
-// Chiamare quando si entra in BICCHIERE per evitare la piccola salita residua
-// dovuta al rilevamento anticipato del punto morto (SOGLIA_PICCO < 1).
-void snapAlPicco(int lato);
+void snapAlPicco(IstanzaMotore* m, int lato);
 
-// Lettura dello stato corrente (debug / display / state machine).
-float getAmpiezza();
-float getTheta();
+// Lettura dello stato corrente.
+float getAmpiezza(IstanzaMotore* m);
+float getTheta(IstanzaMotore* m);
 
 #endif // MOTORE_STEPPER_H

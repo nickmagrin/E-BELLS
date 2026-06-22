@@ -1,21 +1,36 @@
 #pragma once
 #include <Arduino.h>
 
-// --- Pin ---
-#define PIN_BTN_1   A0
-#define PIN_BTN_2   A1
-#define PIN_BTN_3   A2
-#define PIN_BTN_4   A3
-#define PIN_LED_1   3
-#define PIN_LED_2   4
-#define PIN_LED_3   6
-#define PIN_LED_4   7
-
 // --- Tempi ---
-#define DURATA_BLINK_MS    3000UL  // blink temporaneo generico
-#define PERIODO_BLINK_MS    300UL  // semi-periodo blink generico
-#define DURATA_ERRORE_MS   1800UL  // durata segnalazione errore
-#define PERIODO_ERRORE_MS   110UL  // semi-periodo blink errore (più veloce, si nota)
+#define DURATA_BLINK_MS    3000UL
+#define PERIODO_BLINK_MS    300UL
+#define DURATA_ERRORE_MS   1800UL
+#define PERIODO_ERRORE_MS   110UL
+
+struct StatoPulsante {
+    bool          raw;
+    bool          confermato;
+    unsigned long tCambio;
+};
+
+struct StatoBlink {
+    bool          attivo;
+    bool          infinito;
+    bool          riaccendi;
+    unsigned long periodo;
+    unsigned long fine;
+    unsigned long ultimoToggle;
+    bool          ledOn;
+};
+
+// Un gruppo raccoglie 4 pulsanti + 4 LED con i relativi pin e variabili di
+// stato. Ogni elemento dell'array gruppi[] in main.cpp è un'istanza autonoma.
+struct GruppoPulsanti {
+    uint8_t       pinBtn[4];
+    uint8_t       pinLed[4];
+    StatoPulsante statoPulsante[4];  // gestito dalla libreria
+    StatoBlink    statoBlink[4];     // gestito dalla libreria
+};
 
 struct PulsantiCallbacks {
     void (*onPulsante1)();
@@ -24,14 +39,12 @@ struct PulsantiCallbacks {
     void (*onPulsante4)();
 };
 
-void pulsantiInit(PulsantiCallbacks cb);
+void pulsantiInit(GruppoPulsanti* gruppo, PulsantiCallbacks cb);
 void aggiornaPulsanti();
 
-// LED API — indici 0..3 corrispondono a LED_1..LED_4
+// LED API — indici 0..3 corrispondono ai quattro LED del gruppo attivo
 void accendiLed(uint8_t indice);
 void avviaBlinkLed(uint8_t indice);
 void avviaBlinkInfinito(uint8_t indice);
-// Segnalazione errore: blink per DURATA_ERRORE_MS, poi LED torna acceso
-// se riaccendi=true (azione era in corso), spento se riaccendi=false.
 void avviaBlinkErrore(uint8_t indice, bool riaccendi);
 void spegniLed(uint8_t indice);

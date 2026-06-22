@@ -1,0 +1,44 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build — simulatore / GDB (debug)",
+            "type": "shell",
+            "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
+            "args": ["run", "-e", "debug"],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Build — firmware release (ebells26)",
+            "type": "shell",
+            "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
+            "args": ["run", "-e", "ebells26"],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Upload — hardware reale (ebells26)",
+            "type": "shell",
+            "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
+            "args": ["run", "-e", "ebells26", "-t", "upload"],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": ["$gcc"]
+        }
+    ]
+}

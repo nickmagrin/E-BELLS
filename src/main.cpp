@@ -1,23 +1,66 @@
 // ============================================================================
 // EBells26 - Controllo motorizzazione campanile in miniatura
 // Motori stepper + CNC shield
-//
-// La configurazione geometrica (campane grandi / piccole) si seleziona in
-// platformio.ini tramite build_flags, NON commentando righe qui dentro.
-// Vedi: -D CONFIG_CAMPANE_GRANDI oppure -D CONFIG_CAMPANE_PICCOLE
 // ============================================================================
 
 #include <Arduino.h>
 #include "motore_stepper.h"
 #include "pulsanti.h"
+#include "campane.h"
 
-#if defined(CONFIG_CAMPANE_GRANDI)
-  #include "config_campane_grandi.h"
-#elif defined(CONFIG_CAMPANE_PICCOLE)
-  #include "config_campane_piccole.h"
-#else
-  #error "Nessuna configurazione campane selezionata."
-#endif
+// ============================================================================
+// HARDWARE FISSO
+// ============================================================================
+
+static const uint8_t PIN_BUZZER = 9;
+
+// Pin CNC Shield asse X (unico motore su Uno).
+// Su Mega definire una terna per ogni asse aggiuntivo.
+static const uint8_t PIN_STEP_0 = 2;
+static const uint8_t PIN_DIR_0  = 5;
+static const uint8_t PIN_EN_0   = 8;
+
+// ============================================================================
+// GRUPPI PULSANTI / LED
+// Ogni elemento rappresenta un pannello fisico (4 pulsanti + 4 LED).
+// ============================================================================
+
+static GruppoPulsanti gruppi[] = {
+    // [0] pannello unico (Arduino Uno + CNC Shield)
+    { {A0, A1, A2, A3}, {3, 4, 6, 7} }
+};
+
+// ============================================================================
+// ASSOCIAZIONE: campanaPerGruppo[i] = indice della campana per il gruppo i
+//
+// Modificare questo array per cambiare l'abbinamento campana <-> controlli.
+// Esempio attuale (Uno, singola campana):
+//   campanaPerGruppo[0] = 0   →  gruppo 0 controlla campana piccola
+//   campanaPerGruppo[0] = 1   →  gruppo 0 controlla campana grande
+//
+// Esempio futuro (Mega, sei campane):
+//   campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 }
+// ============================================================================
+
+static uint8_t campanaPerGruppo[] = {
+    0    // gruppo 0 → campana [0] piccola
+};
+
+// ============================================================================
+// ARRAY RUNTIME — paralleli e separati per funzione
+//
+//   campane[]  (in campane.h)  = configurazione statica (fisica, soglie, buzzer)
+//   motori[]                   = stato hardware + fisica (IstanzaMotore)
+//   istanze[]                  = stato macchina a stati (IstanzaCampana)
+//
+// Tutti e tre indicizzati allo stesso modo: l'indice è il numero di campana.
+// Per le campane non collegate le variabili rimangono inutilizzate.
+// ============================================================================
+
+static constexpr uint8_t N_MAX_CAMPANE   = sizeof(campane) / sizeof(campane[0]);
+static constexpr uint8_t N_GRUPPI_ATTIVI = sizeof(gruppi)  / sizeof(gruppi[0]);
+
+static IstanzaMotore motori[N_MAX_CAMPANE];
 
 // ============================================================================
 // MACCHINA A STATI
@@ -25,18 +68,22 @@
 
 enum StatoCampana {
     RIPOSO,            // campana ferma in basso (theta ≈ 0)
-    SALITA,            // SPINTA progressiva fino a A > A_MIN_BICCHIERE
+    SALITA,            // SPINTA progressiva fino a A > aMinBicchiere
     BICCHIERE,         // campana ferma nel punto morto in alto
     CONCERTO,          // oscillazione a ampiezza costante (REGIME)
     CALATA,            // SMORZAMENTO fino a theta ≈ 0
-    DISTESA_SALITA,    // SPINTA da RIPOSO fino a A_MAX_DISTESA (P4)
-    DISTESA_DISCESA,   // SMORZAMENTO da BICCHIERE fino a A_MAX_DISTESA (P4)
-    DISTESA_REGIME     // oscillazione a A_MAX_DISTESA (P4)
+    DISTESA_SALITA,    // SPINTA da RIPOSO fino ad aMaxDistesa (P4)
+    DISTESA_DISCESA,   // SMORZAMENTO da BICCHIERE fino ad aMaxDistesa (P4)
+    DISTESA_REGIME     // oscillazione ad aMaxDistesa (P4)
 };
 
-static StatoCampana stato = RIPOSO;
-static int latoBicchiere  = +1;
-static bool concertoPassatoZero = false;
+struct IstanzaCampana {
+    StatoCampana stato               = RIPOSO;
+    int          latoBicchiere       = +1;
+    bool         concertoPassatoZero = false;
+};
+
+static IstanzaCampana istanze[N_MAX_CAMPANE];
 
 static const float SOGLIA_PICCO = 0.97f;
 static const float SOGLIA_ZERO  = 0.08f;
@@ -47,27 +94,28 @@ static const float SOGLIA_ZERO  = 0.08f;
 
 #define DURATA_TOCCO_MS 50
 
-void verificaTocco() {
-    static float prevTheta   = 0.0f;
-    static bool  giaDestro   = false;
-    static bool  giaSinistro = false;
+void verificaTocco(uint8_t ic) {
+    static float prevTheta[N_MAX_CAMPANE]   = {};
+    static bool  giaDestro[N_MAX_CAMPANE]   = {};
+    static bool  giaSinistro[N_MAX_CAMPANE] = {};
 
-    float theta = getTheta();
+    float theta = getTheta(&motori[ic]);
+    const ConfigCampana& cc = campane[ic];
 
-    // Reset flag al passaggio per lo zero (la campana ha lasciato il lato)
-    if (prevTheta >= 0.0f && theta < 0.0f) giaDestro   = false;
-    if (prevTheta <= 0.0f && theta > 0.0f) giaSinistro = false;
+    // Reset flag al passaggio per lo zero
+    if (prevTheta[ic] >= 0.0f && theta < 0.0f) giaDestro[ic]   = false;
+    if (prevTheta[ic] <= 0.0f && theta > 0.0f) giaSinistro[ic] = false;
 
-    if (theta >  A_TOCCO && !giaDestro) {
-        tone(PIN_BUZZER, FREQ_TOCCO_HZ, DURATA_TOCCO_MS);
-        giaDestro = true;
+    if (theta >  cc.aTocco && !giaDestro[ic]) {
+        tone(PIN_BUZZER, cc.freqToccoHz, DURATA_TOCCO_MS);
+        giaDestro[ic] = true;
     }
-    if (theta < -A_TOCCO && !giaSinistro) {
-        tone(PIN_BUZZER, FREQ_TOCCO_HZ, DURATA_TOCCO_MS);
-        giaSinistro = true;
+    if (theta < -cc.aTocco && !giaSinistro[ic]) {
+        tone(PIN_BUZZER, cc.freqToccoHz, DURATA_TOCCO_MS);
+        giaSinistro[ic] = true;
     }
 
-    prevTheta = theta;
+    prevTheta[ic] = theta;
 }
 
 // ============================================================================
@@ -81,68 +129,77 @@ void verificaTocco() {
 // BICCHIERE        errore      valido        valido      valido
 // CONCERTO         errore      err-own       errore      errore
 // CALATA           errore      errore        err-own     errore
-// DISTESA_SALITA   errore      errore        valido      err-own
+// DISTESA_SALITA   valido      errore        valido      err-own
 // DISTESA_DISCESA  errore      errore        valido      err-own
-// DISTESA_REGIME   errore      errore        valido      err-own
+// DISTESA_REGIME   valido      errore        valido      err-own
 // ============================================================================
 
 void onPulsante1() {
-    switch (stato) {
+    uint8_t ic = campanaPerGruppo[0];
+    IstanzaCampana& ist = istanze[ic];
+    switch (ist.stato) {
         case RIPOSO:
-            setFaseOperativa(SPINTA);
-            stato = SALITA;
+        case DISTESA_SALITA:
+        case DISTESA_REGIME:
+            setFaseOperativa(&motori[ic], SPINTA);
+            ist.stato = SALITA;
+            spegniLed(3);
             accendiLed(0);
             break;
         case SALITA:
-            avviaBlinkErrore(0, true);   // azione propria in corso
+            avviaBlinkErrore(0, true);
             break;
         default:
-            avviaBlinkErrore(0, false);  // stato incompatibile
+            avviaBlinkErrore(0, false);
             break;
     }
 }
 
 void onPulsante2() {
-    switch (stato) {
+    uint8_t ic = campanaPerGruppo[0];
+    IstanzaCampana& ist = istanze[ic];
+    switch (ist.stato) {
         case BICCHIERE:
-            setFaseOperativa(REGIME);
-            concertoPassatoZero = false;
-            stato = CONCERTO;
+            setFaseOperativa(&motori[ic], REGIME);
+            ist.concertoPassatoZero = false;
+            ist.stato = CONCERTO;
             accendiLed(1);
             break;
         case CONCERTO:
-            avviaBlinkErrore(1, true);   // azione propria in corso
+            avviaBlinkErrore(1, true);
             break;
         case RIPOSO:
-            avviaBlinkErrore(1, false);  // campana ferma, nulla da concertare
+            avviaBlinkErrore(1, false);
             break;
         default:
-            avviaBlinkErrore(1, false);  // stato incompatibile
+            avviaBlinkErrore(1, false);
             break;
     }
 }
 
 void onPulsante3() {
-    switch (stato) {
+    uint8_t ic = campanaPerGruppo[0];
+    IstanzaCampana& ist = istanze[ic];
+    switch (ist.stato) {
         case RIPOSO:
-            break;                       // no-op silenzioso
+            break;
         case SALITA:
         case BICCHIERE:
         case DISTESA_SALITA:
         case DISTESA_DISCESA:
         case DISTESA_REGIME:
-            setFaseOperativa(SMORZAMENTO);
-            stato = CALATA;
+            setFaseOperativa(&motori[ic], SMORZAMENTO);
+            ist.stato = CALATA;
             spegniLed(0);
             spegniLed(1);
             spegniLed(3);
             accendiLed(2);
             break;
         case CALATA:
-            avviaBlinkErrore(2, true);   // azione propria in corso
+            avviaBlinkErrore(2, true);
             break;
         case CONCERTO:
-            avviaBlinkErrore(2, false);  // stato incompatibile
+            avviaBlinkErrore(2, false);
             break;
         default:
             break;
@@ -150,82 +207,85 @@ void onPulsante3() {
 }
 
 void onPulsante4() {
-    switch (stato) {
+    uint8_t ic = campanaPerGruppo[0];
+    IstanzaCampana& ist = istanze[ic];
+    switch (ist.stato) {
         case RIPOSO:
-            setFaseOperativa(SPINTA);
-            stato = DISTESA_SALITA;
+            setFaseOperativa(&motori[ic], SPINTA);
+            ist.stato = DISTESA_SALITA;
             accendiLed(3);
             break;
         case BICCHIERE:
-            // smorzamento da bicchiere fino ad A_MAX_DISTESA, poi regime
-            setFaseOperativa(SMORZAMENTO);
-            stato = DISTESA_DISCESA;
+            setFaseOperativa(&motori[ic], SMORZAMENTO);
+            ist.stato = DISTESA_DISCESA;
             accendiLed(3);
             break;
         case DISTESA_SALITA:
         case DISTESA_DISCESA:
         case DISTESA_REGIME:
-            avviaBlinkErrore(3, true);   // azione propria in corso
+            avviaBlinkErrore(3, true);
             break;
         default:
-            avviaBlinkErrore(3, false);  // stato incompatibile
+            avviaBlinkErrore(3, false);
             break;
     }
 }
 
 // ============================================================================
-// AGGIORNAMENTO MACCHINA A STATI  (chiamato ogni loop)
+// AGGIORNAMENTO MACCHINA A STATI
 // ============================================================================
 
-void aggiornaStateMachine() {
-    float theta = getTheta();
-    float A     = getAmpiezza();
+void aggiornaStateMachine(uint8_t ic) {
+    IstanzaCampana&      ist = istanze[ic];
+    const ConfigCampana& cc  = campane[ic];
+    float theta = getTheta(&motori[ic]);
+    float A     = getAmpiezza(&motori[ic]);
 
-    switch (stato) {
+    switch (ist.stato) {
 
         case SALITA:
-            if (A > A_MIN_BICCHIERE && fabsf(theta) > A * SOGLIA_PICCO) {
-                latoBicchiere = (theta > 0.0f) ? +1 : -1;
-                snapAlPicco(latoBicchiere);
-                stato = BICCHIERE;
+            if (A > cc.aMinBicchiere && fabsf(theta) > A * SOGLIA_PICCO) {
+                ist.latoBicchiere = (theta > 0.0f) ? +1 : -1;
+                snapAlPicco(&motori[ic], ist.latoBicchiere);
+                ist.stato = BICCHIERE;
                 spegniLed(0);
             }
             break;
 
         case CONCERTO:
-            if (!concertoPassatoZero && fabsf(theta) < A * SOGLIA_ZERO) {
-                concertoPassatoZero = true;
+            if (!ist.concertoPassatoZero && fabsf(theta) < A * SOGLIA_ZERO) {
+                ist.concertoPassatoZero = true;
             }
-            if (concertoPassatoZero && fabsf(theta) > A * SOGLIA_PICCO) {
+            if (ist.concertoPassatoZero && fabsf(theta) > A * SOGLIA_PICCO) {
                 int latoAttuale = (theta > 0.0f) ? +1 : -1;
-                if (latoAttuale != latoBicchiere) {
-                    latoBicchiere = latoAttuale;
-                    snapAlPicco(latoBicchiere);
-                    stato = BICCHIERE;
+                if (latoAttuale != ist.latoBicchiere) {
+                    ist.latoBicchiere = latoAttuale;
+                    snapAlPicco(&motori[ic], ist.latoBicchiere);
+                    ist.stato = BICCHIERE;
                     spegniLed(1);
                 }
             }
             break;
 
         case CALATA:
-            if (A < A_MIN) {
-                azzeraTarget();
-                stato = RIPOSO;
+            if (A < cc.aMin) {
+                azzeraTarget(&motori[ic]);
+                ist.stato = RIPOSO;
                 spegniLed(2);
             }
             break;
 
         case DISTESA_SALITA:
-            if (A >= A_MAX_DISTESA) {
-                setFaseOperativa(REGIME);
-                stato = DISTESA_REGIME;
+            if (A >= cc.aMaxDistesa) {
+                setFaseOperativa(&motori[ic], REGIME);
+                ist.stato = DISTESA_REGIME;
             }
             break;
 
         case DISTESA_DISCESA:
-            if (A <= A_MAX_DISTESA) {
-                setFaseOperativa(REGIME);
-                stato = DISTESA_REGIME;
+            if (A <= cc.aMaxDistesa) {
+                setFaseOperativa(&motori[ic], REGIME);
+                ist.stato = DISTESA_REGIME;
             }
             break;
 
@@ -242,33 +302,40 @@ void aggiornaStateMachine() {
 // ============================================================================
 
 void setup() {
-    motoreStepperInit();
     pinMode(PIN_BUZZER, OUTPUT);
 
-    ConfigFisica cfg;
-    cfg.omega0               = OMEGA_0;
-    cfg.aIniziale            = A_INIZIALE;
-    cfg.aMax                 = A_MAX;
-    cfg.aMin                 = A_MIN;
-    cfg.angoloSpinta         = ANGOLO_SPINTA;
-    cfg.incrementoA          = INCREMENTO_A;
-    cfg.kSmorzamentoNaturale = K_SMORZAMENTO_NATURALE;
-    cfg.kSmorzamentoForzato  = K_SMORZAMENTO_FORZATO;
-    cfg.passiPerRad          = PASSI_GIRO_MOTORE * RAPPORTO_RIDUZIONE / (2.0f * PI);
-    cfg.intervalloMinStepUs  = INTERVALLO_MIN_STEP_US;
-    motoreFisicaConfigura(cfg);
+    // Inizializza il motore del gruppo 0 sui pin fisici dell'Uno.
+    // Su Mega: aggiungere motoreStepperInit(&motori[1], PIN_STEP_1, ...) ecc.
+    uint8_t ic0 = campanaPerGruppo[0];
+    motoreStepperInit(&motori[ic0], PIN_STEP_0, PIN_DIR_0, PIN_EN_0);
 
-    pulsantiInit({onPulsante1, onPulsante2, onPulsante3, onPulsante4});
+    const ConfigCampana& cc = campane[ic0];
+    ConfigFisica cfg;
+    cfg.omega0               = cc.omega0;
+    cfg.aIniziale            = cc.aIniziale;
+    cfg.aMax                 = cc.aMax;
+    cfg.aMin                 = cc.aMin;
+    cfg.angoloSpinta         = cc.angoloSpinta;
+    cfg.incrementoA          = cc.incrementoA;
+    cfg.kSmorzamentoNaturale = cc.kSmorzamentoNaturale;
+    cfg.kSmorzamentoForzato  = cc.kSmorzamentoForzato;
+    cfg.passiPerRad          = cc.passiGiroMotore * cc.rapportoRiduzione / (2.0f * PI);
+    cfg.intervalloMinStepUs  = cc.intervalloMinStepUs;
+    motoreFisicaConfigura(&motori[ic0], cfg);
+
+    pulsantiInit(&gruppi[0], {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
 }
 
 void loop() {
     aggiornaPulsanti();
 
-    if (stato != RIPOSO && stato != BICCHIERE) {
-        aggiornaModelloFisico();
-        verificaTocco();
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        uint8_t ic = campanaPerGruppo[ig];
+        if (istanze[ic].stato != RIPOSO && istanze[ic].stato != BICCHIERE) {
+            aggiornaModelloFisico(&motori[ic]);
+            verificaTocco(ic);
+        }
+        aggiornaMotore(&motori[ic]);
+        aggiornaStateMachine(ic);
     }
-
-    aggiornaMotore();
-    aggiornaStateMachine();
 }

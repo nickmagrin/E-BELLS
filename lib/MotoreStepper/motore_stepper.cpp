@@ -1,5 +1,4 @@
 #include "motore_stepper.h"
-#include "pins.h"
 #include <math.h>
 
 // ============================================================================
@@ -29,117 +28,100 @@ float constrainFloat(float x, float minimo, float massimo) {
 }
 
 // ============================================================================
-// STATO INTERNO
-// ============================================================================
-
-static ConfigFisica   _cfg;
-static FaseOperativa  _faseOperativa  = SPINTA;
-
-static float _A             = 0.0f;
-static float _faseAngolare  = -(float)M_PI / 2.0f;  // parte da un apice (v=0)
-static float _theta         = 0.0f;
-static float _thetaPrec     = 0.0f;
-
-static long          _stepAttuale = 0;
-static long          _stepTarget  = 0;
-static unsigned long _tPrec_us    = 0;
-static unsigned long _tUltimoStep = 0;
-
-// ============================================================================
 // HARDWARE — init e configurazione
 // ============================================================================
 
-void motoreStepperInit() {
-    pinMode(PIN_STEP, OUTPUT);
-    pinMode(PIN_DIR,  OUTPUT);
-    pinMode(PIN_EN,   OUTPUT);
-    digitalWrite(PIN_EN, LOW);
+void motoreStepperInit(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn) {
+    m->pinStep = pinStep;
+    m->pinDir  = pinDir;
+    m->pinEn   = pinEn;
+    pinMode(m->pinStep, OUTPUT);
+    pinMode(m->pinDir,  OUTPUT);
+    pinMode(m->pinEn,   OUTPUT);
+    digitalWrite(m->pinEn, LOW);  // abilita driver
 }
 
-void motoreFisicaConfigura(const ConfigFisica& cfg) {
-    _cfg           = cfg;
-    _A             = cfg.aIniziale;
-    _faseAngolare  = -(float)M_PI / 2.0f;
-    _theta         = 0.0f;
-    _thetaPrec     = 0.0f;
-    _stepAttuale   = 0;
-    _stepTarget    = 0;
-    _faseOperativa = SPINTA;
-    _tPrec_us      = micros();
-    _tUltimoStep   = 0;
+void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg) {
+    m->cfg           = cfg;
+    m->A             = cfg.aIniziale;
+    m->faseAngolare  = -(float)M_PI / 2.0f;
+    m->theta         = 0.0f;
+    m->thetaPrec     = 0.0f;
+    m->stepAttuale   = 0;
+    m->stepTarget    = 0;
+    m->faseOperativa = SPINTA;
+    m->tPrec_us      = micros();
+    m->tUltimoStep   = 0;
 }
 
 // ============================================================================
 // HARDWARE — loop principale
 // ============================================================================
 
-void aggiornaModelloFisico() {
+void aggiornaModelloFisico(IstanzaMotore* m) {
     unsigned long ora = micros();
-    float dt = (ora - _tPrec_us) / 1000000.0f;
-    _tPrec_us = ora;
+    float dt = (ora - m->tPrec_us) / 1000000.0f;
+    m->tPrec_us = ora;
 
     if (dt <= 0.0f || dt > 0.1f) return;
 
-    _thetaPrec = _theta;
+    m->thetaPrec = m->theta;
 
-    // Avanza la fase angolare
-    float omega = omegaDaAmpiezza(_cfg.omega0, _A);
-    _faseAngolare += omega * dt;
-    if (_faseAngolare > 2.0f * (float)M_PI) _faseAngolare -= 2.0f * (float)M_PI;
+    float omega = omegaDaAmpiezza(m->cfg.omega0, m->A);
+    m->faseAngolare += omega * dt;
+    if (m->faseAngolare > 2.0f * (float)M_PI) m->faseAngolare -= 2.0f * (float)M_PI;
 
-    _theta = _A * sinf(_faseAngolare);
+    m->theta = m->A * sinf(m->faseAngolare);
 
-    // Smorzamento (naturale + eventuale forzato) — saltato in REGIME
-    if (_faseOperativa != REGIME) {
-        float k = _cfg.kSmorzamentoNaturale;
-        if (_faseOperativa == SMORZAMENTO) k += _cfg.kSmorzamentoForzato;
-        _A *= expf(-k * dt);
+    if (m->faseOperativa != REGIME) {
+        float k = m->cfg.kSmorzamentoNaturale;
+        if (m->faseOperativa == SMORZAMENTO) k += m->cfg.kSmorzamentoForzato;
+        m->A *= expf(-k * dt);
     }
 
-    // Spinta nella zona centrale
-    if (_faseOperativa == SPINTA) {
-        float tratto   = trattoPercorsoNellaZonaSpinta(_thetaPrec, _theta, _cfg.angoloSpinta);
-        float frazione = tratto / (2.0f * _cfg.angoloSpinta);
-        _A += _cfg.incrementoA * frazione;
+    if (m->faseOperativa == SPINTA) {
+        float tratto   = trattoPercorsoNellaZonaSpinta(m->thetaPrec, m->theta, m->cfg.angoloSpinta);
+        float frazione = tratto / (2.0f * m->cfg.angoloSpinta);
+        m->A += m->cfg.incrementoA * frazione;
     }
 
-    // Durante SMORZAMENTO non applichiamo il limite inferiore: A deve poter
-    // scendere fino a zero per consentire la rilevazione della fine della calata.
-    float aMinCorr = (_faseOperativa == SMORZAMENTO) ? 0.0f : _cfg.aMin;
-    _A     = constrainFloat(_A, aMinCorr, _cfg.aMax);
-    _theta = _A * sinf(_faseAngolare);
+    // Durante SMORZAMENTO A deve poter scendere fino a zero per rilevare la fine della calata.
+    float aMinCorr = (m->faseOperativa == SMORZAMENTO) ? 0.0f : m->cfg.aMin;
+    m->A     = constrainFloat(m->A, aMinCorr, m->cfg.aMax);
+    m->theta = m->A * sinf(m->faseAngolare);
 
-    _stepTarget = lround(_theta * _cfg.passiPerRad);
+    m->stepTarget = lround(m->theta * m->cfg.passiPerRad);
 }
 
-void aggiornaMotore() {
-    if (_stepAttuale == _stepTarget) return;
+void aggiornaMotore(IstanzaMotore* m) {
+    if (m->stepAttuale == m->stepTarget) return;
 
     unsigned long ora = micros();
-    if (ora - _tUltimoStep < _cfg.intervalloMinStepUs) return;
+    if (ora - m->tUltimoStep < m->cfg.intervalloMinStepUs) return;
 
-    int dir = (_stepTarget > _stepAttuale) ? 1 : -1;
-    digitalWrite(PIN_DIR,  dir > 0 ? HIGH : LOW);
-    digitalWrite(PIN_STEP, HIGH);
+    int dir = (m->stepTarget > m->stepAttuale) ? 1 : -1;
+    digitalWrite(m->pinDir,  dir > 0 ? HIGH : LOW);
+    digitalWrite(m->pinStep, HIGH);
     delayMicroseconds(5);
-    digitalWrite(PIN_STEP, LOW);
+    digitalWrite(m->pinStep, LOW);
 
-    _stepAttuale  += dir;
-    _tUltimoStep   = ora;
+    m->stepAttuale += dir;
+    m->tUltimoStep  = ora;
 }
 
 // ============================================================================
 // ACCESSORI
 // ============================================================================
 
-void          setFaseOperativa(FaseOperativa f) { _faseOperativa = f; }
-FaseOperativa getFaseOperativa()                { return _faseOperativa; }
-void          azzeraTarget()                    { _stepTarget = 0; }
+void setFaseOperativa(IstanzaMotore* m, FaseOperativa f) { m->faseOperativa = f; }
+FaseOperativa getFaseOperativa(IstanzaMotore* m)         { return m->faseOperativa; }
+void azzeraTarget(IstanzaMotore* m)                      { m->stepTarget = 0; }
 
-void snapAlPicco(int lato) {
-    _faseAngolare = (lato > 0) ? (float)M_PI / 2.0f : 3.0f * (float)M_PI / 2.0f;
-    _theta        = _A * sinf(_faseAngolare);
-    _stepTarget   = lround(_theta * _cfg.passiPerRad);
+void snapAlPicco(IstanzaMotore* m, int lato) {
+    m->faseAngolare = (lato > 0) ? (float)M_PI / 2.0f : 3.0f * (float)M_PI / 2.0f;
+    m->theta        = m->A * sinf(m->faseAngolare);
+    m->stepTarget   = lround(m->theta * m->cfg.passiPerRad);
 }
-float         getAmpiezza()                     { return _A; }
-float         getTheta()                        { return _theta; }
+
+float getAmpiezza(IstanzaMotore* m) { return m->A; }
+float getTheta(IstanzaMotore* m)    { return m->theta; }
