@@ -24,13 +24,14 @@ void test_omega_grande_angolo_minore_di_omega0(void) {
 }
 
 void test_omega_formula_numerica(void) {
-    // A 60°: A2 = (PI/3)^2 ≈ 1.0966, A4 ≈ 1.2025
-    // fattore = 1 + 1.0966/16 + 11*1.2025/3072 ≈ 1.0728
+    // Verifica ω/ω₀ = AGM(1, cos(A/2)) contro valori di riferimento esatti.
+    // Derivati dall'identità K(sin(A/2)) = π/(2·AGM(1,cos(A/2))).
     float omega0 = 1.0f;
-    float A      = PI_F / 3.0f;  // 60 gradi
-    float A2 = A * A, A4 = A2 * A2;
-    float atteso = omega0 / (1.0f + A2 / 16.0f + 11.0f * A4 / 3072.0f);
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, atteso, omegaDaAmpiezza(omega0, A));
+    // A = 60°: AGM(1, cos(30°)) = AGM(1, 0.86603) ≈ 0.93180
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.93180f, omegaDaAmpiezza(omega0, PI_F / 3.0f));
+    // A = 150°: AGM(1, cos(75°)) = AGM(1, 0.25882) ≈ 0.56737
+    // (la serie di Lindstedt al 4° ordine darebbe 0.587: errore > 3%)
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.56737f, omegaDaAmpiezza(omega0, 5.0f * PI_F / 6.0f));
 }
 
 // ----------------------------------------------------------------------------

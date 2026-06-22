@@ -6,11 +6,25 @@
 // ============================================================================
 
 float omegaDaAmpiezza(float omega0, float ampiezza) {
-    float A2 = ampiezza * ampiezza;
-    float A4 = A2 * A2;
-    // Approssimazione serie di Lindstedt per pendolo fisico (non-lineare)
-    float fattore = 1.0f + A2 / 16.0f + 11.0f * A4 / 3072.0f;
-    return omega0 / fattore;
+    // ω/ω₀ = AGM(1, cos(A/2)): formula esatta per il pendolo non lineare.
+    //
+    // Il periodo esatto del pendolo si esprime tramite l'integrale ellittico
+    // completo del primo tipo:  T = (2/π)·T₀·K(sin(A/2))
+    // Vale l'identità  K(k) = π / (2·AGM(1, √(1−k²))), con k = sin(A/2)
+    // e √(1−k²) = cos(A/2), da cui:  ω/ω₀ = T₀/T = AGM(1, cos(A/2))
+    //
+    // La serie di Lindstedt ω/ω₀ ≈ 1 − A²/16 + A⁴/3072 diverge sopra ~120°:
+    //   a 150° l'errore supera il 3%, a 170° supera il 10%.
+    // L'AGM è esatta per qualunque ampiezza, incluso il regime "a bicchiere"
+    // (A vicino a 180°), e converge quadraticamente in 5 iterazioni.
+    float a = 1.0f;
+    float g = cosf(ampiezza * 0.5f);
+    for (int i = 0; i < 5; i++) {
+        float a_new = (a + g) * 0.5f;
+        g = sqrtf(a * g);
+        a = a_new;
+    }
+    return omega0 * a;
 }
 
 float trattoPercorsoNellaZonaSpinta(float theta1, float theta2, float limite) {
