@@ -19,7 +19,7 @@ Questa nuova fase di lavoro ha come punto di partenza quella prima realizzazione
 
 ## Funzionamento
 
-Il firmware simula la fisica di un pendolo non lineare (serie di Lindstedt) e traduce l'angolo calcolato in passi motore in tempo reale. La campana parte da riposo e può essere portata in quattro modalità via pulsante:
+Il firmware simula la fisica di un pendolo non lineare e traduce l'angolo calcolato in passi motore in tempo reale. La frequenza istantanea è calcolata con la formula esatta ω/ω₀ = AGM(1, cos(A/2)), valida anche per ampiezze vicine ai 180° (regime "a bicchiere"). La campana parte da riposo e può essere portata in quattro modalità via pulsante:
 
 | Pulsante | Azione |
 |---|---|
