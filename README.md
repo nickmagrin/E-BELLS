@@ -1,193 +1,133 @@
 # EBells26
 
-Motorizzazione del campanile di Michele con motori stepper e controller Arduino.
+Firmware Arduino per la motorizzazione di un campanile in miniatura con motori stepper e CNC shield (banco di prova su Arduino Uno, progettato per scalare fino a 6 campane su Arduino Mega).
 
-Controllo della motorizzazione di un campanile in miniatura tramite motori
-stepper e scheda CNC shield (banco di prova su Arduino Uno).
+## Funzionamento
 
-Il programma fa oscillare il motore con un'ampiezza (numero di passi) che
-cresce progressivamente per i primi 20 impulsi, per poi stabilizzarsi su un
-valore di regime calcolato dalla geometria scelta (rapporto di riduzione tra
-motore e campana). Ogni semi-oscillazione ha durata fissa nel tempo
-(isocrona) e include una rampa interna di accelerazione/decelerazione per
-muovere il motore in modo piu' fluido.
+Il firmware simula la fisica di un pendolo non lineare (serie di Lindstedt) e traduce l'angolo calcolato in passi motore in tempo reale. La campana parte da riposo e può essere portata in quattro modalità via pulsante:
+
+| Pulsante | Azione |
+|---|---|
+| P1 — Salita | Spinta progressiva fino al punto morto (a bicchiere) |
+| P2 — Concerto | Oscillazione a regime a ampiezza costante |
+| P3 — Calata | Smorzamento forzato fino al riposo |
+| P4 — Distesa | Oscillazione a ampiezza massima |
 
 ## Hardware di riferimento
 
-Kit Quimat (CNC Shield V3.0 + R3 + 4x A4988 + NEMA 17, per stampanti
-3D/CNC, compatibile GRBL):
+Kit Quimat (CNC Shield V3.0 + R3 + 4× A4988 + NEMA 17):
 
-- Arduino Uno R3
-- CNC Shield V3.0 (grbl 0.8c, 4 assi, connettori Molex a 4 pin per i motori)
-- Driver stepper: Pololu A4988, uno per asse, staccabile
-- Motore: NEMA 17, 200 passi/giro (1.8 deg/passo), alimentazione 12V/0.4A,
-  coppia di tenuta 26 NCM (~36.8 oz.in)
+- **Arduino Uno R3**
+- **CNC Shield V3.0** (GRBL 0.8c, 4 assi, connettori Molex a 4 pin)
+- **Driver stepper**: Pololu A4988, uno per asse, staccabile
+- **Motore**: NEMA 17, 200 passi/giro (1.8°/passo), 12 V / 0.4 A, coppia 26 NCM
 
-26 NCM e' un valore relativamente basso per un NEMA 17: se in fase di test
-il motore perde passi (tipicamente nella fase di salita o a regime con molti
-passi/secondo), i punti su cui intervenire per primi sono la soglia
-anti-stallo (`soglia_min_delay` in `calcolaParametriRampa`, default 300us) o
-la dolcezza della rampa di salita (`PASSI_MIN_PARTENZA` / 
-`TOTALI_IMPULSI_SALITA` in `src/main.cpp`).
+Il pannello di controllo è composto da 4 pulsanti (pin A0–A3) e 4 LED (pin 3, 4, 6, 7) più un buzzer passivo (pin 9) per il tocco del batacchio.
+
+> **Nota coppia**: 26 NCM è basso per un NEMA 17. Se il motore perde passi, alzare `intervalloMinStepUs` in `include/campane.h` (default 500 µs) prima di intervenire su altri parametri.
 
 ## Struttura del progetto
 
 ```
 e-bells-26/
-├── platformio.ini              # configurazione build, environment, test
+├── platformio.ini              # ambienti di build (ebells26, debug, test_logica)
 ├── diagram.json                # circuito per la simulazione Wokwi
 ├── wokwi.toml                  # collega Wokwi al firmware compilato da PlatformIO
 ├── include/
-│   ├── config_campane_grandi.h # geometria: rapporto 2:1
-│   └── config_campane_piccole.h# geometria: rapporto 4:1
+│   └── campane.h               # struct ConfigCampana + array campane[] (piccola, grande)
 ├── lib/
-│   └── MotoreStepper/
-│       ├── pins.h              # mappatura pin della CNC shield (asse X)
-│       ├── motore_stepper.h
-│       └── motore_stepper.cpp  # logica di calcolo (pura) + controllo pin (hardware)
+│   ├── MotoreStepper/
+│   │   ├── motore_stepper.h    # IstanzaMotore, ConfigFisica, API
+│   │   └── motore_stepper.cpp  # logica pura (pendolo) + controllo hardware
+│   └── Pulsanti/
+│       ├── pulsanti.h          # GruppoPulsanti (pin + stato debounce/blink), API LED
+│       └── pulsanti.cpp
 ├── src/
-│   └── main.cpp                # setup/loop, sceglie la config via build flag
+│   └── main.cpp                # array runtime, associazione gruppi↔campane, state machine
 └── test/
-    └── test_calcolo_rampa.cpp  # unit test sulla logica di calcolo, senza hardware
+    └── test_calcolo_rampa.cpp  # unit test sulla logica pura, senza hardware
 ```
 
-`pins.h` vive dentro `lib/MotoreStepper/` (non in `include/`) perche' e' una
-dipendenza interna del modulo motore: solo `motore_stepper.cpp` lo usa
-direttamente. Tenerlo nella stessa cartella della libreria evita anche un
-problema noto della Library Dependency Finder di PlatformIO, che in alcune
-versioni/modalita' non propaga sempre `include/` alle librerie in `lib/`
-quando vengono compilate in isolamento (vedi
-[PlatformIO LDF](https://docs.platformio.org/en/stable/librarymanager/ldf.html)).
+## Architettura: tre array paralleli
 
-La logica e' divisa in due parti, nello stesso modulo `MotoreStepper`:
+Il progetto separa nettamente configurazione statica e stato runtime:
 
-- **logica pura**: calcolo dei passi a regime, dell'incremento di salita, dei
-  parametri della rampa di accelerazione. Nessuna dipendenza da pin o timing
-  reale: e' la parte testata dagli unit test.
-- **logica hardware**: `motoreStepperInit()` e `eseguiSemiOscillazioneIsocrona()`,
-  che usano `pinMode`/`digitalWrite`/`delayMicroseconds`.
+| Array | Tipo | Contenuto | Dove |
+|---|---|---|---|
+| `campane[]` | `ConfigCampana` | parametri fisici, soglie, buzzer | `include/campane.h` |
+| `motori[]` | `IstanzaMotore` | pin hardware + stato fisica (θ, A, passi…) | `src/main.cpp` |
+| `istanze[]` | `IstanzaCampana` | stato macchina a stati (RIPOSO, SALITA…) | `src/main.cpp` |
 
-Questa separazione e' anche il motivo per cui il modulo vive in `lib/` e non
-in `src/`: e' la convenzione PlatformIO per condividere codice tra il
-programma principale e i test (vedi [Shared Code](https://docs.platformio.org/en/stable/advanced/unit-testing/structure/shared-code.html)).
+Tutti e tre indicizzati per numero di campana. Le campane non collegate occupano RAM ma rimangono silenti.
 
-## Selezionare la configurazione (campane grandi / piccole)
+Il pannello fisico (pulsanti + LED) è definito in un quarto array:
 
-A differenza dello sketch originale, qui la configurazione si seleziona in
-`platformio.ini` tramite build flag, non commentando righe nel codice:
-
-```ini
-[env:campane_piccole]
-build_flags = -D CONFIG_CAMPANE_PICCOLE
-
-[env:campane_grandi]
-build_flags = -D CONFIG_CAMPANE_GRANDI
+```
+gruppi[]           → GruppoPulsanti   pannello fisico (pin + stato debounce/blink)
+campanaPerGruppo[] → uint8_t          associazione: gruppo i → campana j
 ```
 
-`src/main.cpp` include automaticamente il file di configurazione giusto in
-base alla define attiva.
+### Cambiare campana
 
-## Build e upload (hardware reale)
+Modificare una sola riga in `src/main.cpp`:
+
+```cpp
+static uint8_t campanaPerGruppo[] = {
+    0    // 0 = campana piccola, 1 = campana grande
+};
+```
+
+### Aggiungere campane (futuro — Arduino Mega)
+
+```cpp
+// include/campane.h — aggiungere voci a campane[]
+// src/main.cpp — aggiungere pin e associazioni:
+motoreStepperInit(&motori[1], PIN_STEP_1, PIN_DIR_1, PIN_EN_1);
+
+static GruppoPulsanti gruppi[] = {
+    { {A0, A1, A2, A3}, {3, 4, 6, 7} },   // gruppo 0
+    { {A4, A5, A6, A7}, {22, 23, 24, 25} } // gruppo 1
+};
+static uint8_t campanaPerGruppo[] = { 0, 1 };
+```
+
+Il loop itera già su tutti i gruppi attivi (`N_GRUPPI_ATTIVI`) senza modifiche.
+
+## Build
 
 ```bash
-# Variante campane piccole (default)
-pio run -e campane_piccole -t upload
+# Upload su hardware reale
+pio run -t upload
 
-# Variante campane grandi
-pio run -e campane_grandi -t upload
-```
+# Build per simulazione Wokwi e debug GDB
+pio run -e debug
 
-## Unit test (nessun hardware necessario)
-
-```bash
+# Unit test (richiede hardware collegato)
 pio test -e test_logica
 ```
 
-Verifica il calcolo dei passi a regime, dell'incremento di salita e dei
-parametri della rampa di accelerazione (inclusa la protezione anti-stallo),
-per entrambe le geometrie.
-
 ## Simulazione con Wokwi
 
-1. Installa l'estensione **Wokwi for VS Code** (richiede una licenza gratuita
-   per uso personale, attivabile dall'estensione stessa).
-2. Apri la cartella del progetto in VS Code con PlatformIO installato.
-3. Compila l'environment `debug_campane_piccole` (`pio run -e debug_campane_piccole`),
-   cosi' Wokwi trova il firmware in `.pio/build/debug_campane_piccole/`.
-4. Avvia la simulazione (comando "Wokwi: Start Simulator" oppure F1 dal
-   diagram.json). Vedrai il motore stepper ruotare a schermo seguendo
-   esattamente la logica di accelerazione del programma.
+1. Installa l'estensione **Wokwi for VS Code** (licenza gratuita per uso personale).
+2. Compila l'environment `debug` — **Ctrl+Shift+B** (task di default del progetto).
+3. Avvia la simulazione con F1 → "Wokwi: Start Simulator" dal file `diagram.json`.
 
-Nota su STEP/DIR/EN: `diagram.json` simula un Arduino Uno con un driver
-stepper A4988 collegato su STEP (pin 2) e DIR (pin 5) — esattamente la
-mappatura usata sull'asse X di una CNC shield reale. Wokwi non ha una
-libreria "CNC shield" dedicata, ma dal punto di vista elettrico e del
-comportamento del codice l'equivalenza su questi due segnali e' completa.
+**Note sul circuito simulato (`diagram.json`):**
 
-Nota sul pin EN (8): sull'hardware reale, il pin EN della CNC shield e'
-attivo-basso e abilita il driver quando portato LOW — esattamente quello
-che fa `motoreStepperInit()`. Il componente generico `wokwi-a4988`, invece,
-ha tre pin distinti per questo tipo di controllo — RST, SLP, ed ENABLE —
-che la shield reale unifica e gestisce internamente in modo diverso dal
-chip nudo. Nel diagram.json, RST e SLP sono fissi a 5V e ENABLE e' fisso a
-GND (il componente Wokwi richiede ENABLE attivo-basso, quindi GND =
-abilitato): il driver simulato resta sempre attivo, indipendentemente da
-cosa scrive il codice sul pin 8. Il codice continua a scrivere su quel pin
-esattamente come sull'hardware reale, semplicemente in simulazione quel pin
-non e' cablato a nulla.
-
-Nota sulla mappatura delle bobine motore (1A/1B/2A/2B): la corrispondenza
-verificata con un esempio Wokwi pubblico funzionante non e' quella piu'
-intuitiva (1A->A+, 1B->A-, 2A->B+, 2B->B-), ma e' invece 1A->A-, 1B->B-,
-2A->A+, 2B->B+. Con la mappatura intuitiva ma sbagliata, il driver riceve
-una sequenza di fase incoerente: il firmware esegue regolarmente (si vedono
-i log su Serial), ma il motore resta fermo o non si muove in modo
-sensato — un sintomo facile da scambiare per un problema di debugger o di
-ambiente, quando invece e' semplicemente un cablaggio errato.
-
-Nota su MS1/MS2/MS3 (selezione microstepping): fissati a GND per garantire
-la modalita' full-step (quella assunta dai calcoli del programma, basati
-su 200 passi/giro). Lasciarli flottanti e' uno stato non garantito.
+- STEP (pin 2) e DIR (pin 5) sono cablati al driver A4988 simulato — mappatura identica all'asse X della CNC shield reale.
+- EN (pin 8): il componente `wokwi-a4988` ha pin RST, SLP, ENABLE separati (sulla shield reale sono unificati). In simulazione RST e SLP sono fissi a 5 V, ENABLE a GND (driver sempre attivo). Il codice scrive sul pin 8 come sull'hardware reale, ma in simulazione quel pin non è cablato.
+- **Cablaggio bobine**: la mappatura corretta verificata è 1A→A−, 1B→B−, 2A→A+, 2B→B+ (non quella intuitiva). Con il cablaggio sbagliato il firmware gira regolarmente ma il motore resta fermo.
+- MS1/MS2/MS3 fissi a GND → full-step (200 passi/giro, coerente con i calcoli).
 
 ## Debug con GDB su Wokwi
 
-Per metter breakpoint e ispezionare variabili durante la simulazione:
+1. **Ctrl+Shift+B** per compilare l'environment `debug`.
+2. F1 → "Wokwi: Start Simulator and Wait for Debugger" (il simulatore si carica in pausa).
+3. **F5** per agganciare il debugger (configurazione "Wokwi GDB" in `.vscode/launch.json`).
+4. Imposta breakpoint in `src/main.cpp` o `lib/MotoreStepper/motore_stepper.cpp`, poi F5/Continue.
 
-1. Compila l'environment dedicato al debug (non quello normale):
-   ```bash
-   pio run -e debug_campane_piccole
-   ```
-   Questo environment usa `build_type = debug`: niente ottimizzazioni del
-   compilatore, simboli completi. Senza questo, i breakpoint possono non
-   fermarsi anche se il codice viene eseguito (il compilatore in release
-   riordina/elimina istruzioni).
-2. `F1` → "Wokwi: Start Simulator and Wait for Debugger". Il simulatore si
-   carica ma resta in pausa, non esegue ancora nulla.
-3. Premi `F5` per collegare il debugger (usa la configurazione in
-   `.vscode/launch.json`, gia' pronta nel progetto).
-4. Imposta i breakpoint in `src/main.cpp` o `lib/MotoreStepper/motore_stepper.cpp`
-   e premi `F5`/Continue per far partire l'esecuzione.
-
-Se i breakpoint non si fermano mai, verificare in quest'ordine:
-- di aver compilato `debug_campane_piccole` (non `campane_piccole`) subito
-  prima di avviare la simulazione;
-- di aver premuto Continue dopo l'attach (su "Wait for Debugger" il
-  programma parte in pausa, prima ancora di `setup()`);
-- che `gdbServerPort = 3333` sia presente in `wokwi.toml` (senza, "Wait for
-  Debugger" va in timeout silenzioso, senza messaggio d'errore chiaro);
-- su Windows, che `miDebuggerPath` in `.vscode/launch.json` punti a
-  `avr-gdb.exe` (con estensione), non `avr-gdb`.
-
-## Estendere il progetto
-
-Per aggiungere una seconda campana (es. su un secondo asse della CNC
-shield):
-
-1. Aggiungere i tre pin in `lib/MotoreStepper/pins.h` (es. `PIN_STEP_2`,
-   `PIN_DIR_2`, `PIN_EN_2`), seguendo lo schema esistente.
-2. Il modulo `MotoreStepper` e' gia' scritto per essere riutilizzabile: le
-   funzioni accettano i pin/parametri come argomenti (da generalizzare se al
-   momento sono ancora hardcoded su `pins.h`) anziche' usare variabili
-   globali fisse a un solo motore.
-3. Aggiungere i componenti corrispondenti in `diagram.json` per simulare
-   anche il secondo motore.
+Se i breakpoint non si fermano mai, verificare:
+- di aver compilato `debug` (non `ebells26`) prima di avviare la simulazione;
+- di aver premuto Continue dopo l'attach (il programma parte in pausa prima di `setup()`);
+- che `gdbServerPort = 3333` sia presente in `wokwi.toml`;
+- su Windows, che `miDebuggerPath` in `.vscode/launch.json` punti a `avr-gdb.exe` (con estensione).
