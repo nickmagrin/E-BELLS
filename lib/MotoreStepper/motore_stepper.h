@@ -23,7 +23,7 @@ struct ConfigFisica {
     float         incrementoA;
     float         kSmorzamentoNaturale;
     float         kSmorzamentoForzato;
-    float         passiPerRad;          // = passiGiroMotore * rapportoRiduzione / (2*PI)
+    float         passiPerRad;          // = passiGiroMotore * MICROSTEPPING * rapportoRiduzione / (2*PI)
     unsigned long intervalloMinStepUs;
 };
 

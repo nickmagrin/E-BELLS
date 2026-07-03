@@ -19,6 +19,20 @@ static const uint8_t PIN_BUZZER = 9;
 static const uint8_t PIN_STEP_0 = 2;
 static const uint8_t PIN_DIR_0  = 5;
 static const uint8_t PIN_EN_0   = 8;
+static const uint8_t PIN_SWITCH_EMERGENZA = A4;  // toggle ON = sganciato, OFF = normale
+static const uint8_t PIN_LED_SGANCIO     = A5;  // lampeggia quando motori sganciati
+
+// Fattore microstepping — deve corrispondere ai jumper MS1/MS2/MS3 sul CNC Shield.
+// Socket vuoto = LOW (—); jumper installato = HIGH (J).
+//
+//   MS1  MS2  MS3 │ MICROSTEPPING
+//   ─────────────────────────────
+//    —    —    —  │   1   (full step)
+//    J    —    —  │   2   (half step)
+//    —    J    —  │   4   (quarter step)
+//    J    J    —  │   8   (eighth step)
+//    J    J    J  │  16   (sixteenth step)
+static constexpr uint8_t MICROSTEPPING = 2;
 
 // ============================================================================
 // GRUPPI PULSANTI / LED
@@ -61,6 +75,22 @@ static constexpr uint8_t N_MAX_CAMPANE   = sizeof(campane) / sizeof(campane[0]);
 static constexpr uint8_t N_GRUPPI_ATTIVI = sizeof(gruppi)  / sizeof(gruppi[0]);
 
 static IstanzaMotore motori[N_MAX_CAMPANE];
+
+static void configuraMotore(uint8_t ic) {
+    const ConfigCampana& cc = campane[ic];
+    ConfigFisica cfg;
+    cfg.omega0               = cc.omega0;
+    cfg.aIniziale            = cc.aIniziale;
+    cfg.aMax                 = cc.aMax;
+    cfg.aMin                 = cc.aMin;
+    cfg.angoloSpinta         = cc.angoloSpinta;
+    cfg.incrementoA          = cc.incrementoA;
+    cfg.kSmorzamentoNaturale = cc.kSmorzamentoNaturale;
+    cfg.kSmorzamentoForzato  = cc.kSmorzamentoForzato;
+    cfg.passiPerRad          = cc.passiGiroMotore * MICROSTEPPING * cc.rapportoRiduzione / (2.0f * PI);
+    cfg.intervalloMinStepUs  = cc.intervalloMinStepUs / MICROSTEPPING;
+    motoreFisicaConfigura(&motori[ic], cfg);
+}
 
 // ============================================================================
 // MACCHINA A STATI
@@ -119,6 +149,106 @@ void verificaTocco(uint8_t ic) {
 }
 
 // ============================================================================
+// SWITCH EMERGENZA
+//
+// Toggle fisico su PIN_SWITCH_EMERGENZA (A4): un pin al pin, l'altro a GND.
+//   Switch aperto  (HIGH, INPUT_PULLUP) → funzionamento normale
+//   Switch chiuso  (LOW)               → motori sganciati, fisica azzerata
+//
+// Alla chiusura: bobine off (EN HIGH), stato → RIPOSO, fisica reinizializzata.
+// Riapertura: bobine on (EN LOW), sistema pronto in RIPOSO per il normale uso.
+// ============================================================================
+
+static constexpr unsigned long ATTESA_SGANCIO_MS = 5000UL;  // attesa minima prima del riagancio
+
+static bool          motoreSganciato      = false;
+static unsigned long tSgancio             = 0;
+static bool          ledSgancioErrore     = false;
+static unsigned long ledSgancioErroreFine = 0;
+
+static void eseguiSgancio() {
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        uint8_t ic = campanaPerGruppo[ig];
+        configuraMotore(ic);
+        istanze[ic] = IstanzaCampana{};
+        digitalWrite(motori[ic].pinEn, HIGH);
+    }
+    for (uint8_t i = 0; i < 4; i++) spegniLed(i);
+    tone(PIN_BUZZER, 200, 800);
+    tSgancio         = millis();
+    motoreSganciato  = true;
+    ledSgancioErrore = false;
+}
+
+static void eseguiRiagancio() {
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        uint8_t ic = campanaPerGruppo[ig];
+        configuraMotore(ic);
+        istanze[ic] = IstanzaCampana{};
+        digitalWrite(motori[ic].pinEn, LOW);
+    }
+    tone(PIN_BUZZER, 880, 150);
+    motoreSganciato = false;
+}
+
+static void aggiornaLedSgancio() {
+    static unsigned long ultimo = 0;
+    unsigned long now = millis();
+
+    if (!motoreSganciato) {
+        digitalWrite(PIN_LED_SGANCIO, LOW);
+        ledSgancioErrore = false;
+        ultimo = now;
+        return;
+    }
+
+    if (ledSgancioErrore) {
+        if (now >= ledSgancioErroreFine) {
+            ledSgancioErrore = false;
+        } else {
+            if (now - ultimo >= 110UL) {
+                digitalWrite(PIN_LED_SGANCIO, !digitalRead(PIN_LED_SGANCIO));
+                ultimo = now;
+            }
+            return;
+        }
+    }
+
+    bool pronto = (now - tSgancio >= ATTESA_SGANCIO_MS);
+    if (pronto) {
+        digitalWrite(PIN_LED_SGANCIO, HIGH);  // fisso: pronto per riagancio
+    } else {
+        if (now - ultimo >= 400UL) {           // blink lento: azzeramento in corso
+            digitalWrite(PIN_LED_SGANCIO, !digitalRead(PIN_LED_SGANCIO));
+            ultimo = now;
+        }
+    }
+}
+
+static void aggiornaSwitchEmergenza() {
+    static bool          raw       = HIGH;
+    static bool          confermato = HIGH;
+    static unsigned long tCambio   = 0;
+
+    bool lettura = digitalRead(PIN_SWITCH_EMERGENZA);
+    unsigned long now = millis();
+    if (lettura != raw) { raw = lettura; tCambio = now; }
+    if ((now - tCambio) >= 50UL && raw != confermato) {
+        confermato = raw;
+        if (confermato == LOW) {
+            if (!motoreSganciato) {
+                eseguiSgancio();
+            } else if (millis() - tSgancio >= ATTESA_SGANCIO_MS) {
+                eseguiRiagancio();
+            } else {
+                ledSgancioErrore    = true;
+                ledSgancioErroreFine = millis() + 1800UL;
+            }
+        }
+    }
+}
+
+// ============================================================================
 // CALLBACKS PULSANTI
 //
 // Matrice errori/validità per stato:
@@ -135,6 +265,7 @@ void verificaTocco(uint8_t ic) {
 // ============================================================================
 
 void onPulsante1() {
+    if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[0];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -156,6 +287,7 @@ void onPulsante1() {
 }
 
 void onPulsante2() {
+    if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[0];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -178,6 +310,7 @@ void onPulsante2() {
 }
 
 void onPulsante3() {
+    if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[0];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -207,6 +340,7 @@ void onPulsante3() {
 }
 
 void onPulsante4() {
+    if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[0];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -303,30 +437,21 @@ void aggiornaStateMachine(uint8_t ic) {
 
 void setup() {
     pinMode(PIN_BUZZER, OUTPUT);
+    pinMode(PIN_SWITCH_EMERGENZA, INPUT_PULLUP);
+    pinMode(PIN_LED_SGANCIO, OUTPUT);
 
     // Inizializza il motore del gruppo 0 sui pin fisici dell'Uno.
     // Su Mega: aggiungere motoreStepperInit(&motori[1], PIN_STEP_1, ...) ecc.
     uint8_t ic0 = campanaPerGruppo[0];
     motoreStepperInit(&motori[ic0], PIN_STEP_0, PIN_DIR_0, PIN_EN_0);
-
-    const ConfigCampana& cc = campane[ic0];
-    ConfigFisica cfg;
-    cfg.omega0               = cc.omega0;
-    cfg.aIniziale            = cc.aIniziale;
-    cfg.aMax                 = cc.aMax;
-    cfg.aMin                 = cc.aMin;
-    cfg.angoloSpinta         = cc.angoloSpinta;
-    cfg.incrementoA          = cc.incrementoA;
-    cfg.kSmorzamentoNaturale = cc.kSmorzamentoNaturale;
-    cfg.kSmorzamentoForzato  = cc.kSmorzamentoForzato;
-    cfg.passiPerRad          = cc.passiGiroMotore * cc.rapportoRiduzione / (2.0f * PI);
-    cfg.intervalloMinStepUs  = cc.intervalloMinStepUs;
-    motoreFisicaConfigura(&motori[ic0], cfg);
+    configuraMotore(ic0);
 
     pulsantiInit(&gruppi[0], {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
 }
 
 void loop() {
+    aggiornaSwitchEmergenza();
+    aggiornaLedSgancio();
     aggiornaPulsanti();
 
     for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {

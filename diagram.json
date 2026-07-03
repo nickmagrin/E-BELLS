@@ -23,7 +23,12 @@
     { "type": "wokwi-led",           "id": "led2",    "top": 538,  "left": -147, "attrs": { "color": "blue" } },
     { "type": "wokwi-pushbutton",    "id": "btn2",    "top": 585,  "left": -175, "attrs": { "color": "blue",   "label": "CONCERTO" } },
 
-    { "type": "wokwi-buzzer",        "id": "bz1",     "top": 660,  "left": -175, "attrs": {} }
+    { "type": "wokwi-buzzer",        "id": "bz1",     "top": 660,  "left": -175, "attrs": {} },
+
+    { "type": "wokwi-pushbutton", "id": "btn_sgancio", "top": 750, "left": -175, "attrs": { "color": "white", "label": "SGANCIO" } },
+
+    { "type": "wokwi-resistor", "id": "r5",          "top": 840, "left": -148, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-led",      "id": "led_sgancio",  "top": 888, "left": -147, "attrs": { "color": "white" } }
   ],
   "connections": [
     [ "uno:2",      "driver1:STEP",   "green",  [ "v0" ] ],
@@ -69,7 +74,14 @@
     [ "led_tog:C",  "uno:GND.1",      "black",  [] ],
 
     [ "uno:9",      "bz1:1",          "purple", [] ],
-    [ "bz1:2",      "uno:GND.1",      "black",  [] ]
+    [ "bz1:2",      "uno:GND.1",      "black",  [] ],
+
+    [ "btn_sgancio:1.l",  "uno:A4",          "white", [] ],
+    [ "btn_sgancio:2.l",  "uno:GND.1",       "black", [] ],
+
+    [ "uno:A5",           "r5:1",            "white", [] ],
+    [ "r5:2",             "led_sgancio:A",   "white", [] ],
+    [ "led_sgancio:C",    "uno:GND.1",       "black", [] ]
   ],
   "dependencies": {}
 }
