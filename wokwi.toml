@@ -1,7 +1,7 @@
 [wokwi]
 version = 1
-firmware = '.pio/build/debug/firmware.hex'
-elf = '.pio/build/debug/firmware.elf'
+firmware = '.pio/build/debug_mega/firmware.hex'
+elf = '.pio/build/debug_mega/firmware.elf'
 gdbServerPort = 3333
 
 [wokwi.gdb]

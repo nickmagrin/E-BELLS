@@ -2,14 +2,26 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Build — simulatore / GDB (debug)",
+            "label": "Build — simulatore / GDB Mega (debug_mega)",
             "type": "shell",
             "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
-            "args": ["run", "-e", "debug"],
+            "args": ["run", "-e", "debug_mega"],
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Build — simulatore / GDB Uno (debug)",
+            "type": "shell",
+            "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
+            "args": ["run", "-e", "debug"],
+            "group": "build",
             "presentation": {
                 "reveal": "always",
                 "panel": "shared"
@@ -33,6 +45,18 @@
             "type": "shell",
             "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
             "args": ["run", "-e", "ebells26", "-t", "upload"],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Upload — hardware reale (ebells26_mega)",
+            "type": "shell",
+            "command": "${userHome}/.platformio/penv/Scripts/pio.exe",
+            "args": ["run", "-e", "ebells26_mega", "-t", "upload"],
             "group": "build",
             "presentation": {
                 "reveal": "always",
