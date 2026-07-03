@@ -32,19 +32,22 @@ struct GruppoPulsanti {
     StatoBlink    statoBlink[4];     // gestito dalla libreria
 };
 
+// Le callback ricevono l'indice del gruppo (pannello) che ha generato
+// l'evento, cosi' lo stesso handler serve per tutti i pannelli.
 struct PulsantiCallbacks {
-    void (*onPulsante1)();
-    void (*onPulsante2)();
-    void (*onPulsante3)();
-    void (*onPulsante4)();
+    void (*onPulsante1)(uint8_t ig);
+    void (*onPulsante2)(uint8_t ig);
+    void (*onPulsante3)(uint8_t ig);
+    void (*onPulsante4)(uint8_t ig);
 };
 
-void pulsantiInit(GruppoPulsanti* gruppo, PulsantiCallbacks cb);
+// gruppi: array di nGruppi elementi, di proprieta' del chiamante (main.cpp).
+void pulsantiInit(GruppoPulsanti* gruppi, uint8_t nGruppi, PulsantiCallbacks cb);
 void aggiornaPulsanti();
 
-// LED API — indici 0..3 corrispondono ai quattro LED del gruppo attivo
-void accendiLed(uint8_t indice);
-void avviaBlinkLed(uint8_t indice);
-void avviaBlinkInfinito(uint8_t indice);
-void avviaBlinkErrore(uint8_t indice, bool riaccendi);
-void spegniLed(uint8_t indice);
+// LED API — ig = indice del gruppo/pannello, indice = 0..3 per i quattro LED
+void accendiLed(uint8_t ig, uint8_t indice);
+void avviaBlinkLed(uint8_t ig, uint8_t indice);
+void avviaBlinkInfinito(uint8_t ig, uint8_t indice);
+void avviaBlinkErrore(uint8_t ig, uint8_t indice, bool riaccendi);
+void spegniLed(uint8_t ig, uint8_t indice);

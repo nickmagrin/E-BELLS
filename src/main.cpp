@@ -172,8 +172,8 @@ static void eseguiSgancio() {
         configuraMotore(ic);
         istanze[ic] = IstanzaCampana{};
         digitalWrite(motori[ic].pinEn, HIGH);
+        for (uint8_t i = 0; i < 4; i++) spegniLed(ig, i);
     }
-    for (uint8_t i = 0; i < 4; i++) spegniLed(i);
     tone(PIN_BUZZER, 200, 800);
     tSgancio         = millis();
     motoreSganciato  = true;
@@ -264,9 +264,9 @@ static void aggiornaSwitchEmergenza() {
 // DISTESA_REGIME   valido      errore        valido      err-own
 // ============================================================================
 
-void onPulsante1() {
+void onPulsante1(uint8_t ig) {
     if (motoreSganciato) return;
-    uint8_t ic = campanaPerGruppo[0];
+    uint8_t ic = campanaPerGruppo[ig];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO:
@@ -274,44 +274,44 @@ void onPulsante1() {
         case DISTESA_REGIME:
             setFaseOperativa(&motori[ic], SPINTA);
             ist.stato = SALITA;
-            spegniLed(3);
-            accendiLed(0);
+            spegniLed(ig, 3);
+            accendiLed(ig, 0);
             break;
         case SALITA:
-            avviaBlinkErrore(0, true);
+            avviaBlinkErrore(ig, 0, true);
             break;
         default:
-            avviaBlinkErrore(0, false);
+            avviaBlinkErrore(ig, 0, false);
             break;
     }
 }
 
-void onPulsante2() {
+void onPulsante2(uint8_t ig) {
     if (motoreSganciato) return;
-    uint8_t ic = campanaPerGruppo[0];
+    uint8_t ic = campanaPerGruppo[ig];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case BICCHIERE:
             setFaseOperativa(&motori[ic], REGIME);
             ist.concertoPassatoZero = false;
             ist.stato = CONCERTO;
-            accendiLed(1);
+            accendiLed(ig, 1);
             break;
         case CONCERTO:
-            avviaBlinkErrore(1, true);
+            avviaBlinkErrore(ig, 1, true);
             break;
         case RIPOSO:
-            avviaBlinkErrore(1, false);
+            avviaBlinkErrore(ig, 1, false);
             break;
         default:
-            avviaBlinkErrore(1, false);
+            avviaBlinkErrore(ig, 1, false);
             break;
     }
 }
 
-void onPulsante3() {
+void onPulsante3(uint8_t ig) {
     if (motoreSganciato) return;
-    uint8_t ic = campanaPerGruppo[0];
+    uint8_t ic = campanaPerGruppo[ig];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO:
@@ -323,44 +323,44 @@ void onPulsante3() {
         case DISTESA_REGIME:
             setFaseOperativa(&motori[ic], SMORZAMENTO);
             ist.stato = CALATA;
-            spegniLed(0);
-            spegniLed(1);
-            spegniLed(3);
-            accendiLed(2);
+            spegniLed(ig, 0);
+            spegniLed(ig, 1);
+            spegniLed(ig, 3);
+            accendiLed(ig, 2);
             break;
         case CALATA:
-            avviaBlinkErrore(2, true);
+            avviaBlinkErrore(ig, 2, true);
             break;
         case CONCERTO:
-            avviaBlinkErrore(2, false);
+            avviaBlinkErrore(ig, 2, false);
             break;
         default:
             break;
     }
 }
 
-void onPulsante4() {
+void onPulsante4(uint8_t ig) {
     if (motoreSganciato) return;
-    uint8_t ic = campanaPerGruppo[0];
+    uint8_t ic = campanaPerGruppo[ig];
     IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO:
             setFaseOperativa(&motori[ic], SPINTA);
             ist.stato = DISTESA_SALITA;
-            accendiLed(3);
+            accendiLed(ig, 3);
             break;
         case BICCHIERE:
             setFaseOperativa(&motori[ic], SMORZAMENTO);
             ist.stato = DISTESA_DISCESA;
-            accendiLed(3);
+            accendiLed(ig, 3);
             break;
         case DISTESA_SALITA:
         case DISTESA_DISCESA:
         case DISTESA_REGIME:
-            avviaBlinkErrore(3, true);
+            avviaBlinkErrore(ig, 3, true);
             break;
         default:
-            avviaBlinkErrore(3, false);
+            avviaBlinkErrore(ig, 3, false);
             break;
     }
 }
@@ -369,7 +369,8 @@ void onPulsante4() {
 // AGGIORNAMENTO MACCHINA A STATI
 // ============================================================================
 
-void aggiornaStateMachine(uint8_t ic) {
+void aggiornaStateMachine(uint8_t ig) {
+    uint8_t               ic  = campanaPerGruppo[ig];
     IstanzaCampana&      ist = istanze[ic];
     const ConfigCampana& cc  = campane[ic];
     float theta = getTheta(&motori[ic]);
@@ -382,7 +383,7 @@ void aggiornaStateMachine(uint8_t ic) {
                 ist.latoBicchiere = (theta > 0.0f) ? +1 : -1;
                 snapAlPicco(&motori[ic], ist.latoBicchiere);
                 ist.stato = BICCHIERE;
-                spegniLed(0);
+                spegniLed(ig, 0);
             }
             break;
 
@@ -396,7 +397,7 @@ void aggiornaStateMachine(uint8_t ic) {
                     ist.latoBicchiere = latoAttuale;
                     snapAlPicco(&motori[ic], ist.latoBicchiere);
                     ist.stato = BICCHIERE;
-                    spegniLed(1);
+                    spegniLed(ig, 1);
                 }
             }
             break;
@@ -405,7 +406,7 @@ void aggiornaStateMachine(uint8_t ic) {
             if (A < cc.aMin) {
                 azzeraTarget(&motori[ic]);
                 ist.stato = RIPOSO;
-                spegniLed(2);
+                spegniLed(ig, 2);
             }
             break;
 
@@ -446,7 +447,7 @@ void setup() {
     motoreStepperInit(&motori[ic0], PIN_STEP_0, PIN_DIR_0, PIN_EN_0);
     configuraMotore(ic0);
 
-    pulsantiInit(&gruppi[0], {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
+    pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
 }
 
 void loop() {
@@ -461,6 +462,6 @@ void loop() {
             verificaTocco(ic);
         }
         aggiornaMotore(&motori[ic]);
-        aggiornaStateMachine(ic);
+        aggiornaStateMachine(ig);
     }
 }
