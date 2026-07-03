@@ -1,18 +1,18 @@
 # EBells26
 
-Firmware Arduino per la motorizzazione di un campanile in miniatura con motori stepper e CNC shield (banco di prova su Arduino Uno, progettato per scalare fino a 6 campane su Arduino Mega).
+Firmware Arduino per la motorizzazione di un campanile in miniatura con motori stepper e CNC shield. Banco di prova attuale: un pannello/campana su Arduino Uno o Mega 2560 (scelta di environment PlatformIO, stesso codice); l'architettura è già pronta per scalare a più campane/pannelli, in vista di un futuro campanile a 6 campane su Mega.
 
 ## Storia del progetto
 
-Il progetto nasce nel 20?? dalla passione di Michele per le campane ed in particolare per il sistema alla veronese.
+Il progetto nasce nel 201? dalla passione di Michele per le campane ed in particolare per il sistema "alla veronese".
 
 La prima versione del campanile aveva 6 campane, suonabili a corda o con marteletti comandati da una tastiera fissata su un lato de lcampanile stesso.
 
 Successivamente Michele ha voluto aggiungere 3 campane, aumentando l'altezza del campanile con l'aggiunta di una cella campanaria.
 
-Nel frattempo erano iniziate alcune prove di elettrificazione di una delle campane, con motore Nema 17 e scheda Arduino UNO, con la preziosa collaborazione del cugino di Michele, ????, che ha realizzato una prima implementazione del software di controllo (non versionata in questa repository).
+Nel frattempo (nell'autunno 2022) erano iniziate alcune prove di elettrificazione di una delle campane, con motore Nema 17 e scheda Arduino UNO, con il prezioso contributo di Davide, cugino di Michele, che ha realizzato una prima implementazione del software di controllo (non versionata in questa repository).
 
-Questa nuova fase di lavoro ha come punto di partenza quella prima realizzazione software, con l'introduzione di alcuni elementi evolutivi (ed altri in futuro...)
+La nuova fase di lavoro 2026 ha come punto di partenza quella prima realizzazione software, con l'introduzione di alcuni elementi evolutivi (ed altri in futuro...)
 1. adozione di un modello fisico di riferimento il più possibile vicino alla cinematica reale di un sistema di campane
 2. introduzione, per il controllo di ogni campana, di pulsanti e led per SALITA, CONCERTO, DISCESA, DISTESA
 3. associazioni tra gruppi di pulsanti e campane facilmente configurabili, per predisporsi a futura migrazione ad Arduino MEGA (6 campane mosse da 6 motori Nema 17 o Nema 23).
@@ -32,7 +32,7 @@ Il firmware simula la fisica di un pendolo non lineare e traduce l'angolo calcol
 
 Kit Quimat (CNC Shield V3.0 + R3 + 4× A4988 + NEMA 17):
 
-- **Arduino Uno R3**
+- **Arduino Uno R3** oppure **Arduino Mega 2560** — stesso firmware, si sceglie l'environment PlatformIO (`ebells26` / `ebells26_mega`); i pin usati oggi (0–13, A0–A5) sono identici sulle due board.
 - **CNC Shield V3.0** (GRBL 0.8c, 4 assi, connettori Molex a 4 pin)
 - **Driver stepper**: Pololu A4988, uno per asse, staccabile
 - **Motore**: NEMA 17, 200 passi/giro (1.8°/passo), 12 V / 0.4 A, coppia 26 NCM
@@ -45,9 +45,10 @@ Il pannello di controllo è composto da 4 pulsanti (pin A0–A3) e 4 LED (pin 3,
 
 ```
 e-bells-26/
-├── platformio.ini              # ambienti di build (ebells26, debug, test_logica)
-├── diagram.json                # circuito per la simulazione Wokwi
-├── wokwi.toml                  # collega Wokwi al firmware compilato da PlatformIO
+├── platformio.ini              # ambienti di build: ebells26/ebells26_mega, debug/debug_mega, test_logica
+├── diagram.json                # circuito Wokwi — config ATTIVA in root: Arduino Mega
+├── wokwi.toml                  # collega Wokwi al firmware Mega compilato da PlatformIO (env debug_mega)
+├── wokwi-uno/                  # config Wokwi alternativa: Arduino Uno (diagram.json + wokwi.toml propri)
 ├── include/
 │   └── campane.h               # struct ConfigCampana + array campane[] (piccola, grande)
 ├── lib/
@@ -55,7 +56,7 @@ e-bells-26/
 │   │   ├── motore_stepper.h    # IstanzaMotore, ConfigFisica, API
 │   │   └── motore_stepper.cpp  # logica pura (pendolo) + controllo hardware
 │   └── Pulsanti/
-│       ├── pulsanti.h          # GruppoPulsanti (pin + stato debounce/blink), API LED
+│       ├── pulsanti.h          # GruppoPulsanti (pin + stato debounce/blink), API LED, array di gruppi
 │       └── pulsanti.cpp
 ├── src/
 │   └── main.cpp                # array runtime, associazione gruppi↔campane, state machine
@@ -92,7 +93,9 @@ static uint8_t campanaPerGruppo[] = {
 };
 ```
 
-### Aggiungere campane (futuro — Arduino Mega)
+### Aggiungere campane (scaling multi-campana, tipicamente su Mega)
+
+La board Mega è già disponibile come environment (`ebells26_mega`); quello che manca per un secondo pannello/campana è solo cablare i nuovi array — tutto il resto (motori, macchina a stati, libreria pulsanti) è già array-based e itera automaticamente su quanti elementi trova:
 
 ```cpp
 // include/campane.h — aggiungere voci a campane[]
@@ -106,16 +109,18 @@ static GruppoPulsanti gruppi[] = {
 static uint8_t campanaPerGruppo[] = { 0, 1 };
 ```
 
-Il loop itera già su tutti i gruppi attivi (`N_GRUPPI_ATTIVI`) senza modifiche.
+`N_GRUPPI_ATTIVI`/`N_MAX_CAMPANE` si ricalcolano da `sizeof(gruppi)`/`sizeof(campane)`: il loop principale, `pulsantiInit()` e lo sgancio di emergenza (che agisce già su tutti i gruppi) non richiedono altre modifiche.
 
 ## Build
 
 ```bash
 # Upload su hardware reale
-pio run -t upload
+pio run -t upload                    # Uno (default)
+pio run -e ebells26_mega -t upload   # Mega 2560
 
 # Build per simulazione Wokwi e debug GDB
-pio run -e debug
+pio run -e debug         # Uno
+pio run -e debug_mega    # Mega 2560
 
 # Unit test (richiede hardware collegato)
 pio test -e test_logica
@@ -123,11 +128,25 @@ pio test -e test_logica
 
 ## Simulazione con Wokwi
 
-1. Installa l'estensione **Wokwi for VS Code** (licenza gratuita per uso personale).
-2. Compila l'environment `debug` — **Ctrl+Shift+B** (task di default del progetto).
-3. Avvia la simulazione con F1 → "Wokwi: Start Simulator" dal file `diagram.json`.
+L'estensione Wokwi legge un solo `diagram.json`/`wokwi.toml`, dalla root del progetto — non supporta più configurazioni contemporaneamente. Per questo il progetto ne tiene due:
 
-**Note sul circuito simulato (`diagram.json`):**
+| | Config attiva (root) | Config alternativa |
+|---|---|---|
+| Board | **Mega 2560** | **Uno** |
+| File | `diagram.json`, `wokwi.toml` | `wokwi-uno/diagram.json`, `wokwi-uno/wokwi.toml` |
+| Firmware | env `debug_mega` | env `debug` |
+
+**Per simulare su Mega (default):**
+1. Installa l'estensione **Wokwi for VS Code** (licenza gratuita per uso personale).
+2. Compila l'environment `debug_mega` — **Ctrl+Shift+B** (task di default del progetto).
+3. Avvia la simulazione con F1 → "Wokwi: Start Simulator" dal file `diagram.json` in root.
+
+**Per simulare su Uno:**
+1. Apri la cartella `wokwi-uno/` in una finestra VS Code separata (File → Apri cartella).
+2. Compila l'environment `debug` (task "Build — simulatore / GDB Uno (debug)").
+3. Avvia la simulazione con F1 → "Wokwi: Start Simulator" — userà il `diagram.json`/`wokwi.toml` di quella cartella.
+
+**Note sul circuito simulato (valide per entrambe le config):**
 
 - STEP (pin 2) e DIR (pin 5) sono cablati al driver A4988 simulato — mappatura identica all'asse X della CNC shield reale.
 - EN (pin 8): il componente `wokwi-a4988` ha pin RST, SLP, ENABLE separati (sulla shield reale sono unificati). In simulazione RST e SLP sono fissi a 5 V, ENABLE a GND (driver sempre attivo). Il codice scrive sul pin 8 come sull'hardware reale, ma in simulazione quel pin non è cablato.
@@ -136,13 +155,13 @@ pio test -e test_logica
 
 ## Debug con GDB su Wokwi
 
-1. **Ctrl+Shift+B** per compilare l'environment `debug`.
+1. **Ctrl+Shift+B** per compilare l'environment `debug_mega` (Mega, root) o `debug` (Uno, cartella `wokwi-uno/`).
 2. F1 → "Wokwi: Start Simulator and Wait for Debugger" (il simulatore si carica in pausa).
-3. **F5** per agganciare il debugger (configurazione "Wokwi GDB" in `.vscode/launch.json`).
+3. **F5** per agganciare il debugger, scegliendo la configurazione giusta in `.vscode/launch.json`: "Wokwi GDB (Mega)" oppure "Wokwi GDB (Uno)".
 4. Imposta breakpoint in `src/main.cpp` o `lib/MotoreStepper/motore_stepper.cpp`, poi F5/Continue.
 
 Se i breakpoint non si fermano mai, verificare:
-- di aver compilato `debug` (non `ebells26`) prima di avviare la simulazione;
+- di aver compilato l'environment `debug`/`debug_mega` giusto per la board simulata (non `ebells26`/`ebells26_mega`) prima di avviare la simulazione;
 - di aver premuto Continue dopo l'attach (il programma parte in pausa prima di `setup()`);
-- che `gdbServerPort = 3333` sia presente in `wokwi.toml`;
+- che `gdbServerPort = 3333` sia presente nel `wokwi.toml` in uso;
 - su Windows, che `miDebuggerPath` in `.vscode/launch.json` punti a `avr-gdb.exe` (con estensione).
