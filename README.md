@@ -41,6 +41,8 @@ Il pannello di controllo è composto da 4 pulsanti (pin A0–A3) e 4 LED (pin 3,
 
 > **Nota coppia**: 26 NCM è basso per un NEMA 17. Se il motore perde passi, alzare `intervalloMinStepUs` in `include/campane.h` (default 500 µs) prima di intervenire su altri parametri.
 
+> **Target finale (in valutazione, da confermare)**: il campanile completo prevede 6 campane — 3 con motore NEMA 17 e driver **TB6600**, 3 con motore NEMA 23 e driver **DM556T**. Il banco di prova attuale (1 campana, NEMA 17 + TB6600, senza CNC Shield) copre solo una parte di questo target: sia il simulatore Wokwi (che modella un A4988) sia il prototipo fisico odierno sono omogenei per motore/driver, mentre il target finale è eterogeneo.
+
 ## Struttura del progetto
 
 ```
@@ -152,6 +154,7 @@ L'estensione Wokwi legge un solo `diagram.json`/`wokwi.toml`, dalla root del pro
 - EN (pin 8): il componente `wokwi-a4988` ha pin RST, SLP, ENABLE separati (sulla shield reale sono unificati). In simulazione RST e SLP sono fissi a 5 V, ENABLE a GND (driver sempre attivo). Il codice scrive sul pin 8 come sull'hardware reale, ma in simulazione quel pin non è cablato.
 - **Cablaggio bobine**: la mappatura corretta verificata è 1A→A−, 1B→B−, 2A→A+, 2B→B+ (non quella intuitiva). Con il cablaggio sbagliato il firmware gira regolarmente ma il motore resta fermo.
 - MS1/MS2/MS3 fissi a GND → full-step (200 passi/giro, coerente con i calcoli).
+- Il driver simulato è un A4988 per fedeltà al kit Quimat originale; l'hardware reale del prototipo attuale usa invece un **TB6600** (e in futuro anche **DM556T** per le campane con NEMA 23) — vedi "Hardware di riferimento".
 
 ## Debug con GDB su Wokwi
 

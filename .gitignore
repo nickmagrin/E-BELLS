@@ -9,4 +9,5 @@
 .vscode/ipch
 *.bkp
 *.bak
-/CABLAGGIO_MEGA.docx
+/*.docx
+*.drawio.*.png
