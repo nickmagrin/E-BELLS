@@ -174,7 +174,7 @@ static void eseguiSgancio() {
         digitalWrite(motori[ic].pinEn, HIGH);
         for (uint8_t i = 0; i < 4; i++) spegniLed(ig, i);
     }
-    tone(PIN_BUZZER, 200, 800);
+    tone(PIN_BUZZER, 250, 800); // previously 200
     tSgancio         = millis();
     motoreSganciato  = true;
     ledSgancioErrore = false;
