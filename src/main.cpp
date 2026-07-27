@@ -58,7 +58,7 @@ static const uint8_t PIN_LED_SGANCIO     = A5;  // lampeggia quando motori sganc
 
 #endif
 
-static constexpr uint8_t MICROSTEPPING = 16;
+static constexpr uint8_t MICROSTEPPING = 2;
 
 static uint8_t microstepping = MICROSTEPPING;  // Variabile che può cambiare a runtime
 
