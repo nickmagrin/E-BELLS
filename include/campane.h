@@ -26,7 +26,7 @@ static const ConfigCampana campane[] = {
     // [0] Campana piccola — riduzione 4:1, pendolo T=1.40 s
     {
         200.0f,                      // passiGiroMotore
-          4.0f,                      // rapportoRiduzione
+        4.0f,                        // rapportoRiduzione
         2.0f * PI / 1.40f,           // omega0
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
@@ -44,7 +44,7 @@ static const ConfigCampana campane[] = {
     // [1] Campana grande — riduzione 2:1, pendolo T=2.00 s
     {
         200.0f,                      // passiGiroMotore
-          2.0f,                      // rapportoRiduzione
+        2.0f,                        // rapportoRiduzione
         2.0f * PI / 2.00f,           // omega0
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
@@ -52,7 +52,7 @@ static const ConfigCampana campane[] = {
         70.0f * PI / 180.0f,         // aMaxDistesa
         165.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
-         7.0f * PI / 180.0f,         // incrementoA (~25 attraversamenti fino a bicchiere)
+        7.0f * PI / 180.0f,          // incrementoA (~25 attraversamenti fino a bicchiere)
         0.015f,                      // kSmorzamentoNaturale
         0.080f,                      // kSmorzamentoForzato (~56 semi-oscillazioni calata)
         500UL,                       // intervalloMinStepUs

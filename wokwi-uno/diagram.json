@@ -5,8 +5,7 @@
   "parts": [
     { "type": "wokwi-arduino-uno",   "id": "uno",     "top": 0,    "left": 0,    "attrs": {} },
     { "type": "wokwi-a4988",         "id": "driver1", "top": -40,  "left": 260,  "attrs": {} },
-    { "type": "wokwi-stepper-motor", "id": "stepper1","top": -120, "left": 420,  "attrs": { "step": "1.8" } },
-
+    { "type": "wokwi-stepper-motor", "id": "stepper1", "top": -120,"left": 420,  "attrs": {"step": "1.8","hasGear": "true","gearTeeth": "20"}},
     { "type": "wokwi-resistor",      "id": "r1",      "top":  10,  "left": -148, "rotate": 90, "attrs": { "value": "220" } },
     { "type": "wokwi-led",           "id": "led1",    "top":  58,  "left": -147, "attrs": { "color": "orange" } },
     { "type": "wokwi-pushbutton",    "id": "btn1",    "top": 105,  "left": -175, "attrs": { "color": "orange", "label": "SALITA" } },

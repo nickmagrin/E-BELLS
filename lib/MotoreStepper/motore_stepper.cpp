@@ -139,3 +139,8 @@ void snapAlPicco(IstanzaMotore* m, int lato) {
 
 float getAmpiezza(IstanzaMotore* m) { return m->A; }
 float getTheta(IstanzaMotore* m)    { return m->theta; }
+
+float getThetaReale(IstanzaMotore* m) {
+    if (m->cfg.passiPerRad == 0) return 0.0f; // Evita divisioni per zero
+    return (float)m->stepAttuale / m->cfg.passiPerRad;
+}

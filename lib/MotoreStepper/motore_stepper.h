@@ -83,5 +83,5 @@ void snapAlPicco(IstanzaMotore* m, int lato);
 // Lettura dello stato corrente.
 float getAmpiezza(IstanzaMotore* m);
 float getTheta(IstanzaMotore* m);
-
+float getThetaReale(IstanzaMotore* m); // NUOVA FUNZIONE
 #endif // MOTORE_STEPPER_H
