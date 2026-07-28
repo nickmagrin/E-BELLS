@@ -1,11 +1,12 @@
 import sys
 import math
+import time
 import serial
-import pygame
 import serial.tools.list_ports
+import pygame
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, 
                              QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea)
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QTimer
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush
 
 pygame.mixer.init()
@@ -13,6 +14,211 @@ try:
     suono_battacchio = pygame.mixer.Sound("bell_sound.mp3")
 except Exception:
     suono_battacchio = None
+
+PI = math.pi
+
+# --- COSTANTI DI STATO (Come in C++) ---
+RIPOSO, SALITA, BICCHIERE, CONCERTO, CALATA, DISTESA_SALITA, DISTESA_DISCESA, DISTESA_REGIME = range(8)
+SPINTA, SMORZAMENTO, REGIME = range(3)
+SOGLIA_PICCO = 0.97
+SOGLIA_ZERO  = 0.08
+
+# --- CONFIGURAZIONE FISICA DELLE CAMPANE (Gemello Digitale) ---
+
+CAMPANE_CONFIG = [
+    {
+        "omega0": 2.0 * PI / 1.40,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 20.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoForzato": 0.400,
+        # --- MODIFICA QUI: Inserisci i dati meccanici base ---
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 2.0,
+        "intervalloMinStepUs": max(500 / 2.0, 40)
+    },
+    {
+        "omega0": 2.0 * PI / 2.00,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 7.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoForzato": 0.080,
+        # --- MODIFICA QUI: Inserisci i dati meccanici base ---
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 2.0,
+        "intervalloMinStepUs": max(500 / 2.0, 40)
+    }
+]
+
+# ----------------------------------------------------------------------
+# SIMULATORE FISICO (Attivo solo offline)
+# ----------------------------------------------------------------------
+def omega_da_ampiezza(omega0, ampiezza):
+    a = 1.0
+    g = math.cos(ampiezza * 0.5)
+    for _ in range(5):
+        a_new = (a + g) * 0.5
+        g = math.sqrt(a * g) if a * g > 0 else 0
+        a = a_new
+    return omega0 * a
+
+def tratto_percorso(theta1, theta2, limite):
+    if theta1 < -limite and theta2 < -limite: return 0.0
+    if theta1 > limite and theta2 > limite: return 0.0
+    a = max(min(theta1, limite), -limite)
+    b = max(min(theta2, limite), -limite)
+    return abs(b - a)
+
+class CampanaSimulata:
+    def __init__(self, id_campana):
+        self.cfg = CAMPANE_CONFIG[id_campana]
+        
+        # --- NUOVO: Imposta il microstepping iniziale e calcola la costante ---
+        self.microstepping = 32 # O il valore di default che preferisci
+        self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
+        
+        self.fase_operativa = SPINTA
+        self.A = self.cfg["aIniziale"]
+        self.fase_angolare = -PI / 2.0
+        self.theta = 0.0
+        self.theta_prec = 0.0
+        self.step_attuale = 0
+        self.step_target = 0
+        self.theta_reale = 0.0
+        
+        self.stato = RIPOSO
+        self.lato_bicchiere = 1
+        self.concerto_passato_zero = False
+        
+        self.gia_destro = False
+        self.gia_sinistro = False
+        self.a_tocco = 30.0 * PI / 180.0
+        self.suona_tocco = False
+        
+        self.ultimo_tempo = time.time()
+
+    # --- NUOVO METODO: Per cambiare il microstepping "al volo" ---
+    def aggiorna_microstepping(self, nuovo_valore):
+        self.microstepping = nuovo_valore
+        # Ricalcola la costante fisica
+        self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
+        # Riallinea i target per evitare scatti visivi nel simulatore
+        self.step_attuale = int(round(self.theta_reale * self.passi_per_rad))
+        self.step_target = self.step_attuale
+
+    def aggiorna(self):
+        ora = time.time()
+        dt = ora - self.ultimo_tempo
+        self.ultimo_tempo = ora
+        if dt <= 0.0 or dt > 0.1: return
+
+        self.suona_tocco = False
+
+        if self.stato != RIPOSO and self.stato != BICCHIERE:
+            self.theta_prec = self.theta
+            omega = omega_da_ampiezza(self.cfg["omega0"], self.A)
+            self.fase_angolare += omega * dt
+            if self.fase_angolare > 2*PI: self.fase_angolare -= 2*PI
+            
+            self.theta = self.A * math.sin(self.fase_angolare)
+
+            if self.theta_prec >= 0.0 and self.theta < 0.0:
+                self.gia_destro = False
+            if self.theta_prec <= 0.0 and self.theta > 0.0:
+                self.gia_sinistro = False
+
+            if self.theta > self.a_tocco and not self.gia_destro:
+                self.gia_destro = True
+                self.suona_tocco = True
+            elif self.theta < -self.a_tocco and not self.gia_sinistro:
+                self.gia_sinistro = True
+                self.suona_tocco = True
+
+            if self.fase_operativa != REGIME:
+                k = self.cfg["kSmorzamentoNaturale"]
+                if self.fase_operativa == SMORZAMENTO:
+                    k += self.cfg["kSmorzamentoForzato"]
+                self.A *= math.exp(-k * dt)
+                
+            if self.fase_operativa == SPINTA:
+                tratto = tratto_percorso(self.theta_prec, self.theta, self.cfg["angoloSpinta"])
+                frazione = tratto / (2.0 * self.cfg["angoloSpinta"])
+                self.A += self.cfg["incrementoA"] * frazione
+
+            aMinCorr = 0.0 if self.fase_operativa == SMORZAMENTO else self.cfg["aMin"]
+            self.A = max(min(self.A, self.cfg["aMax"]), aMinCorr)
+            self.theta = self.A * math.sin(self.fase_angolare)
+            
+            # --- MODIFICA: Usa self.passi_per_rad ---
+            self.step_target = int(round(self.theta * self.passi_per_rad))
+
+        passi_max_dt = int(dt / (self.cfg["intervalloMinStepUs"] * 1e-6))
+        if self.step_attuale != self.step_target:
+            diff = self.step_target - self.step_attuale
+            direzione = 1 if diff > 0 else -1
+            self.step_attuale += direzione * min(abs(diff), passi_max_dt)
+            
+        # --- MODIFICA: Usa self.passi_per_rad ---
+        self.theta_reale = self.step_attuale / self.passi_per_rad
+        self._aggiorna_stato()
+
+    def _aggiorna_stato(self):
+        A, theta, cc = self.A, self.theta, self.cfg
+        if self.stato == SALITA:
+            if A > cc["aMinBicchiere"] and abs(theta) > A * SOGLIA_PICCO:
+                self.lato_bicchiere = 1 if theta > 0 else -1
+                self.fase_angolare = PI/2.0 if self.lato_bicchiere > 0 else 3.0*PI/2.0
+                self.theta = A * math.sin(self.fase_angolare)
+                # --- MODIFICA: Usa self.passi_per_rad ---
+                self.step_target = int(round(self.theta * self.passi_per_rad))
+                self.stato = BICCHIERE
+        elif self.stato == CONCERTO:
+            if not self.concerto_passato_zero and abs(theta) < A * SOGLIA_ZERO:
+                self.concerto_passato_zero = True
+            if self.concerto_passato_zero and abs(theta) > A * SOGLIA_PICCO:
+                lato_att = 1 if theta > 0 else -1
+                if lato_att != self.lato_bicchiere:
+                    self.lato_bicchiere = lato_att
+                    self.fase_angolare = PI/2.0 if self.lato_bicchiere > 0 else 3.0*PI/2.0
+                    self.theta = A * math.sin(self.fase_angolare)
+                    # --- MODIFICA: Usa self.passi_per_rad ---
+                    self.step_target = int(round(self.theta * self.passi_per_rad))
+                    self.stato = BICCHIERE
+        elif self.stato == CALATA:
+            if A < cc["aMin"]:
+                self.step_target = 0
+                self.stato = RIPOSO
+        elif self.stato == DISTESA_SALITA:
+            if A >= cc["aMaxDistesa"]:
+                self.fase_operativa = REGIME
+                self.stato = DISTESA_REGIME
+        elif self.stato == DISTESA_DISCESA:
+            if A <= cc["aMaxDistesa"]:
+                self.fase_operativa = REGIME
+                self.stato = DISTESA_REGIME
+
+    def elabora_comando(self, cmd):
+        if cmd == "P1" and self.stato in [RIPOSO, DISTESA_SALITA, DISTESA_REGIME]:
+            self.fase_operativa, self.stato = SPINTA, SALITA
+        elif cmd == "P2" and self.stato == BICCHIERE:
+            self.fase_operativa, self.concerto_passato_zero, self.stato = REGIME, False, CONCERTO
+        elif cmd == "P3" and self.stato in [SALITA, BICCHIERE, DISTESA_SALITA, DISTESA_DISCESA, DISTESA_REGIME]:
+            self.fase_operativa, self.stato = SMORZAMENTO, CALATA
+        elif cmd == "P4":
+            if self.stato == RIPOSO:
+                self.fase_operativa, self.stato = SPINTA, DISTESA_SALITA
+            elif self.stato == BICCHIERE:
+                self.fase_operativa, self.stato = SMORZAMENTO, DISTESA_DISCESA
 
 # ----------------------------------------------------------------------
 # WIDGET GRAFICO DEL SINGOLO LED DI STATO
@@ -32,13 +238,12 @@ class LedWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
         base_color = QColor(self.color_name)
         if self.is_on:
             brush_color = base_color
             pen_color = base_color.lighter(130)
         else:
-            brush_color = QColor(60, 60, 60) # Spento
+            brush_color = QColor(60, 60, 60)
             pen_color = QColor(90, 90, 90)
 
         painter.setPen(QPen(pen_color, 2))
@@ -46,42 +251,29 @@ class LedWidget(QWidget):
         painter.drawEllipse(1, 1, 15, 15)
 
 # ----------------------------------------------------------------------
-# THREAD PER LA LETTURA SERIALE MULTI-CAMPANA
+# THREAD PER LA LETTURA SERIALE (Modalità Hardware)
 # ----------------------------------------------------------------------
 class SerialThread(QThread):
-    data_received = pyqtSignal(dict, int)  # {ic: {'theta':..., 'ampiezza':..., 'stato':...}}, sganciato
-    tocco_received = pyqtSignal(int)      # id_campana
-    num_campanes_received = pyqtSignal(int)  # numero di campane
+    data_received = pyqtSignal(dict, int)
+    num_campanes_received = pyqtSignal(int)
 
     def __init__(self, port, baudrate=115200):
         super().__init__()
-        try:
-            self.ser = serial.Serial(port, baudrate, timeout=0.1)
-        except Exception as e:
-            print(f"Errore apertura porta {port}: {e}")
-            self.ser = None
+        self.ser = serial.Serial(port, baudrate, timeout=0.1)
 
     def run(self):
-        if not self.ser:
-            return
         while True:
             if self.ser.in_waiting > 0:
                 try:
                     line = self.ser.readline().decode('utf-8').strip()
-                    
                     if line.startswith("NUM_CAMPANES:"):
-                        num_campanes = int(line.split(":")[1])
-                        self.num_campanes_received.emit(num_campanes)
-                    
+                        self.num_campanes_received.emit(int(line.split(":")[1]))
                     elif line.startswith("TOCCO:"):
-                        id_campana = int(line.split(":")[1])
-                        self.tocco_received.emit(id_campana)
-
+                        if suono_battacchio: suono_battacchio.play()
                     elif line.startswith("DATA:"):
                         main_parts = line.replace("DATA:", "").split("|SGANCIATO:")
                         campane_data = main_parts[0].split(";")
                         sganciato = int(main_parts[1]) if len(main_parts) > 1 else 0
-
                         stati_dict = {}
                         for c_str in campane_data:
                             vals = c_str.split(",")
@@ -89,7 +281,7 @@ class SerialThread(QThread):
                                 ic = int(vals[0])
                                 stati_dict[ic] = {
                                     'theta': float(vals[1]),
-                                    'theta_reale': float(vals[2]),    # Angolo Reale (Passi)
+                                    'theta_reale': float(vals[2]),
                                     'ampiezza': float(vals[3]),
                                     'stato': int(vals[4])
                                 }
@@ -108,7 +300,7 @@ class WidgetCampana(QWidget):
     def __init__(self, scala_dim=1.0):
         super().__init__()
         self.theta = 0.0
-        self.theta_reale = 0.0 # Modello Reale (Pieno)
+        self.theta_reale = 0.0
         self.setMinimumSize(int(220 * scala_dim), int(220 * scala_dim))
 
     def set_theta(self, theta_rad, theta_reale_rad):
@@ -119,52 +311,37 @@ class WidgetCampana(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
         cx, cy = self.width() // 2, self.height() // 2
         
-        # 1. RUOTA DENTATA (Solidale all'asse reale)
         painter.save()
         painter.translate(cx, cy)
         painter.rotate(math.degrees(self.theta_reale)) 
-        
         painter.setPen(QPen(Qt.GlobalColor.darkGray, 2))
         painter.setBrush(QBrush(QColor(180, 180, 180)))
-        
-        r_est = 30
-        painter.drawEllipse(-r_est, -r_est, r_est * 2, r_est * 2)
-        
-        num_denti = 12
-        for i in range(num_denti):
-            angle = (360 / num_denti) * i
+        painter.drawEllipse(-30, -30, 60, 60)
+        for i in range(12):
             painter.save()
-            painter.rotate(angle)
-            painter.drawRect(-3, -r_est - 5, 6, 6)
+            painter.rotate((360 / 12) * i)
+            painter.drawRect(-3, -35, 6, 6)
             painter.restore()
         painter.restore()
 
-        # 2. CAMPANA IDEALE (L'ombra/fantasma del modello matematico)
+        # Campana ideale (Trasparente)
         painter.save()
         painter.translate(cx, cy)
         painter.rotate(math.degrees(self.theta))
-        
-        # Colori semi-trasparenti
-        pen_fantasma = QPen(QColor(150, 75, 0, 100), 2, Qt.PenStyle.DashLine)
-        brush_fantasma = QBrush(QColor(212, 143, 56, 80))
-        
-        painter.setPen(pen_fantasma)
+        painter.setPen(QPen(QColor(150, 75, 0, 100), 2, Qt.PenStyle.DashLine))
         painter.drawLine(0, 0, 0, 90)
-        painter.setBrush(brush_fantasma)
+        painter.setBrush(QBrush(QColor(212, 143, 56, 80)))
         painter.drawChord(-25, 65, 50, 40, 0 * 16, 180 * 16)
         painter.restore()
 
-        # 3. CAMPANA REALE (Posizione effettiva del motore)
+        # Campana reale (Piena)
         painter.save()
         painter.translate(cx, cy)
         painter.rotate(math.degrees(self.theta_reale))
-        
         painter.setPen(QPen(Qt.GlobalColor.black, 3))
         painter.drawLine(0, 0, 0, 90)
-        
         painter.setPen(QPen(QColor(150, 75, 0), 2))
         painter.setBrush(QBrush(QColor(212, 143, 56)))
         painter.drawChord(-25, 65, 50, 40, 0 * 16, 180 * 16)
@@ -174,93 +351,57 @@ class WidgetCampana(QWidget):
 # PANNELLO MODULARE PER SINGOLA CAMPANA
 # ----------------------------------------------------------------------
 class PannelloCampanaWidget(QFrame):
-    def __init__(self, id_gruppo, send_cmd_callback):
+    def __init__(self, id_gruppo, dispatch_comando_callback):
         super().__init__()
-        self.id_gruppo = id_gruppo
-        self.send_cmd_callback = send_cmd_callback
-
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setStyleSheet("QFrame { border: 2px solid #a0a0a0; border-radius: 8px; background: #f8f9fa; }")
 
         layout = QVBoxLayout()
-
-        # Titolo Campana
         lbl_titolo = QLabel(f"<b>CAMPANA {id_gruppo + 1}</b>")
         lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_titolo.setStyleSheet("font-size: 16px; border: none;")
         layout.addWidget(lbl_titolo)
 
-        # SEZIONE CENTRALE: LED Sinistra + Grafica Campana
         center_layout = QHBoxLayout()
-        center_layout.setContentsMargins(4, 0, 0, 0)  # Ridotta distanza dal bordo sinistro
-        center_layout.setSpacing(0)
-
-        # Colonna LED sulla Sinistra
         led_layout = QVBoxLayout()
-        led_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        led_layout.setContentsMargins(0, 0, 0, 0)
-        led_layout.setSpacing(12)
         
         self.led_salita   = LedWidget("orange")
         self.led_concerto = LedWidget("lightblue")
         self.led_calata   = LedWidget("red")
         self.led_distesa  = LedWidget("green")
 
-        led_layout.addWidget(self.led_salita)
-        led_layout.addWidget(self.led_concerto)
-        led_layout.addWidget(self.led_calata)
-        led_layout.addWidget(self.led_distesa)
+        for w in (self.led_salita, self.led_concerto, self.led_calata, self.led_distesa):
+            led_layout.addWidget(w)
 
-        # Aggiunta LED e Campana al layout orizzontale
         center_layout.addLayout(led_layout)
-
         self.widget_grafico = WidgetCampana()
         center_layout.addWidget(self.widget_grafico, stretch=1)
-
         layout.addLayout(center_layout)
 
-        # Etichetta Stato / Angolo
-        self.lbl_info = QLabel("Angolo: 0.0°\nStato: RIPOSO")
+        self.lbl_info = QLabel("Stato: RIPOSO")
         self.lbl_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_info.setStyleSheet("border: none; font-size: 12px;")
         layout.addWidget(self.lbl_info)
 
-        # Pulsantiera P1-P4
         btn_layout = QVBoxLayout()
-        self.btn_salita   = QPushButton("P1 - SALITA")
-        self.btn_concerto = QPushButton("P2 - CONCERTO")
-        self.btn_calata   = QPushButton("P3 - CALATA")
-        self.btn_distesa  = QPushButton("P4 - DISTESA")
+        btn_layout.setSpacing(4)
+        bottoni = [("P1 - SALITA", "orange", "black", "P1"), 
+                   ("P2 - CONCERTO", "lightblue", "black", "P2"),
+                   ("P3 - CALATA", "red", "white", "P3"), 
+                   ("P4 - DISTESA", "green", "white", "P4")]
 
-        self.btn_salita.setStyleSheet("background-color: orange; font-weight: bold; padding: 6px;")
-        self.btn_concerto.setStyleSheet("background-color: lightblue; font-weight: bold; padding: 6px;")
-        self.btn_calata.setStyleSheet("background-color: red; color: white; font-weight: bold; padding: 6px;")
-        self.btn_distesa.setStyleSheet("background-color: green; color: white; font-weight: bold; padding: 6px;")
-
-        self.btn_salita.clicked.connect(lambda: self.send_cmd_callback(self.id_gruppo, "P1"))
-        self.btn_concerto.clicked.connect(lambda: self.send_cmd_callback(self.id_gruppo, "P2"))
-        self.btn_calata.clicked.connect(lambda: self.send_cmd_callback(self.id_gruppo, "P3"))
-        self.btn_distesa.clicked.connect(lambda: self.send_cmd_callback(self.id_gruppo, "P4"))
-
-        btn_layout.addWidget(self.btn_salita)
-        btn_layout.addWidget(self.btn_concerto)
-        btn_layout.addWidget(self.btn_calata)
-        btn_layout.addWidget(self.btn_distesa)
+        for testo, bg, fg, cmd in bottoni:
+            btn = QPushButton(testo)
+            btn.setStyleSheet(f"background-color: {bg}; color: {fg}; font-weight: bold; padding: 6px;")
+            btn.clicked.connect(lambda checked, i=id_gruppo, c=cmd: dispatch_comando_callback(i, c))
+            btn_layout.addWidget(btn)
 
         layout.addLayout(btn_layout)
         self.setLayout(layout)
 
     def aggiorna_dati(self, theta, theta_reale, ampiezza, stato):
         self.widget_grafico.set_theta(theta, theta_reale)
-        
-        stati_nomi = ["RIPOSO", "SALITA", "BICCHIERE", "CONCERTO", "CALATA", "DISTESA_SALITA", "DISTESA_DISCESA", "DISTESA_REGIME"]
-        nome_stato = stati_nomi[stato] if stato < len(stati_nomi) else "SCONOSCIUTO"
-        
-        # Mostriamo entrambi gli angoli nell'etichetta
-        deg_ideale = math.degrees(theta)
-        deg_reale = math.degrees(theta_reale)
-        self.lbl_info.setText(f"Id: {deg_ideale:.1f}° | Re: {deg_reale:.1f}°\nStato: {nome_stato}")
-
+        nomi = ["RIPOSO", "SALITA", "BICCHIERE", "CONCERTO", "CALATA", "DISTESA_SALITA", "DISTESA_DISCESA", "DISTESA_REGIME"]
+        nome = nomi[stato] if stato < len(nomi) else "SCONOSCIUTO"
+        self.lbl_info.setText(f"Id: {math.degrees(theta):.1f}° | Re: {math.degrees(theta_reale):.1f}°\nStato: {nome}")
         self.led_salita.set_state(stato == 1)
         self.led_concerto.set_state(stato == 3)
         self.led_calata.set_state(stato == 4)
@@ -272,74 +413,188 @@ class PannelloCampanaWidget(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.num_campane = 1  # Default a 1, verrà aggiornato dinamicamente
-        self.setWindowTitle("EBells26 - Quadro di Comando Campanile")
+        self.setWindowTitle("EBells26 - Quadro di Comando (Auto-Detect)")
+        
+        self.campane_widgets = {}
+        self.campane_simulate = {}
+        self.is_offline = False
 
-        port = self.trova_arduino_port()
-        self.serial_thread = SerialThread(port)
-        self.serial_thread.data_received.connect(self.aggiorna_stato_generale)
-        self.serial_thread.tocco_received.connect(self.suona_battacchio)
-        self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
-        self.serial_thread.start()
+        # --- SETUP LAYOUT MASTER ---
+        widget_centrale = QWidget()
+        layout_master = QHBoxLayout() # Layout principale per affiancare campane e pannello destro
 
-        # Layout iniziale (verrà aggiornato quando riceve NUM_CAMPANES)
+        # 1. Zona sinistra: Area scrollabile per le campane
         self.campane_layout = QHBoxLayout()
         self.campane_container = QWidget()
         self.campane_container.setLayout(self.campane_layout)
-        
         self.scroll = QScrollArea()
         self.scroll.setWidget(self.campane_container)
         self.scroll.setWidgetResizable(True)
-        self.setCentralWidget(self.scroll)
+        layout_master.addWidget(self.scroll, stretch=1) # stretch=1 dà tutto lo spazio extra alle campane
 
-        self.campane_widgets = {}
-        self.resize(750, 550)
+        # 2. Zona destra: Pannello Globale
+        layout_destro = QVBoxLayout()
+        layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop) # Allinea in alto
+
+        label_titolo_destro = QLabel("<b>CONTROLLO<br>GLOBALE</b>")
+        label_titolo_destro.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout_destro.addWidget(label_titolo_destro)
+
+        # LED Sgancio
+        self.led_sgancio = QLabel()
+        self.led_sgancio.setFixedSize(20, 20)
+        self.stato_sgancio_simulato = False
+        
+        layout_led = QHBoxLayout()
+        layout_led.addWidget(QLabel("Sgancio:"))
+        layout_led.addWidget(self.led_sgancio)
+        layout_led.addStretch()
+        layout_destro.addLayout(layout_led)
+
+        # Pulsante Sgancio
+        self.btn_sgancio = QPushButton("Sgancio /\nRiaggancio")
+        self.btn_sgancio.setMinimumHeight(45)
+        self.btn_sgancio.setStyleSheet("background-color: #ffcc00; font-weight: bold;")
+        self.btn_sgancio.clicked.connect(self.premi_pulsante_sgancio)
+        layout_destro.addWidget(self.btn_sgancio)
+
+        layout_master.addLayout(layout_destro)
+        
+        widget_centrale.setLayout(layout_master)
+        self.setCentralWidget(widget_centrale)
+        self.aggiorna_led_sgancio(False) # Inizializza colore LED
+
+        self.resize(850, 550) # Leggermente più larga per far spazio al pannello
+
+        port = self.trova_arduino_port()
+        
+        # --- TENTATIVO DI CONNESSIONE HARDWARE ---
+        if port:
+            try:
+                self.serial_thread = SerialThread(port)
+                self.serial_thread.data_received.connect(self.aggiorna_stato_generale)
+                self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
+                self.serial_thread.start()
+                self.setWindowTitle(f"EBells26 - Connesso ({port})")
+            except Exception:
+                self.is_offline = True
+        else:
+            self.is_offline = True
+
+        # --- MODALITÀ OFFLINE SIMULATA ---
+        if self.is_offline:
+            print("Nessun hardware rilevato. Avvio motore fisico simulato (Offline).")
+            self.setWindowTitle("EBells26 - SIMULAZIONE OFFLINE")
+            self.crea_campane_dinamicamente(2)  # Ora il layout esiste quando viene chiamata
+            
+            # Attiva il metronomo interno a 50Hz (20ms)
+            self.timer_fisica = QTimer(self)
+            self.timer_fisica.timeout.connect(self.tick_fisica_simulata)
+            self.timer_fisica.start(20)
+
+    def trova_arduino_port(self):
+        for p in serial.tools.list_ports.comports():
+            desc = p.description.upper()
+            if any(x in desc for x in ["ARDUINO", "CH340", "USB", "SERIAL"]):
+                return p.device
+        return None
 
     def crea_campane_dinamicamente(self, num_campane):
-        """Crea i widget delle campane in base al numero ricevuto dall'Arduino"""
-        self.num_campane = num_campane
-        
-        # Pulisci il layout precedente
         while self.campane_layout.count():
             self.campane_layout.takeAt(0).widget().deleteLater()
         self.campane_widgets.clear()
 
-        # Crea i nuovi widget
-        for i in range(self.num_campane):
-            pw = PannelloCampanaWidget(i, self.serial_thread.send_cmd)
+        for i in range(num_campane):
+            pw = PannelloCampanaWidget(i, self.dispatch_comando)
             self.campane_widgets[i] = pw
             self.campane_layout.addWidget(pw)
+            
+            if self.is_offline:
+                self.campane_simulate[i] = CampanaSimulata(i)
+                
+        self.resize(min(1400, 320 * num_campane + 40), 550)
 
-        # Aggiorna la dimensione della finestra
-        self.resize(min(1400, 320 * self.num_campane + 40), 550)
-        print(f"GUI aggiornata: {self.num_campane} campane create")
+    def dispatch_comando(self, ig, cmd):
+        if self.is_offline:
+            # Se siamo offline e i motori sono sganciati, ignora la pressione dei tasti
+            if self.stato_sgancio_simulato:
+                return
+                
+            if ig in self.campane_simulate:
+                self.campane_simulate[ig].elabora_comando(cmd)
+        else:
+            self.serial_thread.send_cmd(ig, cmd)
 
-    def trova_arduino_port(self):
-        ports = list(serial.tools.list_ports.comports())
-        for p in ports:
-            desc = p.description.upper()
-            if "ARDUINO" in desc or "CH340" in desc or "USB" in desc or "SERIAL" in desc:
-                return p.device
-        return ports[0].device if ports else "COM3"
-
-    def suona_battacchio(self, id_campana):
-        if suono_battacchio:
-            suono_battacchio.play()
+    def tick_fisica_simulata(self):
+        stati_dict = {}
+        for ic, campana in self.campane_simulate.items():
+            campana.aggiorna()
+            stati_dict[ic] = {
+                'theta': campana.theta,
+                'theta_reale': campana.theta_reale,
+                'ampiezza': campana.A,
+                'stato': campana.stato
+            }
+            # --- SUONO DEL BATTACCHIO ---
+            if campana.suona_tocco and suono_battacchio:
+                suono_battacchio.play()
+                
+        sganciato_int = 1 if self.stato_sgancio_simulato else 0
+        self.aggiorna_stato_generale(stati_dict, sganciato_int)
 
     def aggiorna_stato_generale(self, stati_dict, sganciato):
+        # Aggiorna il LED globale
+        self.aggiorna_led_sgancio(bool(sganciato))
+        
+        # Aggiorna le singole campane
         for ic, dati in stati_dict.items():
             if ic in self.campane_widgets:
-                # Ora passiamo anche il theta_reale al pannello
                 self.campane_widgets[ic].aggiorna_dati(
                     dati['theta'], 
                     dati['theta_reale'], 
                     dati['ampiezza'], 
                     dati['stato']
                 )
+
+    def aggiorna_led_sgancio(self, attivo):
+        if attivo:
+            # LED Rosso Acceso
+            self.led_sgancio.setStyleSheet("background-color: red; border-radius: 10px; border: 2px solid darkred;")
+        else:
+            # LED Spento
+            self.led_sgancio.setStyleSheet("background-color: lightgray; border-radius: 10px; border: 1px solid gray;")
+
+    def premi_pulsante_sgancio(self):
+        if not self.is_offline:
+            # Modalità Hardware: Invia il comando alla scheda
+            self.serial_thread.send_cmd(0, "SGANCIOTOGGLE")
+        else:
+            # Modalità Offline (Simulata)
+            self.stato_sgancio_simulato = not self.stato_sgancio_simulato
+            self.aggiorna_led_sgancio(self.stato_sgancio_simulato)
+            
+            # Se abbiamo appena sganciato, imponiamo il reset fisico alle campane simulate
+            if self.stato_sgancio_simulato:
+                for campana in self.campane_simulate.values():
+                    # Ripristina istantaneamente tutte le variabili allo stato iniziale (come in configuraMotore C++)
+                    campana.fase_operativa = SPINTA
+                    campana.stato = RIPOSO
+                    campana.A = campana.cfg["aIniziale"]
+                    campana.fase_angolare = -math.pi / 2.0
+                    campana.theta = 0.0
+                    campana.theta_prec = 0.0
+                    campana.step_attuale = 0
+                    campana.step_target = 0
+                    campana.theta_reale = 0.0
+                    
+                    # Reset variabili di stato secondarie
+                    campana.lato_bicchiere = 1
+                    campana.concerto_passato_zero = False
+                    campana.gia_destro = False
+                    campana.gia_sinistro = False
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    
-    window = MainWindow()  # Numero di campane determinato dinamicamente dall'Arduino
+    window = MainWindow()
     window.show()
-    sys.exit(app.exec())
     sys.exit(app.exec())
