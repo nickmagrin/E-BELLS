@@ -108,21 +108,60 @@ void aggiornaModelloFisico(IstanzaMotore* m) {
 }
 
 void aggiornaMotore(IstanzaMotore* m) {
-    if (m->stepAttuale == m->stepTarget) return;
+    // 1. Se siamo già a destinazione, teniamo il cronometro sincronizzato al tempo reale.
+    // Questo evita che si accumuli un ritardo "fantasma" mentre la campana è ferma.
+    if (m->stepAttuale == m->stepTarget) {
+        m->tUltimoStep = micros();
+        return;
+    }
 
     unsigned long ora = micros();
-    if (ora - m->tUltimoStep < m->cfg.intervalloMinStepUs) return;
+    unsigned long dt = ora - m->tUltimoStep; // Tempo trascorso dall'ultimo step
 
-    int dir = (m->stepTarget > m->stepAttuale) ? 1 : -1;
-    digitalWrite(m->pinDir,  dir > 0 ? HIGH : LOW);
-    digitalWrite(m->pinStep, HIGH);
-    delayMicroseconds(5);
-    digitalWrite(m->pinStep, LOW);
+    // Se non è passato abbastanza tempo nemmeno per un passo, usciamo
+    if (dt < m->cfg.intervalloMinStepUs) return;
 
-    m->stepAttuale += dir;
-    m->tUltimoStep  = ora;
+    // 2. Calcoliamo quanti passi POTREMMO aver fatto in questo lasso di tempo
+    long passiConsentiti = dt / m->cfg.intervalloMinStepUs;
+    
+    // Calcoliamo quanti passi dobbiamo EFFETTIVAMENTE fare per raggiungere il target
+    long passiMancanti = abs(m->stepTarget - m->stepAttuale);
+    
+    // Scegliamo il valore minore: non facciamo più passi di quanti ne servono
+    long passiDaFare = min(passiConsentiti, passiMancanti);
+
+    // 3. LIMITE DI SICUREZZA (Antiblock)
+    // Evita che un blocco anomalo della seriale causi un batch talmente 
+    // lungo da bloccare Arduino per troppo tempo in questo ciclo for.
+    if (passiDaFare > 50) passiDaFare = 50; 
+
+    if (passiDaFare > 0) {
+        // Impostiamo la direzione una volta sola
+        int dir = (m->stepTarget > m->stepAttuale) ? 1 : -1;
+        digitalWrite(m->pinDir, dir > 0 ? HIGH : LOW);
+
+        // 4. ESECUZIONE IN BATCH
+        // Inviamo tutti gli impulsi necessari uno dietro l'altro alla massima velocità
+        for (long i = 0; i < passiDaFare; i++) {
+            digitalWrite(m->pinStep, HIGH);
+            delayMicroseconds(3); // Durata minima dell'impulso per farsi leggere dal driver
+            digitalWrite(m->pinStep, LOW);
+            
+            // Brevissima pausa tra un impulso e l'altro all'interno del batch 
+            if (i < passiDaFare - 1) {
+                delayMicroseconds(3); 
+            }
+        }
+
+        // Aggiorniamo la posizione reale della campana
+        m->stepAttuale += dir * passiDaFare;
+        
+        // 5. RECUPERO DEL TEMPO
+        // Non azzeriamo il cronometro con "ora", ma lo facciamo avanzare del tempo 
+        // esatto che abbiamo "consumato". Così manteniamo una cadenza perfetta senza derive.
+        m->tUltimoStep += passiDaFare * m->cfg.intervalloMinStepUs;
+    }
 }
-
 // ============================================================================
 // ACCESSORI
 // ============================================================================
