@@ -58,7 +58,7 @@ static const uint8_t PIN_LED_SGANCIO     = A5;  // lampeggia quando motori sganc
 
 #endif
 
-static constexpr uint8_t MICROSTEPPING = 2;
+static constexpr uint8_t MICROSTEPPING = 32;
 
 static uint8_t microstepping = MICROSTEPPING;  // Variabile che può cambiare a runtime
 
@@ -414,17 +414,34 @@ void leggiComandiSeriali() {
     if (Serial.available() > 0) {
         String cmd = Serial.readStringUntil('\n');
         cmd.trim();
+        
         if (cmd.startsWith("CMD:")) {
             int commaIndex = cmd.indexOf(',');
             if (commaIndex > 0) {
                 uint8_t ig = cmd.substring(4, commaIndex).toInt();
                 String p = cmd.substring(commaIndex + 1);
+                
                 if (p == "P1") onPulsante1(ig);
                 else if (p == "P2") onPulsante2(ig);
                 else if (p == "P3") onPulsante3(ig);
                 else if (p == "P4") onPulsante4(ig);
+                // --- NUOVO COMANDO DA PYTHON ---
+                else if (p == "SGANCIOTOGGLE") {
+                    if (!motoreSganciato) {
+                        // Se i motori sono attivi, li sganciamo
+                        eseguiSgancio();
+                    } else if (millis() - tSgancio >= ATTESA_SGANCIO_MS) {
+                        // Se sono sganciati ed è passato il tempo di sicurezza, riagganciamo
+                        eseguiRiagancio();
+                    } else {
+                        // Se l'utente cerca di riagganciare troppo presto, segnaliamo errore
+                        ledSgancioErrore = true;
+                        ledSgancioErroreFine = millis() + 1800UL;
+                    }
+                }
             }
         }
+        
         if (cmd.startsWith("MICROSTEPPING:")) {
             uint8_t ms = cmd.substring(14).toInt();
             if (ms > 0 && ms <= 16) {
