@@ -27,7 +27,7 @@ SOGLIA_ZERO  = 0.08
 
 CAMPANE_CONFIG = [
     {
-        "omega0": 2.0 * PI / 1.40,
+        "omega0": 1.5 * PI / 1.40, # prima era 2
         "aIniziale": 3.0 * PI / 180.0,
         "aMax": PI,
         "aMin": 0.5 * PI / 180.0,
@@ -35,7 +35,7 @@ CAMPANE_CONFIG = [
         "aMinBicchiere": 165.0 * PI / 180.0,
         "angoloSpinta": 12.0 * PI / 180.0,
         "incrementoA": 20.0 * PI / 180.0,
-        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoNaturale": 0.01, # prima era 0.015
         "kSmorzamentoForzato": 0.400,
         # --- MODIFICA QUI: Inserisci i dati meccanici base ---
         "passiGiroMotore": 200.0,
@@ -84,7 +84,7 @@ class CampanaSimulata:
         self.cfg = CAMPANE_CONFIG[id_campana]
         
         # --- NUOVO: Imposta il microstepping iniziale e calcola la costante ---
-        self.microstepping = 32 # O il valore di default che preferisci
+        self.microstepping = 8 # O il valore di default che preferisci
         self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
         
         self.fase_operativa = SPINTA
