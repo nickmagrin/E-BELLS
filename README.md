@@ -28,6 +28,16 @@ Il firmware simula la fisica di un pendolo non lineare e traduce l'angolo calcol
 | P3 — Calata | Smorzamento forzato fino al riposo |
 | P4 — Distesa | Oscillazione a ampiezza massima |
 
+### Come la traiettoria diventa impulsi al driver
+
+Il modello fisico gira in `loop()` e produce, oltre alla posizione angolare θ, la **velocità istantanea** dθ/dt (derivata analitica di A·sin φ). Gli impulsi di STEP non vengono però generati da `loop()`, ma da un'interrupt su **Timer1 a 20 kHz** (`F_TICK_HZ` in `motore_stepper.h`): ogni tick un accumulatore DDA decide se emettere un passo. `loop()` si limita a comandare la velocità.
+
+Questo disaccoppiamento è necessario perché la campana piccola a microstepping 8 richiede fino a ~5200 passi/s, mentre il loop con il modello fisico completo gira intorno a 1–2 kHz: finché i passi venivano emessi da `loop()` (con `AccelStepper::run()`, che esegue **al massimo un passo per chiamata**) il motore raggiungeva solo il 30–40% dell'ampiezza teorica. Ora seriale, LED e buzzer non possono più rubare passi.
+
+Al feed-forward di velocità si somma una correzione proporzionale sull'errore di posizione (`KP_POSIZIONE`, ~33 ms di costante di tempo) che elimina la deriva accumulata. Un watchdog nell'ISR azzera la velocità se `loop()` smette di aggiornarla per più di 200 ms.
+
+> AccelStepper non è più usato: è un pianificatore punto-punto (genera da sé una rampa trapezoidale verso un target *fisso*), mentre qui il target è una sinusoide già liscia prodotta dal modello. Sovrapporre una seconda rampa aggiungeva solo ritardo di fase.
+
 ## Hardware di riferimento
 
 Kit Quimat (CNC Shield V3.0 + R3 + 4× A4988 + NEMA 17):
@@ -39,7 +49,9 @@ Kit Quimat (CNC Shield V3.0 + R3 + 4× A4988 + NEMA 17):
 
 Il pannello di controllo è composto da 4 pulsanti (pin A0–A3) e 4 LED (pin 3, 4, 6, 7) più un buzzer passivo (pin 9) per il tocco del batacchio.
 
-> **Nota coppia**: 26 NCM è basso per un NEMA 17. Se il motore perde passi, alzare `intervalloMinStepUs` in `include/campane.h` (default 500 µs) prima di intervenire su altri parametri.
+> **Nota coppia**: 26 NCM è basso per un NEMA 17. Se il motore perde passi, alzare `intervalloMinStepUs` in `include/campane.h` (default 500 µs) prima di intervenire su altri parametri. Questo valore è il periodo minimo fra due passi *a passo intero*: viene diviso per il microstepping e definisce il tetto di velocità (`maxStepRate`) passato al generatore di passi, a sua volta saturato a `F_TICK_HZ`.
+
+> **Verifica numero uno se il movimento reale non corrisponde al modello**: `MICROSTEPPING` in `src/main.cpp` deve coincidere con i DIP switch SW1/SW2/SW3 del TB6600. Se il driver è su 1/2 e il firmware su 8, la campana oscilla quattro volte più del previsto (o viceversa) — vedi `CABLAGGIO_MEGA.md` §3.
 
 > **Target finale (in valutazione, da confermare)**: il campanile completo prevede 6 campane — 3 con motore NEMA 17 e driver **TB6600**, 3 con motore NEMA 23 e driver **DM556T**. Il banco di prova attuale (1 campana, NEMA 17 + TB6600, senza CNC Shield) copre solo una parte di questo target: sia il simulatore Wokwi (che modella un A4988) sia il prototipo fisico odierno sono omogenei per motore/driver, mentre il target finale è eterogeneo.
 
@@ -55,8 +67,8 @@ e-bells-26/
 │   └── campane.h               # struct ConfigCampana + array campane[] (piccola, grande)
 ├── lib/
 │   ├── MotoreStepper/
-│   │   ├── motore_stepper.h    # IstanzaMotore, ConfigFisica, API
-│   │   └── motore_stepper.cpp  # logica pura (pendolo) + controllo hardware
+│   │   ├── motore_stepper.h    # IstanzaMotore, ConfigFisica, API, F_TICK_HZ
+│   │   └── motore_stepper.cpp  # logica pura (pendolo) + generatore passi su ISR Timer1
 │   └── Pulsanti/
 │       ├── pulsanti.h          # GruppoPulsanti (pin + stato debounce/blink), API LED, array di gruppi
 │       └── pulsanti.cpp
