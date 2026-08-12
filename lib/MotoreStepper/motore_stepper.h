@@ -36,12 +36,11 @@
 // ============================================================================
 
 enum FaseOperativa {
-    SPINTA,       // aumenta A nella zona centrale
-    SMORZAMENTO,  // riduce A (naturale + forzato)
-    REGIME        // A costante: nessuna spinta, nessuno smorzamento (CONCERTO)
+    SPINTA,       
+    SMORZAMENTO,  
+    REGIME        
 };
 
-// Parametri fisici e geometrici derivati da ConfigCampana in setup().
 struct ConfigFisica {
     float         omega0;
     float         aIniziale;
@@ -56,8 +55,6 @@ struct ConfigFisica {
     float         maxStepRate;          // passi/s massimi = 1e6 / intervalloMinStepUs, saturato a F_TICK_HZ
 };
 
-// Stato runtime completo di un motore stepper + fisica associata.
-// Un'istanza per ogni campana: motori[] in main.cpp.
 struct IstanzaMotore {
     // Hardware
     uint8_t       pinStep;
@@ -82,10 +79,6 @@ struct IstanzaMotore {
     unsigned long tPrec_us;
 };
 
-// ============================================================================
-// LOGICA PURA — nessuna dipendenza da pin/delay, testabile senza hardware
-// ============================================================================
-
 float omegaDaAmpiezza(float omega0, float ampiezza);
 float trattoPercorsoNellaZonaSpinta(float theta1, float theta2, float limite);
 float constrainFloat(float x, float minimo, float massimo);
@@ -97,11 +90,7 @@ float constrainFloat(float x, float minimo, float massimo);
 // Inizializza i pin, registra il motore nel generatore di passi e avvia
 // (alla prima chiamata) il Timer1.
 void motoreStepperInit(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn);
-
-// Carica la configurazione fisica e azzera lo stato dinamico.
 void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg);
-
-// Da chiamare ogni iterazione di loop().
 void aggiornaModelloFisico(IstanzaMotore* m);
 void aggiornaMotore(IstanzaMotore* m);
 
@@ -117,11 +106,7 @@ FaseOperativa  getFaseOperativa(IstanzaMotore* m);
 
 // Porta il target motore a zero (usare alla fine di CALATA).
 void azzeraTarget(IstanzaMotore* m);
-
-// Scatta la fase angolare al vero picco (+1 = destra, -1 = sinistra).
 void snapAlPicco(IstanzaMotore* m, int lato);
-
-// Lettura dello stato corrente.
 float getAmpiezza(IstanzaMotore* m);
 float getTheta(IstanzaMotore* m);
 float getThetaReale(IstanzaMotore* m);

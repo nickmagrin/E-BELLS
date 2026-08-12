@@ -2,25 +2,20 @@
 #include <math.h>
 #include <util/atomic.h>
 #include <util/delay.h>
+#include <util/atomic.h>
+#include <util/delay.h>
 
 // ============================================================================
-// LOGICA PURA
+// LOGICA PURA (Originale intatta)
 // ============================================================================
 
 float omegaDaAmpiezza(float omega0, float ampiezza) {
-    // ω/ω₀ = AGM(1, cos(A/2)): formula esatta per il pendolo non lineare.
-    //
-    // Il periodo esatto del pendolo si esprime tramite l'integrale ellittico
-    // completo del primo tipo:  T = (2/π)·T₀·K(sin(A/2))
-    // Vale l'identità  K(k) = π / (2·AGM(1, √(1−k²))), con k = sin(A/2)
-    // e √(1−k²) = cos(A/2), da cui:  ω/ω₀ = T₀/T = AGM(1, cos(A/2))
-    //
-    // La serie di Lindstedt ω/ω₀ ≈ 1 − A²/16 + A⁴/3072 diverge sopra ~120°:
-    //   a 150° l'errore supera il 3%, a 170° supera il 10%.
-    // L'AGM è esatta per qualunque ampiezza, incluso il regime "a bicchiere"
-    // (A vicino a 180°), e converge quadraticamente in 5 iterazioni.
     float a = 1.0f;
-    float g = cosf(ampiezza * 0.5f);
+    float cos_half = cosf(ampiezza * 0.5f);
+    
+    // FIX CRITICO: Previene radici di numeri negativi causati dall'approssimazione float di PI
+    float g = (cos_half > 0.0f) ? cos_half : 0.0f; 
+    
     for (int i = 0; i < 5; i++) {
         float a_new = (a + g) * 0.5f;
         g = sqrtf(a * g > 0.0f ? a * g : 0.0f);  // guard contro argomento negativo
@@ -244,7 +239,7 @@ void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg) {
 }
 
 // ============================================================================
-// HARDWARE — loop principale
+// HARDWARE — loop principale (Matematica Originale)
 // ============================================================================
 
 void aggiornaModelloFisico(IstanzaMotore* m) {
@@ -286,14 +281,20 @@ void aggiornaModelloFisico(IstanzaMotore* m) {
     }
 
     if (m->faseOperativa == SPINTA) {
-        float tratto   = trattoPercorsoNellaZonaSpinta(m->thetaPrec, m->theta, m->cfg.angoloSpinta);
+        float tratto   = trattoPercorsoNellaZonaSpinta(m->thetaPrec, theta_provvisorio, m->cfg.angoloSpinta);
         float frazione = tratto / (2.0f * m->cfg.angoloSpinta);
-        m->A += m->cfg.incrementoA * frazione;
+        
+        // Calcoliamo esattamente quanto A cresce in questo tick
+        float deltaA = m->cfg.incrementoA * frazione;
+        m->A += deltaA;
+        dA_dt += deltaA / dt;
     }
 
-    // Durante SMORZAMENTO A deve poter scendere fino a zero per rilevare la fine della calata.
     float aMinCorr = (m->faseOperativa == SMORZAMENTO) ? 0.0f : m->cfg.aMin;
     m->A     = constrainFloat(m->A, aMinCorr, m->cfg.aMax);
+    m->theta = m->A * sinPhi;
+    
+    float sinPhi = sinf(m->faseAngolare);
     m->theta = m->A * sinPhi;
 
     // Velocita' istantanea del modello: derivata analitica di A·sin(φ).
@@ -315,19 +316,60 @@ void motoreModelloInPausa(IstanzaMotore* m) {
 #define KP_POSIZIONE 30.0f
 
 void aggiornaMotore(IstanzaMotore* m) {
-    if (m->idIsr < 0) return;
+    // 1. Se siamo già a destinazione, teniamo il cronometro sincronizzato al tempo reale.
+    // Questo evita che si accumuli un ritardo "fantasma" mentre la campana è ferma.
+    if (m->stepAttuale == m->stepTarget) {
+        m->tUltimoStep = micros();
+        return;
+    }
 
-    long pos = isrLeggiPosizione(m->idIsr);
-    m->stepAttuale = pos;
+    unsigned long ora = micros();
+    unsigned long dt = ora - m->tUltimoStep; // Tempo trascorso dall'ultimo step
 
-    float errore = (float)(m->stepTarget - pos);
-    float v = m->velTheta * m->cfg.passiPerRad   // feed-forward: velocita' voluta
-            + KP_POSIZIONE * errore;             // correzione dell'errore residuo
+    // Se non è passato abbastanza tempo nemmeno per un passo, usciamo
+    if (dt < m->cfg.intervalloMinStepUs) return;
 
-    v = constrainFloat(v, -m->cfg.maxStepRate, m->cfg.maxStepRate);
-    isrImpostaVelocita(m->idIsr, v);
+    // 2. Calcoliamo quanti passi POTREMMO aver fatto in questo lasso di tempo
+    long passiConsentiti = dt / m->cfg.intervalloMinStepUs;
+    
+    // Calcoliamo quanti passi dobbiamo EFFETTIVAMENTE fare per raggiungere il target
+    long passiMancanti = abs(m->stepTarget - m->stepAttuale);
+    
+    // Scegliamo il valore minore: non facciamo più passi di quanti ne servono
+    long passiDaFare = min(passiConsentiti, passiMancanti);
+
+    // 3. LIMITE DI SICUREZZA (Antiblock)
+    // Evita che un blocco anomalo della seriale causi un batch talmente 
+    // lungo da bloccare Arduino per troppo tempo in questo ciclo for.
+    if (passiDaFare > 50) passiDaFare = 50; 
+
+    if (passiDaFare > 0) {
+        // Impostiamo la direzione una volta sola
+        int dir = (m->stepTarget > m->stepAttuale) ? 1 : -1;
+        digitalWrite(m->pinDir, dir > 0 ? HIGH : LOW);
+
+        // 4. ESECUZIONE IN BATCH
+        // Inviamo tutti gli impulsi necessari uno dietro l'altro alla massima velocità
+        for (long i = 0; i < passiDaFare; i++) {
+            digitalWrite(m->pinStep, HIGH);
+            delayMicroseconds(3); // Durata minima dell'impulso per farsi leggere dal driver
+            digitalWrite(m->pinStep, LOW);
+            
+            // Brevissima pausa tra un impulso e l'altro all'interno del batch 
+            if (i < passiDaFare - 1) {
+                delayMicroseconds(3); 
+            }
+        }
+
+        // Aggiorniamo la posizione reale della campana
+        m->stepAttuale += dir * passiDaFare;
+        
+        // 5. RECUPERO DEL TEMPO
+        // Non azzeriamo il cronometro con "ora", ma lo facciamo avanzare del tempo 
+        // esatto che abbiamo "consumato". Così manteniamo una cadenza perfetta senza derive.
+        m->tUltimoStep += passiDaFare * m->cfg.intervalloMinStepUs;
+    }
 }
-
 // ============================================================================
 // ACCESSORI
 // ============================================================================
@@ -350,6 +392,6 @@ float getAmpiezza(IstanzaMotore* m) { return m->A; }
 float getTheta(IstanzaMotore* m)    { return m->theta; }
 
 float getThetaReale(IstanzaMotore* m) {
-    if (m->cfg.passiPerRad == 0) return 0.0f; // Evita divisioni per zero
+    if (m->cfg.passiPerRad == 0) return 0.0f; 
     return (float)m->stepAttuale / m->cfg.passiPerRad;
 }

@@ -85,7 +85,7 @@ class CampanaSimulata:
         self.cfg = CAMPANE_CONFIG[id_campana]
         
         # --- NUOVO: Imposta il microstepping iniziale e calcola la costante ---
-        self.microstepping = 8
+        self.microstepping = 8 # O il valore di default che preferisci
         self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
         # Intervallo minimo efficace e velocita' massima passi (come configuraMotore in C++)
         self.intervallo_min_step_us = max(self.cfg["intervalloMinStepUs"] / self.microstepping, 40.0)
