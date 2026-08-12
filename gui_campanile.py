@@ -20,14 +20,15 @@ PI = math.pi
 # --- COSTANTI DI STATO (Come in C++) ---
 RIPOSO, SALITA, BICCHIERE, CONCERTO, CALATA, DISTESA_SALITA, DISTESA_DISCESA, DISTESA_REGIME = range(8)
 SPINTA, SMORZAMENTO, REGIME = range(3)
-SOGLIA_PICCO = 0.97
-SOGLIA_ZERO  = 0.08
+SOGLIA_PICCO     = 0.97
+SOGLIA_ZERO      = 0.08
+KP_POSIZIONE_SIM = 30.0   # Guadagno correzione posizione [1/s] — identico a motore_stepper.cpp
 
 # --- CONFIGURAZIONE FISICA DELLE CAMPANE (Gemello Digitale) ---
 
 CAMPANE_CONFIG = [
     {
-        "omega0": 2.0 * PI / 1.40,
+        "omega0": 1.5 * PI / 1.40, # prima era 2
         "aIniziale": 3.0 * PI / 180.0,
         "aMax": PI,
         "aMin": 0.5 * PI / 180.0,
@@ -35,12 +36,12 @@ CAMPANE_CONFIG = [
         "aMinBicchiere": 165.0 * PI / 180.0,
         "angoloSpinta": 12.0 * PI / 180.0,
         "incrementoA": 20.0 * PI / 180.0,
-        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoNaturale": 0.01, # prima era 0.015
         "kSmorzamentoForzato": 0.400,
         # --- MODIFICA QUI: Inserisci i dati meccanici base ---
         "passiGiroMotore": 200.0,
-        "rapportoRiduzione": 2.0,
-        "intervalloMinStepUs": max(500 / 2.0, 40)
+        "rapportoRiduzione": 4.0,      # 4:1 come in campane.h (era 2.0 — bug)
+        "intervalloMinStepUs": 500     # valore raw; divisione per microstepping in CampanaSimulata
     },
     {
         "omega0": 2.0 * PI / 2.00,
@@ -56,7 +57,7 @@ CAMPANE_CONFIG = [
         # --- MODIFICA QUI: Inserisci i dati meccanici base ---
         "passiGiroMotore": 200.0,
         "rapportoRiduzione": 2.0,
-        "intervalloMinStepUs": max(500 / 2.0, 40)
+        "intervalloMinStepUs": 500     # valore raw; divisione per microstepping in CampanaSimulata
     }
 ]
 
@@ -84,17 +85,21 @@ class CampanaSimulata:
         self.cfg = CAMPANE_CONFIG[id_campana]
         
         # --- NUOVO: Imposta il microstepping iniziale e calcola la costante ---
-        self.microstepping = 32 # O il valore di default che preferisci
+        self.microstepping = 8
         self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
+        # Intervallo minimo efficace e velocita' massima passi (come configuraMotore in C++)
+        self.intervallo_min_step_us = max(self.cfg["intervalloMinStepUs"] / self.microstepping, 40.0)
+        self.max_step_rate = min(1e6 / self.intervallo_min_step_us, 20000.0)  # F_TICK_HZ = 20000
         
         self.fase_operativa = SPINTA
         self.A = self.cfg["aIniziale"]
         self.fase_angolare = -PI / 2.0
         self.theta = 0.0
         self.theta_prec = 0.0
-        self.step_attuale = 0
-        self.step_target = 0
-        self.theta_reale = 0.0
+        self.vel_theta    = 0.0    # velocita' angolare istantanea [rad/s] — feed-forward
+        self.step_attuale = 0.0   # float per integrazione continua (come posizione ISR in C++)
+        self.step_target  = 0
+        self.theta_reale  = 0.0
         
         self.stato = RIPOSO
         self.lato_bicchiere = 1
@@ -110,11 +115,13 @@ class CampanaSimulata:
     # --- NUOVO METODO: Per cambiare il microstepping "al volo" ---
     def aggiorna_microstepping(self, nuovo_valore):
         self.microstepping = nuovo_valore
-        # Ricalcola la costante fisica
+        # Ricalcola le costanti fisiche
         self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
+        self.intervallo_min_step_us = max(self.cfg["intervalloMinStepUs"] / self.microstepping, 40.0)
+        self.max_step_rate = min(1e6 / self.intervallo_min_step_us, 20000.0)
         # Riallinea i target per evitare scatti visivi nel simulatore
-        self.step_attuale = int(round(self.theta_reale * self.passi_per_rad))
-        self.step_target = self.step_attuale
+        self.step_attuale = float(round(self.theta_reale * self.passi_per_rad))
+        self.step_target = int(round(self.step_attuale))
 
     def aggiorna(self):
         ora = time.time()
@@ -130,7 +137,9 @@ class CampanaSimulata:
             self.fase_angolare += omega * dt
             if self.fase_angolare > 2*PI: self.fase_angolare -= 2*PI
             
-            self.theta = self.A * math.sin(self.fase_angolare)
+            sin_phi = math.sin(self.fase_angolare)
+            cos_phi = math.cos(self.fase_angolare)
+            self.theta = self.A * sin_phi
 
             if self.theta_prec >= 0.0 and self.theta < 0.0:
                 self.gia_destro = False
@@ -157,20 +166,23 @@ class CampanaSimulata:
 
             aMinCorr = 0.0 if self.fase_operativa == SMORZAMENTO else self.cfg["aMin"]
             self.A = max(min(self.A, self.cfg["aMax"]), aMinCorr)
-            self.theta = self.A * math.sin(self.fase_angolare)
-            
-            # --- MODIFICA: Usa self.passi_per_rad ---
-            self.step_target = int(round(self.theta * self.passi_per_rad))
+            self.theta = self.A * sin_phi
 
-        passi_max_dt = int(dt / (self.cfg["intervalloMinStepUs"] * 1e-6))
-        if self.step_attuale != self.step_target:
-            diff = self.step_target - self.step_attuale
-            direzione = 1 if diff > 0 else -1
-            self.step_attuale += direzione * min(abs(diff), passi_max_dt)
-            
-        # --- MODIFICA: Usa self.passi_per_rad ---
+            # Velocita' istantanea analitica: d(A·sin φ)/dt ≈ A·ω·cos φ  (feed-forward)
+            self.vel_theta = self.A * omega * cos_phi
+            self.step_target = int(round(self.theta * self.passi_per_rad))
+        else:
+            self.vel_theta = 0.0  # modello in pausa (RIPOSO o BICCHIERE)
+
+        # Modello motore: feed-forward + correzione proporzionale (specchio di aggiornaMotore())
+        errore = float(self.step_target) - self.step_attuale
+        v = self.vel_theta * self.passi_per_rad + KP_POSIZIONE_SIM * errore
+        v = max(-self.max_step_rate, min(self.max_step_rate, v))
+        self.step_attuale += v * dt
+
         self.theta_reale = self.step_attuale / self.passi_per_rad
         self._aggiorna_stato()
+
 
     def _aggiorna_stato(self):
         A, theta, cc = self.A, self.theta, self.cfg
@@ -179,8 +191,9 @@ class CampanaSimulata:
                 self.lato_bicchiere = 1 if theta > 0 else -1
                 self.fase_angolare = PI/2.0 if self.lato_bicchiere > 0 else 3.0*PI/2.0
                 self.theta = A * math.sin(self.fase_angolare)
-                # --- MODIFICA: Usa self.passi_per_rad ---
-                self.step_target = int(round(self.theta * self.passi_per_rad))
+                self.vel_theta    = 0.0  # al picco la campana e' ferma
+                self.step_target  = int(round(self.theta * self.passi_per_rad))
+                self.step_attuale = float(self.step_target)  # teleporta: elimina errore Kp
                 self.stato = BICCHIERE
         elif self.stato == CONCERTO:
             if not self.concerto_passato_zero and abs(theta) < A * SOGLIA_ZERO:
@@ -191,8 +204,9 @@ class CampanaSimulata:
                     self.lato_bicchiere = lato_att
                     self.fase_angolare = PI/2.0 if self.lato_bicchiere > 0 else 3.0*PI/2.0
                     self.theta = A * math.sin(self.fase_angolare)
-                    # --- MODIFICA: Usa self.passi_per_rad ---
-                    self.step_target = int(round(self.theta * self.passi_per_rad))
+                    self.vel_theta    = 0.0  # al picco la campana e' ferma
+                    self.step_target  = int(round(self.theta * self.passi_per_rad))
+                    self.step_attuale = float(self.step_target)  # teleporta: elimina errore Kp
                     self.stato = BICCHIERE
         elif self.stato == CALATA:
             if A < cc["aMin"]:
@@ -260,9 +274,10 @@ class SerialThread(QThread):
     def __init__(self, port, baudrate=115200):
         super().__init__()
         self.ser = serial.Serial(port, baudrate, timeout=0.1)
+        self._running = True
 
     def run(self):
-        while True:
+        while self._running:
             if self.ser.in_waiting > 0:
                 try:
                     line = self.ser.readline().decode('utf-8').strip()
@@ -292,6 +307,14 @@ class SerialThread(QThread):
     def send_cmd(self, ig, cmd):
         if self.ser and self.ser.is_open:
             self.ser.write(f"CMD:{ig},{cmd}\n".encode('utf-8'))
+
+    def stop(self):
+        self._running = False
+        try:
+            self.ser.close()
+        except Exception:
+            pass
+        self.wait()
 
 # ----------------------------------------------------------------------
 # WIDGET GRAFICO DELLA CAMPANA
@@ -493,9 +516,13 @@ class MainWindow(QMainWindow):
             self.timer_fisica.start(20)
 
     def trova_arduino_port(self):
+        # VID noti: Arduino (0x2341/0x2A03), CH340 (0x1A86), FTDI (0x0403), CP210x (0x10C4)
+        ARDUINO_VIDS = {0x2341, 0x2A03, 0x1A86, 0x0403, 0x10C4}
         for p in serial.tools.list_ports.comports():
             desc = p.description.upper()
-            if any(x in desc for x in ["ARDUINO", "CH340", "USB", "SERIAL"]):
+            if any(x in desc for x in ["ARDUINO", "CH340", "CH34"]):
+                return p.device
+            if hasattr(p, 'vid') and p.vid in ARDUINO_VIDS:
                 return p.device
         return None
 
@@ -510,7 +537,8 @@ class MainWindow(QMainWindow):
             self.campane_layout.addWidget(pw)
             
             if self.is_offline:
-                self.campane_simulate[i] = CampanaSimulata(i)
+                cfg_idx = min(i, len(CAMPANE_CONFIG) - 1)  # evita IndexError se num_campane > config
+                self.campane_simulate[i] = CampanaSimulata(cfg_idx)
                 
         self.resize(min(1400, 320 * num_campane + 40), 550)
 
@@ -583,15 +611,21 @@ class MainWindow(QMainWindow):
                     campana.fase_angolare = -math.pi / 2.0
                     campana.theta = 0.0
                     campana.theta_prec = 0.0
-                    campana.step_attuale = 0
-                    campana.step_target = 0
-                    campana.theta_reale = 0.0
+                    campana.vel_theta    = 0.0
+                    campana.step_attuale = 0.0
+                    campana.step_target  = 0
+                    campana.theta_reale  = 0.0
                     
                     # Reset variabili di stato secondarie
                     campana.lato_bicchiere = 1
                     campana.concerto_passato_zero = False
                     campana.gia_destro = False
                     campana.gia_sinistro = False
+
+    def closeEvent(self, event):
+        if hasattr(self, 'serial_thread') and self.serial_thread.isRunning():
+            self.serial_thread.stop()
+        event.accept()
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
