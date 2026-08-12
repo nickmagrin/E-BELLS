@@ -27,7 +27,7 @@ static const ConfigCampana campane[] = {
     {
         200.0f,                      // passiGiroMotore
         4.0f,                        // rapportoRiduzione
-        2.0f * PI / 1.40f,           // omega0
+        1.5f * PI / 1.40f,           // omega0, inizialmente 2
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
         0.5f  * PI / 180.0f,         // aMin
@@ -35,7 +35,7 @@ static const ConfigCampana campane[] = {
         165.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
         20.0f * PI / 180.0f,         // incrementoA (~10 attraversamenti fino a bicchiere)
-        0.015f,                      // kSmorzamentoNaturale
+        0.01f,                      // kSmorzamentoNaturale, prima era 0.015
         0.400f,                      // kSmorzamentoForzato (~15 semi-oscillazioni calata)
         500UL,                       // intervalloMinStepUs
         30.0f * PI / 180.0f,         // aTocco
