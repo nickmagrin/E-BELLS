@@ -493,13 +493,20 @@ class MainWindow(QMainWindow):
         
         # --- TENTATIVO DI CONNESSIONE HARDWARE ---
         if port:
-            try:
-                self.serial_thread = SerialThread(port)
-                self.serial_thread.data_received.connect(self.aggiorna_stato_generale)
-                self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
-                self.serial_thread.start()
-                self.setWindowTitle(f"EBells26 - Connesso ({port})")
-            except Exception:
+            connesso = False
+            for tentativo in range(3):
+                try:
+                    self.serial_thread = SerialThread(port)
+                    self.serial_thread.data_received.connect(self.aggiorna_stato_generale)
+                    self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
+                    self.serial_thread.start()
+                    self.setWindowTitle(f"EBells26 - Connesso ({port})")
+                    self.is_offline = False
+                    connesso = True
+                    break
+                except Exception as e:
+                    time.sleep(0.5)
+            if not connesso:
                 self.is_offline = True
         else:
             self.is_offline = True
