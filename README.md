@@ -51,7 +51,7 @@ Il pannello di controllo è composto da 4 pulsanti (pin A0–A3) e 4 LED (pin 3,
 
 > **Nota coppia**: 26 NCM è basso per un NEMA 17. Se il motore perde passi, alzare `intervalloMinStepUs` in `include/campane.h` (default 500 µs) prima di intervenire su altri parametri. Questo valore è il periodo minimo fra due passi *a passo intero*: viene diviso per il microstepping e definisce il tetto di velocità (`maxStepRate`) passato al generatore di passi, a sua volta saturato a `F_TICK_HZ`.
 
-> **Verifica numero uno se il movimento reale non corrisponde al modello**: `MICROSTEPPING` in `src/main.cpp` deve coincidere con i DIP switch SW1/SW2/SW3 del TB6600. Se il driver è su 1/2 e il firmware su 8, la campana oscilla quattro volte più del previsto (o viceversa) — vedi `CABLAGGIO_MEGA.md` §3.
+> **Verifica numero uno se il movimento reale non corrisponde al modello**: `MICROSTEPPING` in `src/main.cpp` deve coincidere con i DIP switch SW1/SW2/SW3 del TB6600. Se il driver è su 1/2 e il firmware su 8, la campana oscilla quattro volte più del previsto (o viceversa) — vedi `CABLAGGIO.md` §3.
 
 > **Target finale (in valutazione, da confermare)**: il campanile completo prevede 6 campane — 3 con motore NEMA 17 e driver **TB6600**, 3 con motore NEMA 23 e driver **DM556T**. Il banco di prova attuale (1 campana, NEMA 17 + TB6600, senza CNC Shield) copre solo una parte di questo target: sia il simulatore Wokwi (che modella un A4988) sia il prototipo fisico odierno sono omogenei per motore/driver, mentre il target finale è eterogeneo.
 
@@ -62,7 +62,6 @@ e-bells-26/
 ├── platformio.ini              # ambienti di build: ebells26/ebells26_mega, debug/debug_mega, test_logica
 ├── diagram.json                # circuito Wokwi — config ATTIVA in root: Arduino Mega
 ├── wokwi.toml                  # collega Wokwi al firmware Mega compilato da PlatformIO (env debug_mega)
-├── wokwi-uno/                  # config Wokwi alternativa: Arduino Uno (diagram.json + wokwi.toml propri)
 ├── include/
 │   └── campane.h               # struct ConfigCampana + array campane[] (piccola, grande)
 ├── lib/
