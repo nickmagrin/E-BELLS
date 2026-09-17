@@ -203,48 +203,90 @@ Arduino Mega                    Driver (TB6600 / DM556T)
 
 ## 5. Alimentazione di Potenza
 
-Ogni driver ha una propria alimentazione DC dedicata:
+I driver dei motori stepper possono essere alimentati con alimentatori dedicati oppure mediante un **unico alimentatore switching a 24V 10A (240 W)** per l'intero banco campane.
 
-| Driver | Tensione (VDC) | Morsetti |
-|--------|---------------|----------|
-| TB6600 (NEMA 17) | 9-42 VDC (tipico: 12-24V) | `VCC` / `GND` |
-| DM556T (NEMA 23) | 20-50 VDC (tipico: 24-48V) | `+V` / `GND` |
+| Driver | Tensione Operativa (VDC) | Morsetti Alimentazione | Note |
+|--------|--------------------------|------------------------|------|
+| **TB6600** (NEMA 17, Campane 1, 5, 6) | 9 – 42 VDC (ottimale: 12 – 24V) | `VCC` / `GND` | Alimentabili a 24V |
+| **DM556T** (NEMA 23, Campane 2, 3, 4) | 20 – 50 VDC (ottimale: 24 – 48V) | `+V` / `GND` | Alimentabili a 24V |
 
-### Regole fondamentali:
+---
 
-1. **GND comune obbligatorio**: il polo negativo di **ogni** alimentatore DC deve essere
-   collegato al GND del Mega. Con 6 driver, questo significa 6 fili GND che convergono
-   sullo stesso bus di massa.
+### ⚡ Utilizzo di un Singolo Alimentatore 24V 10A (Consigliato)
 
-2. **Alimentatori separabili**: i NEMA 17 (TB6600) e i NEMA 23 (DM556T) possono essere
-   alimentati da alimentatori diversi (tensioni diverse). L'importante è che condividano
-   il GND con il Mega.
+È possibile ed economicamente vantaggioso alimentare **tutti e 6 i driver contemporaneamente** con un solo alimentatore stabilizzato **24V DC da 10A (240 Watt)** (es. serie industriale tipo Mean Well LRS-250-24 o similari).
 
-3. **MAI scollegare i fili del motore con l'alimentazione accesa**: spegnere sempre
-   l'alimentatore DC prima di toccare i cavi del motore.
+#### Perché 10A sono sufficienti per 6 campane?
+Un errore comune è sommare le correnti nominali di targa dei motori:
+$$\text{Somma errata: } (3 \times 1.5\text{A}) + (2 \times 2.8\text{A}) + 2.1\text{A} = 12.2\text{A} \quad (\text{sembrerebbe superare 10A})$$
 
-4. **Arduino Mega**: alimentato via USB o jack barrel (5V). Non alimentare mai i motori
-   dal Mega.
+I driver moderni (TB6600 e DM556T) sono regolatori switching di tipo **Step-Down (Chopper PWM)**:
+1. La resistenza interna degli avvolgimenti di fase è molto bassa ($1.0 - 2.0\,\Omega$).
+2. Per erogare $1.5\text{A}$ o $2.7\text{A}$ di fase, il driver applica sul motore una tensione media di soli **$3 - 5\text{ Volt}$**.
+3. Il driver preleva corrente a **24V** e la converte con efficienza $\sim 85\%$. La corrente assorbita dalla linea a 24V è quindi circa un terzo della corrente di fase!
+
+#### Bilancio di Potenza a Pieno Regime:
+| Driver / Motore | Corrente Fase (DIP) | Potenza Asse (Elettrica + Meccanica) | Quantità | Potenza Totale | Corrente a 24V |
+|---|---|---|---|---|---|
+| **TB6600 / NEMA 17** (Camp. 1, 5, 6) | 1.5 A RMS | ~18 – 20 W | 3 | **~60 W** | 2.50 A |
+| **DM556T / NEMA 23 3Nm** (Camp. 2, 3) | 2.7 A RMS | ~40 – 45 W | 2 | **~90 W** | 3.75 A |
+| **DM556T / NEMA 23 1.9Nm** (Camp. 4) | 2.1 A RMS | ~30 W | 1 | **~30 W** | 1.25 A |
+| **TOTALE (6 campane attive)** | — | — | **6** | **~180 W** | **~7.50 A** |
+
+* **Potenza disponibile**: $24\text{V} \times 10\text{A} = \mathbf{240\text{ W}}$
+* **Potenza massima assorbita**: $\mathbf{\approx 180\text{ W}}$
+* **Margine di sicurezza**: **25%** (l'alimentatore lavora al 75% del suo carico nominale, garantendo bassa temperatura d'esercizio e assenza di trip termici).
+
+---
+
+### 🔌 Schema di Cablaggio con Alimentatore Unico 24V 10A
+
+> [!CAUTION]
+> **MAI collegare i driver a catena (Daisy-Chain)**: non portare i fili di alimentazione da un driver al successivo. Le commutazioni PWM ad alta frequenza genererebbero cadute di tensione e disturbi elettromagnetici.
+> 
+> Utilizzare sempre un **cablaggio a stella** mediante una morsettiera di distribuzione bipolare (+24V e GND).
 
 ```
-                ┌───────────────────────────────────────────────┐
-                │              STELLA DI MASSA (GND)            │
-                │                                               │
-    ┌───────────┼───────────┐                                   │
-    │ Mega GND  │           │                                   │
-    └───────────┼───────────┘                                   │
-                │                                               │
-    ┌───────────┼───────────┐  ┌────────────┐  ┌────────────┐  │
-    │ Alim.     │ 12-24V DC │  │ Alim.      │  │ Alim.      │  │
-    │ NEMA 17   │ GND ──────┤  │ NEMA 23    │  │ NEMA 23    │  │
-    │           │           │  │ 24-48V DC  │  │ 24-48V DC  │  │
-    │           │           │  │ GND ───────┤  │ GND ───────┤  │
-    └───────────────────────┘  └────────────┘  └────────────┘  │
-                │                   │               │           │
-         TB6600 x3 (Camp.1,5,6)   DM556T x3 (Camp.2,3,4)      │
-                │                   │               │           │
-                └───────────────────┴───────────────┴───────────┘
+                      ┌──────────────────────────────────────────────┐
+                      │    ALIMENTATORE SWITCHING 24V 10A (240W)    │
+                      │         [ +V (24V) ]       [ -V (GND) ]      │
+                      └──────────────┬───────────────────┬───────────┘
+                                     │ Cavo 2.5 mm²      │ Cavo 2.5 mm²
+                                     ▼                   ▼
+                      ┌──────────────────────────┐┌──────────────────────────┐
+                      │ BARRA DISTRIBUZIONE +24V ││ BARRA DISTRIBUZIONE GND  │
+                      └──────┬───┬───┬───┬───┬───┘└──────┬───┬───┬───┬───┬───┘
+                             │   │   │   │   │   │       │   │   │   │   │   │   Fili 0.75-1.0 mm²
+      ┌──────────────────────┘   │   │   │   │   └─┐     │   │   │   │   │   └──┐
+      │  ┌───────────────────────┘   │   │   └─┐   │     │   │   │   │   └──┐   │
+      │  │  ┌────────────────────────┘   └──┐  │   │     │   │   │   └──┐   │   │
+      │  │  │                               │  │   │     │   │   └──┐   │   │   │
+      ▼  ▼  ▼                               ▼  ▼   ▼     ▼   ▼   ▼  ▼   ▼   ▼   ▼
+    ┌──────────┐                          ┌──────────┐   │   │   │  │   │   │   │
+    │  TB6600  │ x3 (Campane 1, 5, 6)     │  DM556T  │ x3│   │   │  │   │   │   │
+    │ VCC  GND │                          │  +V  GND │   │   │   │  │   │   │   │
+    └──┬────┬──┘                          └──┬────┬──┘   │   │   │  │   │   │   │
+       │    └────────────────────────────────┼────┼──────┘   │   │  │   │   │   │
+       │                                     │    └──────────┘   │  │   │   │   │
+       │                                     └───────────────────┼──┘   │   │   │
+       └─────────────────────────────────────────────────────────┼──────┘   │   │
+                                                                 │          │   │
+                                        ┌────────────────────────┴──────────┴───┴─────┐
+                                        │ COLLEGAMENTO GND COMUNE VERSO ARDUINO MEGA  │
+                                        │       (Pin GND su Arduino Mega 2560)        │
+                                        └─────────────────────────────────────────────┘
 ```
+
+#### Regole fondamentali per il cablaggio a 24V:
+1. **GND comune obbligatorio con Arduino**: Il polo negativo (GND / `-V`) dell'alimentatore a 24V deve essere collegato a uno dei pin **GND di Arduino Mega**. Questo è indispensabile per chiudere il circuito di riferimento dei segnali logici `STEP`, `DIR` ed `EN`.
+2. **Sezione dei conduttori**:
+   * Dorsale principale (dall'alimentatore alla morsettiera di distribuzione): cavo unipolare da **$2.5\text{ mm}^2$** (adatto a correnti fino a 15–20A).
+   * Derivazioni individuali (dalla morsettiera a ogni singolo driver): cavi da **$0.75 - 1.0\text{ mm}^2$**.
+3. **Alimentatore stabilizzato DC**: Usare esclusivamente alimentatori in corrente continua stabilizzata (**DC**), mai trasformatori in alternata pura (AC).
+4. **DIP Switch "Half Current" attivato**:
+   * Driver DM556T: impostare `SW4 = OFF` (Half Current). Quando la campana è ferma (in `RIPOSO` o a `BICCHIERE`), la corrente di fase si dimezza automaticamente, riducendo l'assorbimento dell'intero asse a soli 3–5 Watt.
+5. **Arduino Mega indipendente**: Il Mega viene alimentato separatamente via USB dal PC o tramite jack DC esterno (7–9V), mai dall'uscita di potenza a 24V.
+6. **MAI scollegare i motori sotto tensione**: Spegnere sempre l'alimentatore a 24V prima di scollegare o collegare i cavi a 4 poli dei motori passo-passo (scollegare una fase sotto carico distruggerebbe i MOSFET del driver).
 
 ---
 
