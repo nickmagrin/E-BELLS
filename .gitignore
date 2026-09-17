@@ -11,3 +11,4 @@
 *.bak
 /*.docx
 *.drawio.*.png
+__pycache__/

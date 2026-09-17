@@ -52,8 +52,8 @@ float constrainFloat(float x, float minimo, float massimo) {
 // Larghezza dell'impulso di STEP e tempo di assestamento di DIR prima del
 // fronte di salita: il TB6600 (ingressi opto-isolati) chiede tipicamente
 // almeno 2.2 us su entrambi; 5 us da' margine anche ai cloni piu' lenti.
-#define LARGHEZZA_IMPULSO_US 5
-#define SETUP_DIR_US         5
+#define LARGHEZZA_IMPULSO_US 3
+#define SETUP_DIR_US         2
 
 struct CanaleIsr {
     volatile uint8_t* portStep;
@@ -74,6 +74,7 @@ static bool             timerAvviato = false;
 ISR(TIMER1_COMPA_vect) {
     uint8_t impulsiAperti = 0;
     uint8_t n = nCanali;
+    bool dirCambiato = false;
 
     for (uint8_t i = 0; i < n; i++) {
         CanaleIsr* c = &canali[i];
@@ -102,17 +103,20 @@ ISR(TIMER1_COMPA_vect) {
         }
         if (dir == 0) continue;
 
-        // DIR va cambiato solo alle inversioni (due volte per oscillazione):
-        // in quel caso serve un tempo di assestamento prima del fronte di STEP.
+        // DIR va cambiato solo alle inversioni (due volte per oscillazione)
         if (dir != c->dirCorrente) {
             if (dir > 0) *(c->portDir) |=  c->maskDir;
             else         *(c->portDir) &= ~c->maskDir;
             c->dirCorrente = dir;
-            _delay_us(SETUP_DIR_US);
+            dirCambiato = true;
         }
 
         *(c->portStep) |= c->maskStep;
         impulsiAperti |= (uint8_t)(1 << i);
+    }
+
+    if (dirCambiato) {
+        _delay_us(SETUP_DIR_US);
     }
 
     // Un solo ritardo per tutti i motori che hanno appena fatto un passo.
@@ -247,14 +251,15 @@ void aggiornaModelloFisico(IstanzaMotore* m) {
     float dt = (ora - m->tPrec_us) / 1000000.0f;
     m->tPrec_us = ora;
 
-    if (dt <= 0.0f || dt > 0.1f) return;
+    if (dt <= 0.0f) return;
+    if (dt > 0.05f) dt = 0.05f;  // evita salti/congelamento del modello se il loop rallenta
 
     m->thetaPrec = m->theta;
 
     // L'AGM costa un cosf + 5 sqrtf: si ricalcola solo quando l'ampiezza e'
-    // cambiata in modo apprezzabile. In REGIME (concerto/distesa) A e'
-    // costante e il calcolo non viene mai rifatto.
-    if (fabsf(m->A - m->aCache) > 0.00087f) {   // ~0.05 gradi
+    // cambiata di almeno 0.5 gradi (~0.0087 rad). In questo modo il calcolo
+    // pesante non viene eseguito inutilmente a ogni ciclo per tutte e 6 le campane.
+    if (fabsf(m->A - m->aCache) > 0.0087f) {
         m->omegaCache = omegaDaAmpiezza(m->cfg.omega0, m->A);
         m->aCache     = m->A;
     }
@@ -303,10 +308,11 @@ void motoreModelloInPausa(IstanzaMotore* m) {
     m->tPrec_us = micros();
 }
 
-// Guadagno della correzione di posizione [1/s]: l'errore residuo decade con
-// costante di tempo 1/KP_POSIZIONE (~33 ms). Serve solo a togliere la deriva,
-// il grosso del movimento lo fa il feed-forward di velocita'.
-#define KP_POSIZIONE 30.0f
+// Guadagno della correzione di posizione [1/s].
+// Con 6 campane e loop a ~30-50 Hz, un Kp elevato (es. 30) rende il sistema discreto
+// instabile (Kp*dt > 1) innescando oscillazioni violente a finecorsa e stallo.
+// Kp = 5.0f assicura stabilita' incondizionata (Kp*dt << 1) e convergenza morbida.
+#define KP_POSIZIONE 5.0f
 
 void aggiornaMotore(IstanzaMotore* m) {
     if (m->idIsr < 0) return;
@@ -315,12 +321,18 @@ void aggiornaMotore(IstanzaMotore* m) {
     m->stepAttuale = pos;
 
     float errore = (float)(m->stepTarget - pos);
-    float v = m->velTheta * m->cfg.passiPerRad + KP_POSIZIONE * errore;
 
     // Limite di sicurezza in base al driver
     float maxV = 1000000.0f / (float)m->cfg.intervalloMinStepUs;
     if (maxV > (float)F_TICK_HZ) maxV = (float)F_TICK_HZ;
 
+    // La correzione proporzionale corregge solo il drift: viene limitata
+    // al 25% di maxV per evitare qualunque salto impulsivo o runaway.
+    float vCorr = KP_POSIZIONE * errore;
+    float maxCorr = 0.25f * maxV;
+    vCorr = constrainFloat(vCorr, -maxCorr, maxCorr);
+
+    float v = m->velTheta * m->cfg.passiPerRad + vCorr;
     v = constrainFloat(v, -maxV, maxV);
     isrImpostaVelocita(m->idIsr, v);
 }

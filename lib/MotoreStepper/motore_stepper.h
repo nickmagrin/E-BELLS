@@ -26,10 +26,10 @@
 
 // Frequenza del tick di generazione passi. Ogni tick puo' emettere al piu'
 // un passo per motore, quindi e' anche la frequenza di passo massima teorica.
-#define F_TICK_HZ 20000UL
+#define F_TICK_HZ 10000UL
 
 // Numero massimo di motori gestibili dall'ISR (bitmask a 8 bit).
-#define N_MOTORI_ISR 4
+#define N_MOTORI_ISR 8
 
 // ============================================================================
 // STRUTTURE E TIPI

@@ -1,0 +1,482 @@
+# Cablaggio Totale — 6 Campane su Arduino Mega 2560
+
+Guida completa per il collegamento hardware di tutte e **6 le campane** del campanile,
+controllate da un'unica scheda **Arduino Mega 2560**. Ogni campana ha il proprio driver
+stepper e pannello pulsanti (4 pulsanti fisici). 
+
+> [!NOTE]
+> **LED di stato**: I LED di stato di tutte e 6 le campane sono visualizzati **esclusivamente nella GUI Python** (sia in modalità online collegata ad Arduino che in modalità offline simulata). Questo approccio azzera l'overhead di calcolo/I-O della scheda Arduino Mega e libera ben 24 pin digitali. L'unico LED fisico presente sul quadro comandi è il **LED di Sgancio Emergenza** (pin **A5**).
+
+> [!IMPORTANT]
+> **Fonte di verità: il codice** — `src/main.cpp`, `include/campane.h`, `lib/Pulsanti/pulsanti.h`.
+> Se questa guida diverge dal firmware, **il firmware ha ragione**.
+
+---
+
+## 1. Panoramica delle 6 Campane
+
+| Idx | Nome | Motore | Coppia | Driver | Riduzione | Note |
+|-----|------|--------|--------|--------|-----------|------|
+| 0 | Campana 1 (piccola) | NEMA 17 | — | TB6600 | 4:1 | Già collaudata |
+| 1 | Campana 2 (grande) | NEMA 23 | 3 Nm | DM556T | 2:1 | Già collaudata |
+| 2 | Campana 3 | NEMA 23 | 3 Nm | DM556T | 2:1 | Nuova |
+| 3 | Campana 4 | NEMA 23 | 1.9 Nm | DM556T (o TB6600 adeguato) | 2:1 | Nuova |
+| 4 | Campana 5 | NEMA 17 | — | TB6600 | 4:1 | Nuova |
+| 5 | Campana 6 | NEMA 17 | — | TB6600 | 4:1 | Nuova |
+
+---
+
+## 2. Mappatura Completa dei Pin — Arduino Mega 2560
+
+### 🔔 Campana 1 (Idx 0) — NEMA 17 + TB6600, riduzione 4:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D2** | TB6600 `PUL+` (`PUL-` a GND) | Segnale passo |
+| DIR | **D5** | TB6600 `DIR+` (`DIR-` a GND) | Segnale direzione |
+| EN | **D8** | TB6600 `ENA+` (`ENA-` a GND) | Sgancio di emergenza |
+| Pulsante P1 (DISTESA) | **A0** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **A1** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **A2** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **A3** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
+
+### 🔔 Campana 2 (Idx 1) — NEMA 23 3 Nm + DM556T, riduzione 2:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D10** | DM556T `PUL+` (`PUL-` a GND) | `PIN_STEP[1]` |
+| DIR | **D12** | DM556T `DIR+` (`DIR-` a GND) | `PIN_DIR[1]` |
+| EN | **D11** | DM556T `ENA+` (`ENA-` a GND) | `PIN_EN[1]` |
+| Pulsante P1 (DISTESA) | **A6** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **A7** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **A8** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **A9** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
+
+### 🔔 Campana 3 (Idx 2) — NEMA 23 3 Nm + DM556T, riduzione 2:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D3** | DM556T `PUL+` (`PUL-` a GND) | `PIN_STEP[2]` |
+| DIR | **D4** | DM556T `DIR+` (`DIR-` a GND) | `PIN_DIR[2]` |
+| EN | **D6** | DM556T `ENA+` (`ENA-` a GND) | `PIN_EN[2]` |
+| Pulsante P1 (DISTESA) | **A10** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **A11** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **A12** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **A13** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
+
+### 🔔 Campana 4 (Idx 3) — NEMA 23 1.9 Nm + DM556T, riduzione 2:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D44** | DM556T `PUL+` (`PUL-` a GND) | `PIN_STEP[3]` |
+| DIR | **D45** | DM556T `DIR+` (`DIR-` a GND) | `PIN_DIR[3]` |
+| EN | **D46** | DM556T `ENA+` (`ENA-` a GND) | `PIN_EN[3]` |
+| Pulsante P1 (DISTESA) | **D38** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **D39** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **D40** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **D41** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
+
+### 🔔 Campana 5 (Idx 4) — NEMA 17 + TB6600, riduzione 4:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D26** | TB6600 `PUL+` (`PUL-` a GND) | `PIN_STEP[4]` |
+| DIR | **D27** | TB6600 `DIR+` (`DIR-` a GND) | `PIN_DIR[4]` |
+| EN | **D32** | TB6600 `ENA+` (`ENA-` a GND) | `PIN_EN[4]` |
+| Pulsante P1 (DISTESA) | **D14** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **D15** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **D16** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **D17** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
+
+### 🔔 Campana 6 (Idx 5) — NEMA 17 + TB6600, riduzione 4:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D33** | TB6600 `PUL+` (`PUL-` a GND) | `PIN_STEP[5]` |
+| DIR | **D49** | TB6600 `DIR+` (`DIR-` a GND) | `PIN_DIR[5]` |
+| EN | **D7** | TB6600 `ENA+` (`ENA-` a GND) | `PIN_EN[5]` |
+| Pulsante P1 (DISTESA) | **D50** | Pulsante verso GND | `INPUT_PULLUP` (MISO) |
+| Pulsante P2 (SALITA) | **D51** | Pulsante verso GND | `INPUT_PULLUP` (MOSI) |
+| Pulsante P3 (CONCERTO) | **D52** | Pulsante verso GND | `INPUT_PULLUP` (SCK) |
+| Pulsante P4 (CALATA) | **D53** | Pulsante verso GND | `INPUT_PULLUP` (SS) |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+> [!WARNING]
+> **LED P1 mancante**: il Mega 2560 ha 65 pin GPIO utilizzabili (dopo aver riservato
+> D0/D1 per Serial, D9 per il buzzer, A4/A5 per lo sgancio di emergenza) e le 6
+> campane ne richiedono 66. Il LED DISTESA della campana 6 è gestito **solo via GUI**.
+> Il firmware ignora le scritture su quel pin grazie al meccanismo `PIN_NONE`
+> (vedi `pulsanti.h`).
+
+> [!NOTE]
+> **Pin SPI (D50-D53)**: usati come GPIO normali per i pulsanti. Nessuna libreria SPI
+> è attiva in questo firmware. Non collegare dispositivi SPI contemporaneamente.
+
+> [!NOTE]
+> **Pin D50-D53 (SPI)**: usati come GPIO normali per i pulsanti della Campana 6. Nessuna libreria SPI
+> è attiva in questo firmware.
+
+---
+
+### 🎛️ Servizi Comuni e Condivisi
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| Buzzer passivo | **D9** | Terminale + buzzer verso GND | Tocchi di tutte le campane |
+| Switch Sgancio Emergenza | **A4** | Switch a levetta verso GND | Agisce su **tutte e 6** le campane |
+| LED Stato Sgancio | **A5** | LED + R 220Ω verso GND | Unico LED fisico sul quadro |
+| **GND comune** | **GND (Mega)** | Stella di massa | Comune a Mega e tutti i driver |
+| Serial (USB/GUI) | **D0, D1** | Riservati | Comunicazione con GUI Python |
+
+---
+
+## 3. Riepilogo Utilizzo Pin
+
+Con la rimozione di tutti i LED fisici delle campane (ora gestiti esclusivamente via GUI), l'impegno di pin su Arduino Mega 2560 si è drasticamente ridotto, lasciando ben **24 pin liberi**:
+
+| Blocco Pin | Assegnazione | Tipo | Note |
+|------------|--------------|------|------|
+| **D0, D1** | Serial USB | I/O | Comunicazione con interfaccia grafica Python |
+| **D2, D5, D8** | Motore 0 (Camp. 1) | Output | STEP (D2), DIR (D5), EN (D8) |
+| **D3, D4, D6** | Motore 2 (Camp. 3) | Output | STEP (D3), DIR (D4), EN (D6) |
+| **D7, D33, D49**| Motore 5 (Camp. 6) | Output | EN (D7), STEP (D33), DIR (D49) |
+| **D9** | Buzzer | Output | Frequenze tocco campane |
+| **D10, D11, D12**| Motore 1 (Camp. 2) | Output | STEP (D10), EN (D11), DIR (D12) |
+| **D13** | **LIBERO** | — | LED onboard Mega non utilizzato |
+| **D14-D17** | Pulsanti Campana 5 | Input | P1-P4 con `INPUT_PULLUP` |
+| **D18-D25** | **LIBERI** | — | 8 pin completamente disponibili |
+| **D26, D27, D32**| Motore 4 (Camp. 5) | Output | STEP (D26), DIR (D27), EN (D32) |
+| **D28-D31** | **LIBERI** | — | 4 pin completamente disponibili |
+| **D34-D37** | **LIBERI** | — | 4 pin completamente disponibili |
+| **D38-D41** | Pulsanti Campana 4 | Input | P1-P4 con `INPUT_PULLUP` |
+| **D42, D43** | **LIBERI** | — | 2 pin completamente disponibili |
+| **D44-D46** | Motore 3 (Camp. 4) | Output | STEP (D44), DIR (D45), EN (D46) |
+| **D47, D48** | **LIBERI** | — | 2 pin completamente disponibili |
+| **D50-D53** | Pulsanti Campana 6 | Input | P1-P4 con `INPUT_PULLUP` |
+| **A0-A3** | Pulsanti Campana 1 | Input | P1-P4 con `INPUT_PULLUP` |
+| **A4** | Switch Emergenza | Input | Toggle verso GND |
+| **A5** | LED Sgancio Fisico | Output | LED segnalazione stato sgancio emergenza |
+| **A6-A9** | Pulsanti Campana 2 | Input | P1-P4 con `INPUT_PULLUP` |
+| **A10-A13** | Pulsanti Campana 3 | Input | P1-P4 con `INPUT_PULLUP` |
+| **A14, A15** | **LIBERI** | — | 2 pin analogici completamente disponibili |
+
+---
+
+## 4. Collegamento Logico: Arduino Mega → Driver (Catodo Comune)
+
+Lo schema è identico per tutti i driver (TB6600 e DM556T). Gli ingressi di controllo
+sono **optoisolati**: la corrente di pilotaggio proviene direttamente dai pin del Mega.
+
+```
+Arduino Mega                    Driver (TB6600 / DM556T)
++--------------+                +-------------------+
+|  Pin STEP    | ────────────→  | PUL+  (STEP+)     |
+|  Pin DIR     | ────────────→  | DIR+  (DIR+)      |
+|  Pin EN      | ────────────→  | ENA+  (ENA+)      |
+|              |                |                   |
+|  GND         | ──┬─────────→  | PUL-  (STEP-)     |
+|              |   ├─────────→  | DIR-  (DIR-)      |
+|              |   └─────────→  | ENA-  (ENA-)      |
++--------------+                +-------------------+
+```
+
+> [!TIP]
+> I pin `-` (PUL-, DIR-, ENA-) di ciascun driver vanno **tutti** al GND del Mega.
+> Usare un unico bus GND robusto (stella di massa) piuttosto che catene daisy-chain.
+
+---
+
+## 5. Alimentazione di Potenza
+
+Ogni driver ha una propria alimentazione DC dedicata:
+
+| Driver | Tensione (VDC) | Morsetti |
+|--------|---------------|----------|
+| TB6600 (NEMA 17) | 9-42 VDC (tipico: 12-24V) | `VCC` / `GND` |
+| DM556T (NEMA 23) | 20-50 VDC (tipico: 24-48V) | `+V` / `GND` |
+
+### Regole fondamentali:
+
+1. **GND comune obbligatorio**: il polo negativo di **ogni** alimentatore DC deve essere
+   collegato al GND del Mega. Con 6 driver, questo significa 6 fili GND che convergono
+   sullo stesso bus di massa.
+
+2. **Alimentatori separabili**: i NEMA 17 (TB6600) e i NEMA 23 (DM556T) possono essere
+   alimentati da alimentatori diversi (tensioni diverse). L'importante è che condividano
+   il GND con il Mega.
+
+3. **MAI scollegare i fili del motore con l'alimentazione accesa**: spegnere sempre
+   l'alimentatore DC prima di toccare i cavi del motore.
+
+4. **Arduino Mega**: alimentato via USB o jack barrel (5V). Non alimentare mai i motori
+   dal Mega.
+
+```
+                ┌───────────────────────────────────────────────┐
+                │              STELLA DI MASSA (GND)            │
+                │                                               │
+    ┌───────────┼───────────┐                                   │
+    │ Mega GND  │           │                                   │
+    └───────────┼───────────┘                                   │
+                │                                               │
+    ┌───────────┼───────────┐  ┌────────────┐  ┌────────────┐  │
+    │ Alim.     │ 12-24V DC │  │ Alim.      │  │ Alim.      │  │
+    │ NEMA 17   │ GND ──────┤  │ NEMA 23    │  │ NEMA 23    │  │
+    │           │           │  │ 24-48V DC  │  │ 24-48V DC  │  │
+    │           │           │  │ GND ───────┤  │ GND ───────┤  │
+    └───────────────────────┘  └────────────┘  └────────────┘  │
+                │                   │               │           │
+         TB6600 x3 (Camp.1,5,6)   DM556T x3 (Camp.2,3,4)      │
+                │                   │               │           │
+                └───────────────────┴───────────────┴───────────┘
+```
+
+---
+
+## 6. Configurazione DIP Switch — TB6600 (Campane 1, 5, 6)
+
+### A. Microstepping (SW1/SW2/SW3)
+
+Il firmware usa `MICROSTEPPING = 8` (modificabile via GUI/seriale). Con NEMA 17 a
+200 passi/giro → **1600 impulsi/giro**.
+
+| Microstep | Impulsi/giro | SW1 | SW2 | SW3 |
+|-----------|--------------|-----|-----|-----|
+| 1 | 200 | ON | ON | ON |
+| 2/A | 400 | ON | OFF | ON |
+| 4 | 800 | ON | OFF | OFF |
+| **8** | **1600** | **OFF** | **ON** | **OFF** |
+| 16 | 3200 | OFF | OFF | ON |
+
+### B. Corrente (SW4/SW5/SW6)
+
+Impostare in base alla targhetta del motore. Esempio per 1.5 A/fase:
+
+| Corrente (A) | Picco (A) | SW4 | SW5 | SW6 |
+|---|---|---|---|---|
+| **1.5** | **1.7** | **ON** | **ON** | **OFF** |
+
+---
+
+## 7. Configurazione DIP Switch — DM556T (Campane 2, 3, 4)
+
+### A. Microstepping (SW5-SW8)
+
+Stesso microstepping 8 → **1600 impulsi/giro** per NEMA 23 a 200 passi/giro:
+
+| Pulse/rev | Microstep | SW5 | SW6 | SW7 | SW8 |
+|---|---|---|---|---|---|
+| 400 | 2 | OFF | ON | ON | ON |
+| 800 | 4 | ON | OFF | ON | ON |
+| **1600** | **8** | **OFF** | **OFF** | **ON** | **ON** |
+| 3200 | 16 | ON | ON | OFF | ON |
+
+### B. Corrente di Fase (SW1-SW3)
+
+Per **NEMA 23 3 Nm** (tipico ~2.8 A/fase):
+| Corrente RMS | Corrente Picco | SW1 | SW2 | SW3 |
+|---|---|---|---|---|
+| **2.7 A** | **3.2 A** | **OFF** | **ON** | **OFF** |
+
+Per **NEMA 23 1.9 Nm** (tipico ~2.0 A/fase):
+| Corrente RMS | Corrente Picco | SW1 | SW2 | SW3 |
+|---|---|---|---|---|
+| **2.1 A** | **2.5 A** | **ON** | **ON** | **OFF** |
+
+> [!TIP]
+> Consultare sempre la serigrafia stampata sul case del proprio DM556T per la tabella
+> precisa, perché varia leggermente tra produttori.
+
+### C. Corrente a Riposo (SW4)
+
+- **`SW4 = OFF`** (Half Current, consigliato): la corrente viene dimezzata quando il
+  motore è fermo, riducendo il riscaldamento.
+- `SW4 = ON` (Full Current): mantiene la corrente al 100% anche a motore fermo.
+
+---
+
+## 8. Collegamento Motori → Driver
+
+### NEMA 17 (4 fili, bipolare) → TB6600
+
+| TB6600 | Motore |
+|--------|--------|
+| A+ | Fase A, filo 1 |
+| A- | Fase A, filo 2 |
+| B+ | Fase B, filo 1 |
+| B- | Fase B, filo 2 |
+
+### NEMA 23 (4 fili, bipolare) → DM556T
+
+| DM556T | Motore |
+|--------|--------|
+| A+ | Fase A, filo 1 |
+| A- | Fase A, filo 2 |
+| B+ | Fase B, filo 1 |
+| B- | Fase B, filo 2 |
+
+### Identificazione delle fasi con multimetro
+
+1. Impostare il tester su **resistenza (Ω)** o **continuità (beep)**
+2. Provare a coppie: se la resistenza è bassa (0.5-3.0 Ω), sono la stessa fase
+3. Se il motore gira al contrario, invertire i fili di **una sola** fase
+
+---
+
+## 9. Pulsanti e LED di Stato
+
+### Pulsanti Fisici (4 per campana, 24 in totale)
+
+Tutti i pulsanti sono collegati con configurazione semplice verso GND:
+- **Un terminale al pin designato su Arduino Mega**
+- **L'altro terminale al GND comune (stella di massa)**
+- Il firmware attiva internamente la resistenza di `INPUT_PULLUP` su ogni pin: nessuna resistenza esterna richiesta.
+
+Ordine standard dei pulsanti su ciascun pannello:
+| Pulsante | Funzione | Azione |
+|----------|----------|--------|
+| **P1** | **DISTESA** | Avvia oscillazione continua a regime (suono a distesa) |
+| **P2** | **SALITA** | Porta la campana ad oscillare fino alla posizione a bicchiere |
+| **P3** | **CONCERTO** | Singola mezza oscillazione con arresto a bicchiere opposto |
+| **P4** | **CALATA** | Frena la campana fino all'arresto a riposo (ore 6) |
+
+### LED di Stato (Gestione Esclusiva via GUI)
+
+I 4 LED di stato per ciascuna campana **non sono collegati fisicamente ad Arduino**, ma vengono riprodotti graficamente dall'interfaccia **GUI Python** sia in modalità online (con Arduino collegato via USB) che in modalità offline (simulatore).
+
+Questo comporta notevoli vantaggi:
+1. **Prestazioni Arduino ottimizzate**: nessun ciclo macchina sprecato per cicli di lampeggio / toggle pin dei 24 LED.
+2. **24 Pin digitali liberati**: i pin del Mega rimangono liberi per future espansioni o sensori.
+3. **Cablaggio semplificato**: non occorre saldare 24 resistenze e 24 LED con i relativi fasci di cavi.
+
+I colori visualizzati nella GUI per ciascun tasto/fase rimangono coerenti:
+- 🟢 **Verde**: DISTESA (attivo durante salita distesa, discesa distesa, regime distesa)
+- 🟠 **Arancione**: SALITA (attivo durante la manovra di salita a bicchiere)
+- 🔵 **Azzurro**: CONCERTO (attivo durante l'esecuzione del tocco a concerto)
+- 🔴 **Rosso**: CALATA (attivo durante la fase di frenatura/smorzamento)
+
+---
+
+## 10. Switch di Sgancio Emergenza e LED
+
+- **Switch a levetta (toggle)**: tra pin **A4** e **GND**
+  - Aperto = funzionamento normale
+  - Chiuso = **tutti e 6** i motori sganciati (bobine disalimentate)
+- **LED sgancio**: **A5** → R 220Ω → anodo → catodo a GND
+  - Lampeggio veloce = errore / troppo presto per riagganciare
+  - Lampeggio lento = azzeramento in corso
+  - Fisso = pronto al riaggancio
+
+---
+
+## 11. Buzzer
+
+Pin **D9** → un terminale del buzzer passivo, l'altro a GND.
+Il buzzer è **condiviso** tra tutte e 6 le campane. Ogni campana ha la propria frequenza
+di tocco:
+
+| Campana | Nota | Frequenza |
+|---------|------|-----------|
+| 1 (Idx 0) | LA5 | 880 Hz |
+| 2 (Idx 1) | LA4 | 440 Hz |
+| 3 (Idx 2) | DO5 | 523 Hz |
+| 4 (Idx 3) | RE5 | 587 Hz |
+| 5 (Idx 4) | SOL5 | 784 Hz |
+| 6 (Idx 5) | SI5 | 988 Hz |
+
+---
+
+## 12. Logica del Pin ENABLE (ENA)
+
+La polarità ENA è la stessa per TB6600 e DM556T:
+
+| Stato | ENA+ | Effetto |
+|-------|------|---------|
+| Funzionamento normale | **LOW** (0V) | Motore alimentato, in coppia |
+| Sgancio emergenza | **HIGH** (5V) | Motore disalimentato, gira libero |
+
+> [!CAUTION]
+> **Verificare SEMPRE la polarità ENA sul banco prima del collaudo finale con la
+> campana montata**: collegare il motore, dare alimentazione, e verificare che:
+> - Con switch sgancio in posizione normale → motore bloccato
+> - Con switch sgancio attivato → motore libero di ruotare a mano
+>
+> Se il comportamento è invertito, la sicurezza NON funziona. Non procedere.
+
+---
+
+## 13. Checklist di Collaudo — Prima Accensione
+
+### Fase 1: Verifica segnali logici (senza motori)
+
+1. Collegare **solo** i segnali STEP/DIR/EN di tutti i driver al Mega (senza motori)
+2. Alimentare il Mega via USB
+3. Per ogni driver: verificare che il LED PWR si accenda e ALARM resti spento
+4. Caricare il firmware: `pio run -e ebells26_mega -t upload`
+5. Avviare la GUI (`python gui_campanile.py`): verificare che si connetta e crei dinamicamente i riquadri per le **6 campane** tramite il protocollo binario ad alta efficienza.
+
+### Fase 2: Verifica polarità ENA (una campana alla volta)
+
+Per ogni campana (partendo dalla 1):
+1. Spegnere tutto
+2. Collegare il motore e l'alimentazione DC al driver corrispondente
+3. Riaccendere
+4. Switch sgancio in posizione "normale": verificare motore bloccato
+5. Attivare switch sgancio: verificare motore libero + LED A5 lampeggia
+
+### Fase 3: Test di oscillazione (una campana alla volta)
+
+1. Disattivare lo sgancio
+2. Premere il pulsante **P1 (SALITA)** di ciascuna campana, uno alla volta
+3. Verificare che il motore inizi a oscillare con ampiezza crescente
+4. Premere **P3 (CALATA)** e verificare lo smorzamento fino al riposo
+5. Testare **P2 (CONCERTO)** e **P4 (DISTESA)**
+
+### Fase 4: Test simultaneo
+
+1. Avviare 2-3 campane contemporaneamente con P1
+2. Verificare che non ci siano interferenze tra i motori
+3. Verificare che lo sgancio di emergenza fermi **tutte** le campane
+
+### Fase 5: Test GUI
+
+1. Lanciare `python gui_campanile.py`
+2. Verificare che la GUI rilevi 6 campane
+3. Testare i comandi dalla GUI e verificare la corrispondenza con l'hardware
+
+---
+
+## 14. Suggerimenti per il Cablaggio
+
+1. **Etichettare tutti i cavi**: con 6 driver, 24 pulsanti e 24 LED, un errore di
+   cablaggio può essere difficile da trovare. Etichettare ogni filo con il nome del
+   pin e la campana a cui appartiene.
+
+2. **Morsettiere a blocchi**: usare morsettiere con vite per raggruppare i collegamenti
+   GND (stella di massa) piuttosto che splice/saldature volanti.
+
+3. **Lunghezza cavi STEP/DIR**: mantenere i cavi dei segnali STEP e DIR il più corti
+   possibile (max 30-50 cm) per evitare interferenze. Se servono cavi più lunghi,
+   considerare cavi schermati.
+
+4. **Sezione cavi motore**: i cavi delle fasi motore trasportano correnti di 1.5-3 A.
+   Usare sezione adeguata (minimo AWG 22 per NEMA 17, AWG 18-20 per NEMA 23).
+
+5. **Separazione potenza/segnale**: evitare di far correre i cavi di segnale (STEP/DIR)
+   paralleli e vicini ai cavi di potenza del motore. L'induzione magnetica può causare
+   passi persi.
