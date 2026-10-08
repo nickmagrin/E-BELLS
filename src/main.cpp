@@ -36,6 +36,7 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
         { {50, 51, 52, 53} }           // Gruppo 5 — NEMA 17 (TB6600)
     };
 
+    //static uint8_t campanaPerGruppo[] = { 1, 0, 2, 3, 4, 5 };
     static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
 #else
     static const uint8_t PIN_STEP[] = { 2 };
@@ -359,8 +360,8 @@ void inviaStatoSeriale() {
 
         for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
             uint8_t ic = campanaPerGruppo[ig];
+            //payload[idx++] = ig;
             payload[idx++] = ic;
-
             int16_t th  = (int16_t)roundf(getTheta(&motori[ic]) * 1000.0f);
             int16_t thr = (int16_t)roundf(getThetaReale(&motori[ic]) * 1000.0f);
             int16_t amp = (int16_t)roundf(getAmpiezza(&motori[ic]) * 1000.0f);

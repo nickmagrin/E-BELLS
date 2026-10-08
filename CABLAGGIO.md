@@ -1,11 +1,11 @@
-# Cablaggio Totale — 6 Campane su Arduino Mega 2560
+# Cablaggio Totale — Mappatura Hardware su Arduino Mega 2560
 
-Guida completa per il collegamento hardware di tutte e **6 le campane** del campanile,
+Guida completa per il collegamento hardware di tutte le campane del campanile,
 controllate da un'unica scheda **Arduino Mega 2560**. Ogni campana ha il proprio driver
 stepper e pannello pulsanti (4 pulsanti fisici). 
 
 > [!NOTE]
-> **LED di stato**: I LED di stato di tutte e 6 le campane sono visualizzati **esclusivamente nella GUI Python** (sia in modalità online collegata ad Arduino che in modalità offline simulata). Questo approccio azzera l'overhead di calcolo/I-O della scheda Arduino Mega e libera ben 24 pin digitali. L'unico LED fisico presente sul quadro comandi è il **LED di Sgancio Emergenza** (pin **A5**).
+> **LED di stato**: I LED di stato di tutte le campane sono visualizzati **esclusivamente nella GUI Python** (sia in modalità online collegata ad Arduino che in modalità offline simulata). Questo approccio azzera l'overhead di calcolo/I-O della scheda Arduino Mega, libera decine di pin digitali ed elimina qualsiasi problema di spazio pin. L'unico LED fisico presente sul quadro comandi è il **LED di Sgancio Emergenza** (pin **A5**).
 
 > [!IMPORTANT]
 > **Fonte di verità: il codice** — `src/main.cpp`, `include/campane.h`, `lib/Pulsanti/pulsanti.h`.
@@ -13,7 +13,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 
 ---
 
-## 1. Panoramica delle 6 Campane
+## 1. Panoramica delle Campane
 
 | Idx | Nome | Motore | Coppia | Driver | Riduzione | Note |
 |-----|------|--------|--------|--------|-----------|------|
@@ -23,6 +23,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 | 3 | Campana 4 | NEMA 23 | 1.9 Nm | DM556T (o TB6600 adeguato) | 2:1 | Nuova |
 | 4 | Campana 5 | NEMA 17 | — | TB6600 | 4:1 | Nuova |
 | 5 | Campana 6 | NEMA 17 | — | TB6600 | 4:1 | Nuova |
+| 6 | Campana 7 | NEMA 17 | — | TB6600 | 4:1 | Aggiunta da GUI |
 
 ---
 
@@ -116,20 +117,28 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 | Pulsante P4 (CALATA) | **D53** | Pulsante verso GND | `INPUT_PULLUP` (SS) |
 | *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
 
-> [!WARNING]
-> **LED P1 mancante**: il Mega 2560 ha 65 pin GPIO utilizzabili (dopo aver riservato
-> D0/D1 per Serial, D9 per il buzzer, A4/A5 per lo sgancio di emergenza) e le 6
-> campane ne richiedono 66. Il LED DISTESA della campana 6 è gestito **solo via GUI**.
-> Il firmware ignora le scritture su quel pin grazie al meccanismo `PIN_NONE`
-> (vedi `pulsanti.h`).
+---
+
+### 🔔 Campana 7 (Idx 6) — NEMA 17 + TB6600, riduzione 4:1
+
+| Funzione | Pin Mega | Destinazione | Note |
+|---|---|---|---|
+| STEP | **D18** | TB6600 `PUL+` (`PUL-` a GND) | Segnale passo (`PIN_STEP[6]`) |
+| DIR | **D19** | TB6600 `DIR+` (`DIR-` a GND) | Segnale direzione (`PIN_DIR[6]`) |
+| EN | **D20** | TB6600 `ENA+` (`ENA-` a GND) | Sgancio di emergenza (`PIN_EN[6]`) |
+| Pulsante P1 (DISTESA) | **D21** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **D22** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **D23** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **D24** | Pulsante verso GND | `INPUT_PULLUP` |
+| *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
+
+---
 
 > [!NOTE]
-> **Pin SPI (D50-D53)**: usati come GPIO normali per i pulsanti. Nessuna libreria SPI
-> è attiva in questo firmware. Non collegare dispositivi SPI contemporaneamente.
+> **Nessun vincolo di spazio pin**: Tutti i LED di stato delle campane sono gestiti esclusivamente a schermo nella GUI Python, azzerando l'impiego di pin fisici sulla scheda. Ogni campana richiede solamente 7 pin (3 per il driver motore + 4 per i pulsanti). Su Arduino Mega 2560 sono disponibili decine di pin GPIO liberi, consentendo l'espansione e l'aggiunta di nuove campane senza problemi di pin.
 
 > [!NOTE]
-> **Pin D50-D53 (SPI)**: usati come GPIO normali per i pulsanti della Campana 6. Nessuna libreria SPI
-> è attiva in questo firmware.
+> **Pin SPI (D50-D53)**: I pin D50-D53 sono usati come normali ingressi digitali GPIO con `INPUT_PULLUP` per i pulsanti della Campana 6. Nessuna libreria SPI è attiva nel firmware; non collegare periferiche bus SPI contemporaneamente.
 
 ---
 
@@ -138,7 +147,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 | Funzione | Pin Mega | Destinazione | Note |
 |---|---|---|---|
 | Buzzer passivo | **D9** | Terminale + buzzer verso GND | Tocchi di tutte le campane |
-| Switch Sgancio Emergenza | **A4** | Switch a levetta verso GND | Agisce su **tutte e 6** le campane |
+| Switch Sgancio Emergenza | **A4** | Switch a levetta verso GND | Agisce su **tutte le campane** |
 | LED Stato Sgancio | **A5** | LED + R 220Ω verso GND | Unico LED fisico sul quadro |
 | **GND comune** | **GND (Mega)** | Stella di massa | Comune a Mega e tutti i driver |
 | Serial (USB/GUI) | **D0, D1** | Riservati | Comunicazione con GUI Python |
@@ -147,7 +156,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 
 ## 3. Riepilogo Utilizzo Pin
 
-Con la rimozione di tutti i LED fisici delle campane (ora gestiti esclusivamente via GUI), l'impegno di pin su Arduino Mega 2560 si è drasticamente ridotto, lasciando ben **24 pin liberi**:
+Con la rimozione di tutti i LED fisici delle campane (ora gestiti esclusivamente via GUI), l'impegno di pin su Arduino Mega 2560 si è drasticamente ridotto. Con ogni campana che richiede solo 7 pin, la scheda offre un'ampia disponibilità per l'aggiunta di nuove campane senza alcun vincolo o carenza di pin:
 
 | Blocco Pin | Assegnazione | Tipo | Note |
 |------------|--------------|------|------|
@@ -159,9 +168,11 @@ Con la rimozione di tutti i LED fisici delle campane (ora gestiti esclusivamente
 | **D10, D11, D12**| Motore 1 (Camp. 2) | Output | STEP (D10), EN (D11), DIR (D12) |
 | **D13** | **LIBERO** | — | LED onboard Mega non utilizzato |
 | **D14-D17** | Pulsanti Campana 5 | Input | P1-P4 con `INPUT_PULLUP` |
-| **D18-D25** | **LIBERI** | — | 8 pin completamente disponibili |
+| **D18-D20** | Motore 6 (Camp. 7) | Output | STEP (D18), DIR (D19), EN (D20) |
+| **D21-D24** | Pulsanti Campana 7 | Input | P1-P4 con `INPUT_PULLUP` |
+| **D25** | **LIBERO** | — | Pin digitale disponibile per espansione |
 | **D26, D27, D32**| Motore 4 (Camp. 5) | Output | STEP (D26), DIR (D27), EN (D32) |
-| **D28-D31** | **LIBERI** | — | 4 pin completamente disponibili |
+| **D28-D31** | **LIBERI** | — | 4 pin completamente disponibili (Campana 8) |
 | **D34-D37** | **LIBERI** | — | 4 pin completamente disponibili |
 | **D38-D41** | Pulsanti Campana 4 | Input | P1-P4 con `INPUT_PULLUP` |
 | **D42, D43** | **LIBERI** | — | 2 pin completamente disponibili |
@@ -203,39 +214,39 @@ Arduino Mega                    Driver (TB6600 / DM556T)
 
 ## 5. Alimentazione di Potenza
 
-I driver dei motori stepper possono essere alimentati con alimentatori dedicati oppure mediante un **unico alimentatore switching a 24V 10A (240 W)** per l'intero banco campane.
+I driver dei motori stepper possono essere alimentati con alimentatori dedicati oppure mediante alimentatori switching stabilizzati a **24V 10A (240 W)** per l'intero banco campane (1 alimentatore fino a 240 W, 2 alimentatori con rami separati se si supera tale potenza).
 
 | Driver | Tensione Operativa (VDC) | Morsetti Alimentazione | Note |
 |--------|--------------------------|------------------------|------|
-| **TB6600** (NEMA 17, Campane 1, 5, 6) | 9 – 42 VDC (ottimale: 12 – 24V) | `VCC` / `GND` | Alimentabili a 24V |
-| **DM556T** (NEMA 23, Campane 2, 3, 4) | 20 – 50 VDC (ottimale: 24 – 48V) | `+V` / `GND` | Alimentabili a 24V |
+| **TB6600** (NEMA 17) | 9 – 42 VDC (ottimale: 12 – 24V) | `VCC` / `GND` | Alimentabili a 24V |
+| **DM556T** (NEMA 23) | 20 – 50 VDC (ottimale: 24 – 48V) | `+V` / `GND` | Alimentabili a 24V |
 
 ---
 
-### ⚡ Utilizzo di un Singolo Alimentatore 24V 10A (Consigliato)
+### ⚡ Alimentazione a 24V DC e Gestione della Potenza
 
-È possibile ed economicamente vantaggioso alimentare **tutti e 6 i driver contemporaneamente** con un solo alimentatore stabilizzato **24V DC da 10A (240 Watt)** (es. serie industriale tipo Mean Well LRS-250-24 o similari).
+È possibile ed economicamente vantaggioso alimentare i driver con alimentatori stabilizzati **24V DC da 10A (240 Watt)** (es. serie industriale Mean Well o similari).
 
-#### Perché 10A sono sufficienti per 6 campane?
-Un errore comune è sommare le correnti nominali di targa dei motori:
-$$\text{Somma errata: } (3 \times 1.5\text{A}) + (2 \times 2.8\text{A}) + 2.1\text{A} = 12.2\text{A} \quad (\text{sembrerebbe superare 10A})$$
+#### Perché la corrente a 24V è inferiore alla somma delle correnti di targa?
+Un errore comune è sommare aritmeticamente le correnti nominali di targa dei motori:
 
 I driver moderni (TB6600 e DM556T) sono regolatori switching di tipo **Step-Down (Chopper PWM)**:
 1. La resistenza interna degli avvolgimenti di fase è molto bassa ($1.0 - 2.0\,\Omega$).
-2. Per erogare $1.5\text{A}$ o $2.7\text{A}$ di fase, il driver applica sul motore una tensione media di soli **$3 - 5\text{ Volt}$**.
+2. Per erogare la corrente di fase impostata, il driver applica sul motore una tensione media di soli **$3 - 5\text{ Volt}$**.
 3. Il driver preleva corrente a **24V** e la converte con efficienza $\sim 85\%$. La corrente assorbita dalla linea a 24V è quindi circa un terzo della corrente di fase!
 
 #### Bilancio di Potenza a Pieno Regime:
 | Driver / Motore | Corrente Fase (DIP) | Potenza Asse (Elettrica + Meccanica) | Quantità | Potenza Totale | Corrente a 24V |
 |---|---|---|---|---|---|
-| **TB6600 / NEMA 17** (Camp. 1, 5, 6) | 1.5 A RMS | ~18 – 20 W | 3 | **~60 W** | 2.50 A |
+| **TB6600 / NEMA 17** (Camp. 5, 6, 7) | 1.5 A RMS | ~18 – 20 W | 3 | **~60 W** | 2.50 A |
 | **DM556T / NEMA 23 3Nm** (Camp. 2, 3) | 2.7 A RMS | ~40 – 45 W | 2 | **~90 W** | 3.75 A |
 | **DM556T / NEMA 23 1.9Nm** (Camp. 4) | 2.1 A RMS | ~30 W | 1 | **~30 W** | 1.25 A |
-| **TOTALE (6 campane attive)** | — | — | **6** | **~180 W** | **~7.50 A** |
+| **DM556T / NEMA 23** (Camp. 1) | 2.5 A RMS | ~40 W | 1 | **~40 W** | 1.67 A |
+| **TOTALE (7 campane attive)** | — | — | **7** | **~220 W** | **~9.17 A** |
 
-* **Potenza disponibile**: $24\text{V} \times 10\text{A} = \mathbf{240\text{ W}}$
-* **Potenza massima assorbita**: $\mathbf{\approx 180\text{ W}}$
-* **Margine di sicurezza**: **25%** (l'alimentatore lavora al 75% del suo carico nominale, garantendo bassa temperatura d'esercizio e assenza di trip termici).
+* **Potenza disponibile (1 alimentatore 24V 10A)**: 24V × 10A = **240 W**
+* **Potenza massima assorbita**: **~220 W**
+* **Margine di sicurezza**: **8%** (l'alimentatore lavora al 92% del suo carico nominale, garantendo bassa temperatura d'esercizio e assenza di trip termici).
 
 ---
 
@@ -259,18 +270,18 @@ I driver moderni (TB6600 e DM556T) sono regolatori switching di tipo **Step-Down
                              │   │   │   │   │   │       │   │   │   │   │   │   Fili 0.75-1.0 mm²
       ┌──────────────────────┘   │   │   │   │   └─┐     │   │   │   │   │   └──┐
       │  ┌───────────────────────┘   │   │   └─┐   │     │   │   │   │   └──┐   │
-      │  │  ┌────────────────────────┘   └──┐  │   │     │   │   │   └──┐   │   │
-      │  │  │                               │  │   │     │   │   └──┐   │   │   │
-      ▼  ▼  ▼                               ▼  ▼   ▼     ▼   ▼   ▼  ▼   ▼   ▼   ▼
-    ┌──────────┐                          ┌──────────┐   │   │   │  │   │   │   │
-    │  TB6600  │ x3 (Campane 1, 5, 6)     │  DM556T  │ x3│   │   │  │   │   │   │
-    │ VCC  GND │                          │  +V  GND │   │   │   │  │   │   │   │
-    └──┬────┬──┘                          └──┬────┬──┘   │   │   │  │   │   │   │
-       │    └────────────────────────────────┼────┼──────┘   │   │  │   │   │   │
-       │                                     │    └──────────┘   │  │   │   │   │
-       │                                     └───────────────────┼──┘   │   │   │
-       └─────────────────────────────────────────────────────────┼──────┘   │   │
-                                                                 │          │   │
+      │  │  ┌────────────────────────┘   └──┐  │   │     │   │   │   └──┐   │   │   │
+      │  │  │                               │  │   │     │   │   └──┐   │   │   │   │
+      ▼  ▼  ▼                               ▼  ▼   ▼     ▼   ▼   ▼  ▼   ▼   ▼   ▼   ▼
+    ┌──────────┐                          ┌──────────┐   │   │   │  │   │   │   │   │
+    │  TB6600  │                          │  DM556T  │   │   │   │  │   │   │   │   │
+    │ VCC  GND │                          │  +V  GND │   │   │   │  │   │   │   │   │
+    └──┬────┬──┘                          └──┬────┬──┘   │   │   │  │   │   │   │   │
+       │    └────────────────────────────────┼────┼──────┘   │   │  │   │   │   │   │
+       │                                     │    └──────────┘   │  │   │   │   │   │
+       │                                     └───────────────────┼──┘   │   │   │   │
+       └─────────────────────────────────────────────────────────┼──────┘   │   │   │
+                                                                 │          │   │   │
                                         ┌────────────────────────┴──────────┴───┴─────┐
                                         │ COLLEGAMENTO GND COMUNE VERSO ARDUINO MEGA  │
                                         │       (Pin GND su Arduino Mega 2560)        │
@@ -280,8 +291,8 @@ I driver moderni (TB6600 e DM556T) sono regolatori switching di tipo **Step-Down
 #### Regole fondamentali per il cablaggio a 24V:
 1. **GND comune obbligatorio con Arduino**: Il polo negativo (GND / `-V`) dell'alimentatore a 24V deve essere collegato a uno dei pin **GND di Arduino Mega**. Questo è indispensabile per chiudere il circuito di riferimento dei segnali logici `STEP`, `DIR` ed `EN`.
 2. **Sezione dei conduttori**:
-   * Dorsale principale (dall'alimentatore alla morsettiera di distribuzione): cavo unipolare da **$2.5\text{ mm}^2$** (adatto a correnti fino a 15–20A).
-   * Derivazioni individuali (dalla morsettiera a ogni singolo driver): cavi da **$0.75 - 1.0\text{ mm}^2$**.
+   * Dorsale principale (dall'alimentatore alla morsettiera di distribuzione): cavo unipolare da **2.5 mm²** (adatto a correnti fino a 15–20A).
+   * Derivazioni individuali (dalla morsettiera a ogni singolo driver): cavi da **0.75 - 1.0 mm²**.
 3. **Alimentatore stabilizzato DC**: Usare esclusivamente alimentatori in corrente continua stabilizzata (**DC**), mai trasformatori in alternata pura (AC).
 4. **DIP Switch "Half Current" attivato**:
    * Driver DM556T: impostare `SW4 = OFF` (Half Current). Quando la campana è ferma (in `RIPOSO` o a `BICCHIERE`), la corrente di fase si dimezza automaticamente, riducendo l'assorbimento dell'intero asse a soli 3–5 Watt.

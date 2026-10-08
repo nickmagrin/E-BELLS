@@ -1,133 +1,210 @@
-# Miglioramento della Comunicazione Seriale: Protocollo Binario vs Stringhe ASCII
+# Guida all'Architettura del Codice e Cronologia Upgrade (EBells26)
 
-Questo documento descrive le motivazioni tecniche, l'analisi del problema e le soluzioni architetturali adottate nel firmware Arduino e nell'interfaccia grafica Python per eliminare il collo di bottiglia della trasmissione seriale, consentendo il funzionamento simultaneo e fluido di tutte e 6 le campane.
-
----
-
-## 1. Il Problema Originale: Il Collo di Bottiglia con 6 Campane
-
-Nelle prime versioni del progetto, con 1 o 2 campane attive, il firmware funzionava correttamente. Non appena venivano attivate tutte e 6 le campane, si manifestavano:
-* Rallentamenti visibili e scatti nel movimento dei motori.
-* Perdita di passi o stallo durante le fasi di spinta.
-* Risposta ritardata ai comandi della GUI e dei pulsanti fisici.
-* Crollo della frequenza del ciclo principale `loop()` su Arduino da oltre 1 kHz a soli **30–50 Hz**.
-
-L'analisi diagnostica ha rivelato che la causa primaria non risiedeva nei calcoli fisici del pendolo né nella generazione dei passi (già gestita su interrupt Timer1), bensì nella **gestione della comunicazione seriale via stringhe ASCII**.
+Questo documento costituisce la **guida tecnica di riferimento al codice** per il firmware Arduino e per l'applicazione desktop Python (PyQt6). Illustra l'architettura complessiva del sistema, il modello fisico, il protocollo di comunicazione ad alte prestazioni e tutte le funzionalità avanzate introdotte nel progetto.
 
 ---
 
-## 2. Anatomia del Limite della Comunicazione Testuale ASCII
+## 1. Architettura Generale del Sistema
 
-Quando tutte e 6 le campane erano attive, la funzione `inviaStatoSeriale()` inviava ogni 35 ms (~28.5 Hz) una riga formattata in testo puro:
+Il progetto EBells26 è articolato in due componenti principali perfettamente integrate e sincronizzate:
 
-```text
-DATA:0,1.234,1.234,1.850,3;1,1.234,1.234,1.850,3;2,1.234,1.234,1.850,3;3,1.234,1.234,1.850,3;4,1.234,1.234,1.850,3;5,1.234,1.234,1.850,3|SGANCIATO:0\r\n
+```
+┌────────────────────────────────────────────────────────┐
+│             APPLICAZIONE DESKTOP (PyQt6)               │
+│  - Quadro Comandi & Telemetria Real-Time               │
+│  - Simulazione Fisica Offline (50 Hz) con Audio        │
+│  - Taratura Parametri & Gestione Dinamica Campane      │
+│  - Caricamento Firmware & Visualizzatore Markdown/LaTeX │
+└──────────────────────────▲─────────────────────────────┘
+                           │ Protocollo Binario (115200 baud)
+                           │ Frame 55 byte @ ~28.5 Hz, Checksum XOR
+┌──────────────────────────▼─────────────────────────────┐
+│          FIRMWARE EMBEDDED (Arduino Mega 2560)         │
+│  - Modello Fisico Pendolo Non Lineare in loop()        │
+│  - Generatore Passi DDA su Interrupt Timer1 (20 kHz)   │
+│  - Anello Chiuso Feed-Forward + Correzione Posizione   │
+│  - Buffer Circolare TX Espanso a 128 Byte              │
+└────────────────────────────────────────────────────────┘
 ```
 
-Questo approccio presentava tre criticità bloccanti:
-
-### A. Saturazione del Buffer Hardware UART e "Busy-Wait Spinlock"
-* L'ambiente Arduino AVR imposta per default un buffer circolare di trasmissione di soli **64 byte** (`SERIAL_TX_BUFFER_SIZE = 64`).
-* Con 1 campana il messaggio misurava ~40 byte ed entrava interamente nel buffer in pochi microsecondi.
-* Con 6 campane il messaggio ASCII misurava tra **160 e 185 byte**.
-* Quando `Serial.print()` riempiva i primi 64 byte, la libreria standard entrava in un **ciclo di attesa forzata bloccante (busy-wait)**: doveva aspettare che la periferica UART trasmettesse i byte fisici filo per filo per fare spazio ai successivi.
-* A 115200 baud ogni byte richiede circa $86.8\,\mu\text{s}$. Per trasmettere i circa 115–120 byte in eccesso:
-  $$115 \times 86.8\,\mu\text{s} \approx \mathbf{10\,\text{ms di blocco continuo!}}$$
-* Poiché l'invio avveniva ogni 35 ms, **il microcontrollore rimaneva congelato per 10 ms ogni 35 ms** (quasi il 30% del tempo totale di calcolo dell'ATmega2560 sprecato in un ciclo a vuoto).
-
-### B. Costo Computazionale delle Conversioni Float-to-String
-* L'ATmega2560 a 16 MHz è un microprocessore a 8 bit **privo di coprocessore matematico (FPU hardware)**.
-* Ogni pacchetto richiedeva la conversione in stringa ASCII di **18 numeri float a 32 bit** (`theta`, `theta_reale`, `ampiezza` per 6 campane).
-* La routine `printFloat()` della libreria Arduino esegue moltiplicazioni, divisioni a 32 bit ed estrazioni di cifre decimali in software. Eseguire 18 conversioni per 28 volte al secondo consumava centinaia di migliaia di cicli di clock al secondo.
-
-### C. Instabilità dell'Anello di Controllo Motori
-* A causa del freeze di 10 ms e del calo a 30–50 Hz del `loop()`, il tempo di campionamento $dt$ tra due iterazioni consecutive diventava eccessivamente grande e irregolare (jitter).
-* Il termine proporzionale di recupero posizione nel controllo motori ($K_p \cdot \text{errore}$) perdeva stabilità numerica: con $K_p \cdot dt \approx 1$ il controllo ad anello chiuso oscillava violentemente, portando i motori in stallo.
-
-### D. Frammentazione della Memoria SRAM (Classe `String`)
-* La ricezione comandi utilizzava la classe `String` di Arduino (`String(buf)`, `substring()`), che alloca e dealloca memoria dinamicamente sull'heap tramite `malloc()` e `free()`, provocando frammentazione della preziosa SRAM (8 KB su Mega).
+1. **Firmware C++ (PlatformIO / Arduino Mega 2560)**:
+   - Risiede in `src/main.cpp`, `include/campane.h` e nelle librerie `lib/MotoreStepper` e `lib/Pulsanti`.
+   - Esegue la macchina a stati per ciascuna campana, calcola la dinamica del pendolo ed emette impulsi di STEP ad alta precisione tramite interrupt hardware su Timer1.
+2. **Interfaccia Grafica Desktop (`gui_campanile.py`)**:
+   - Sviluppata in Python con **PyQt6**, **Pygame** e **PySerial**.
+   - Fornisce il quadro di controllo visivo, il monitoraggio angolare, la simulazione fisica autonoma offline, la modifica dinamica dei parametri, la gestione delle campane e il flashing del firmware.
+3. **File di Configurazione e Persistenza**:
+   - `include/campane.h`: definizioni C++ statiche usate dal compilatore PlatformIO.
+   - `parametri_campane.json`: salvataggio JSON dei parametri fisici, frequenze e rapporti di riduzione per tutte le campane configurate.
+   - `colori_led.json`: personalizzazione dei colori dell'interfaccia per ciascuno stato operativo.
+   - `CABLAGGIO.md`: documentazione automatica del cablaggio pin e del bilancio energetico a 24V.
 
 ---
 
-## 3. La Soluzione: Protocollo Seriale Binario Compatto
+## 2. Modello Fisico e Generazione Passi ad Alta Frequenza
 
-Per risolvere alla radice questi problemi, il protocollo è stato convertito da formato testuale a un **protocollo binario a pacchetti sincroni compatti** con verifica di integrità.
+### A. Dinamica del Pendolo Non Lineare
+Il moto della campana non segue una semplice approssimazione armonica per piccoli angoli, ma modella fedelmente il pendolo reale a grandi oscillazioni (fino al regime "a bicchiere", $\theta \approx 180^\circ$).
 
-### A. Struttura del Frame Binario
-Ogni pacchetto inviato sulla seriale ha una struttura rigida e compatta:
+La frequenza istantanea dell'oscillazione è calcolata tramite la media aritmetico-geometrica (AGM):
+$$\frac{\omega}{\omega_0} = \text{AGM}\left(1, \cos\left(\frac{A}{2}\right)\right)$$
+valida per qualsiasi ampiezza $A \in [0, \pi]$.
 
-| Offset (Byte) | Campo | Tipo | Valore / Descrizione |
+### B. Generatore di Passi ad Interrupt Timer1 (20 kHz)
+Per evitare che il calcolo matematico o la comunicazione seriale introducano jitter o perdita di passi nei motori stepper:
+- Il ciclo principale `loop()` calcola ad ogni iterazione la posizione angolare $\theta$ e la velocità teorica $\frac{d\theta}{dt} = A \omega \cos(\phi)$.
+- Gli impulsi fisici di STEP sono generati all'interno dell'**ISR del Timer1 a 20 kHz** (`F_TICK_HZ` in `motore_stepper.h`).
+- All'interno dell'ISR, un **accumulatore DDA (Digital Differential Analyzer)** determina ad ogni tick se emettere un fronte di salita/discesa sul pin STEP del driver.
+- Un anello di correzione proporzionale sulla posizione (`KP_POSIZIONE`, costante di tempo ~33 ms) recupera istante per istante qualsiasi discrepanza fra passi richiesti e passi teorici.
+- Un watchdog nell'ISR azzera la velocità del motore qualora il `loop()` non invii aggiornamenti per oltre 200 ms.
+
+---
+
+## 3. Protocollo Seriale Binario vs Stringhe ASCII
+
+### A. Il Problema Originale con 6 Campane
+Nelle prime versioni, la telemetria veniva inviata formattando una stringa di testo ASCII:
+```text
+DATA:0,1.234,1.234,1.850,3;1,1.234,1.234,1.850,3;...|SGANCIATO:0\r\n
+```
+Con 6 campane attive, questo approccio causava gravi colli di bottiglia:
+1. **Saturazione del buffer TX (64 byte)**: il messaggio ASCII pesava 160–185 byte. Una volta riempito il buffer, `Serial.print()` entrava in un **busy-wait spinlock** per oltre $10\,\text{ms}$, congelando la CPU dell'ATmega2560 per il 30% del tempo totale.
+2. **Costo delle conversioni float-to-string**: 18 conversioni software a 32 bit ogni 35 ms su una CPU a 8 bit a 16 MHz priva di FPU hardware.
+3. **Jitter e instabilità**: il tempo di ciclo $dt$ del `loop()` scendeva a 30–50 Hz, destabilizzando il controllo proporzionale del motore.
+
+### B. La Soluzione: Frame Binario a 55 Byte
+Il protocollo è stato convertito a pacchetti binari a lunghezza fissa con verifica di integrità:
+
+| Offset | Campo | Tipo | Descrizione |
 |---|---|---|---|
 | 0 | **SYNC1** | `uint8_t` | `0xAA` (Primo byte di sincronizzazione) |
 | 1 | **SYNC2** | `uint8_t` | `0x55` (Secondo byte di sincronizzazione) |
-| 2 | **MSG_TYPE** | `uint8_t` | Tipo messaggio (`0x01`=DATA, `0x02`=TOCCO, `0x03`=CONFIG) |
-| 3 | **LEN** | `uint8_t` | Lunghezza in byte del payload successivo |
-| 4 .. (4+LEN-1) | **PAYLOAD** | `uint8_t[]` | Dati specifici del messaggio |
-| 4+LEN | **CHECKSUM** | `uint8_t` | Checksum XOR calcolato da `MSG_TYPE` a fine payload |
+| 2 | **MSG_TYPE** | `uint8_t` | `0x01` = DATA (telemetria), `0x02` = TOCCO, `0x03` = CONFIG |
+| 3 | **LEN** | `uint8_t` | Lunghezza del payload (50 byte per 6 campane) |
+| 4 .. 53 | **PAYLOAD** | `uint8_t[]` | Dati campane in milliradianti (`int16_t`) |
+| 54 | **CHECKSUM** | `uint8_t` | Checksum XOR calcolato da `MSG_TYPE` a fine payload |
 
-### B. Rappresentazione Dati ad Alta Efficienza (Milliradanti)
-Invece di inviare stringhe decimali come `"-1.571"`, gli angoli vengono scalati in **milliradanti** ($\text{mrad} = \text{rad} \times 1000$) e rappresentati come interi a 16 bit con segno (`int16_t` little-endian):
-* **Risoluzione identica**: $1\text{ mrad} \approx 0.057^\circ$ (equivalente alle 3 cifre decimali precedenti).
-* **Occupazione di memoria**: soli **2 byte** per numero invece di 6–7 caratteri ASCII!
-* **Zero calcoli float**: la conversione su Arduino è un semplice cast `(int16_t)(theta * 1000.0f)`.
-
-### C. Struttura del Payload Telemetrico (`MSG_DATA`, 6 Campane)
-* **Byte 0**: `n_campane` (es. 6)
-* **Per ogni campana** (8 byte per asse):
-  * `ic` (1 byte, ID campana)
-  * `theta` (2 byte, `int16_t` in milliradanti)
-  * `theta_reale` (2 byte, `int16_t` in milliradanti)
-  * `ampiezza` (2 byte, `int16_t` in milliradanti)
-  * `stato` (1 byte, stato della macchina a stati 0..7)
-* **Byte finale**: `sganciato` (1 byte, 0=attivo, 1=sganciato)
-* **Dimensione totale payload**: $1 + (6 \times 8) + 1 = \mathbf{50\text{ byte}}$
-* **Dimensione totale frame (con header e checksum)**: $\mathbf{55\text{ byte}}$
+- **Milliradianti**: gli angoli $\theta$, $\theta_{\text{reale}}$ e $A$ sono moltiplicati per 1000 e trasmessi come interi a 16 bit con segno (`int16_t` little-endian). La risoluzione è di $1\,\text{mrad} \approx 0.057^\circ$, identica a 3 cifre decimali, con occupazione dimezzata e zero conversioni float.
+- **Espansione Buffer TX**: con `-DSERIAL_TX_BUFFER_SIZE=128` in `platformio.ini`, il frame entra interamente nel buffer RAM con una singola `memcpy`, riducendo il tempo di impegno della CPU a meno di $10\,\mu\text{s}$.
+- **Zero Allocazioni Heap**: ricezione ed elaborazione comandi avvengono tramite buffer statici in C puro, eliminando completamente l'uso della classe `String` di Arduino.
 
 ---
 
-## 4. Ottimizzazioni di Sistema Aggiuntive
+## 4. Gestione Dinamica delle Campane
 
-### A. Espansione Buffer TX via PlatformIO
-In [`platformio.ini`](file:///c:/Users/Nick/Documents/Arduino/Campanile%20Michi/Code/e-bells-26/platformio.ini) è stato aggiunto il flag di compilazione:
-```ini
-build_flags = -DSERIAL_TX_BUFFER_SIZE=128
+La GUI consente la configurazione scalabile e in tempo reale dell'intero campanile, senza richiedere modifiche manuali al codice sorgente:
+
+### A. Aggiunta Campana (`DialogAggiungiCampana`)
+- Apre una finestra con la stessa interfaccia del pannello di controllo parametri.
+- Calcola e assegna automaticamente la configurazione fisica base e la frequenza di default.
+- Assegna automaticamente i pin hardware liberi su Arduino Mega 2560 (`step`, `dir`, `en`, pulsanti `p1..p4`).
+- Registra i parametri in `parametri_campane.json` e rigenera `include/campane.h`.
+- Aggiunge la nuova campana nel file `CABLAGGIO.md` prima delle note/servizi comuni e ricalcola il bilancio di potenza a pieno regime.
+- Istanzia a caldo la campana nel quadro comandi e nel motore di simulazione fisica offline.
+
+### B. Rimozione Campana (`attiva_modalita_rimozione`)
+- Attivabile dal menu *Impostazioni ➔ Rimuovi campana*.
+- Fa comparire un pulsante con una **"✕"** in alto a destra nel riquadro di ciascuna campana.
+- Cliccando sulla "✕", il riquadro si evidenzia con bordo rosso e sfondo di allerta.
+- Un contatore laterale mostra quante campane sono selezionate.
+- Alla pressione di *"Salva modifiche"*, previa conferma di sicurezza dell'utente:
+  1. Rimuove le campane da `CAMPANE_CONFIG` e da `parametri_campane.json`.
+  2. Rigenera `include/campane.h`.
+  3. Elimina le voci relative e le tabelle di pin da `CABLAGGIO.md`.
+  4. Ricalcola il bilancio energetico e aggiorna l'interfaccia grafica principale.
+
+### C. Riordino e Scambio Campane (`DialogRiordinaCampane`)
+- Attivabile dal menu *Impostazioni ➔ Riordina campane*.
+- Permette di modificare liberamente la sequenza delle campane tramite:
+  - **Drag & drop** visivo degli elementi della lista.
+  - Pulsanti direzionali **▲ Sposta Su** e **▼ Sposta Giù**.
+  - Strumento rapido **"⇄ Scambia Posizioni"**: permette di selezionare *Campana A* e *Campana B* da due menu a tendina e invertirle all'istante.
+  - Pulsanti di ordinamento automatico per frequenza (crescente / decrescente).
+- **Ridenominazione Progressiva Automatica al Salvataggio**:
+  - Quando si preme **"💾 Salva impostazioni"**, l'ordine scelto viene applicato e le campane vengono **rinominate sequenzialmente da sinistra a destra**: la prima posizione diventa `Campana 1`, la seconda `Campana 2`, la terza `Campana 3`, ecc.
+  - I parametri fisici, i rapporti di riduzione e la frequenza in Hz rimangono associati alla campana collocata in quella posizione.
+  - L'interfaccia principale si riaggiorna istantaneamente mostrando i titoli puliti `CAMPANA 1`, `CAMPANA 2` con sotto il badge azzurro indicante la frequenza corretta.
+  - Vengono aggiornati `parametri_campane.json`, `include/campane.h` e la simulazione offline.
+
+---
+
+## 5. File di Configurazione e Bilancio di Potenza Automatico
+
+### A. Rigenerazione di `include/campane.h`
+La funzione `aggiorna_file_campane_h(tutti_params)` riscrive l'array di configurazione C++:
+```cpp
+struct ConfigCampana {
+    float         passiGiroMotore;
+    float         rapportoRiduzione;
+    float         omega0;
+    float         aIniziale;
+    float         aMax;
+    float         aMin;
+    float         aMaxDistesa;
+    float         aMinBicchiere;
+    float         angoloSpinta;
+    float         incrementoA;
+    float         kSmorzamentoNaturale;
+    float         kSmorzamentoForzato;
+    unsigned long intervalloMinStepUs;
+    float         aTocco;
+    unsigned int  freqToccoHz;
+};
 ```
-Poiché l'intero pacchetto misura **55 byte**, entra **completamente** nel buffer da 128 byte:
-* La chiamata `Serial.write(frame, len)` esegue una singola copia veloce in RAM (`memcpy`).
-* **Il tempo di blocco della CPU scende da 10 millisecondi a meno di 10 microsecondi** (>99.9% più veloce).
-* La trasmissione fisica avviene interamente in background tramite l'interrupt UART hardware senza impattare `loop()`.
+Questo garantisce che ogni modifica apportata nella GUI sia immediatamente compilabile e pronta per il flashing sulla scheda.
 
-### B. Ricezione Comandi a Zero Allocazioni (No `String`)
-Nel file [`src/main.cpp`](file:///c:/Users/Nick/Documents/Arduino/Campanile%20Michi/Code/e-bells-26/src/main.cpp), la funzione `eseguiComandoSeriale()` è stata riscritta utilizzando un buffer statico `char buf[48]` e funzioni C native (`strncmp`, `strchr`, `atoi`):
-* Eliminata ogni allocazione dinamica sull'heap.
-* Risparmiati oltre **2 KB di memoria Flash** sul microcontrollore.
+### B. Analisi Dinamica Assorbimento e Gestione 2 Alimentatori (`CABLAGGIO.md`)
+La funzione `aggiorna_analisi_potenza_cablaggio(tutti_params)` analizza ad ogni aggiunta, rimozione o riordino l'assorbimento complessivo a 24V:
+- **NEMA 17** (riduzione 4:1 con TB6600): ~1.2 A di picco, ~18 W assorbiti a pieno regime.
+- **NEMA 23** (riduzione 2:1 con DM556T): ~3.0 A di picco, ~45 W assorbiti a pieno regime.
+- **Elettronica di controllo & logica**: ~5 W fissi.
 
-### C. Ricevitore Streaming in Python ([`gui_campanile.py`](file:///c:/Users/Nick/Documents/Arduino/Campanile%20Michi/Code/e-bells-26/gui_campanile.py))
-Nella classe `SerialThread`, la lettura basata su `readline()` (che soffriva di timeout e problemi con caratteri non-UTF8) è stata sostituita da un automa a stati finiti su buffer `bytearray`:
-1. Scansiona il flusso in cerca dell'accoppiata di sincronizzazione `0xAA 0x55`.
-2. Verifica la validità del checksum XOR, scartando istantaneamente byte spuri o disturbi elettrici.
-3. Estrae i dati con la funzione standard ad alte prestazioni `struct.unpack_from('<BhhhB', payload, offset)`.
+Se la potenza nominale richiesta supera **240 W** (il limite di un singolo alimentatore 24V 10A):
+1. Inserisce in `CABLAGGIO.md` lo **"Schema di Cablaggio con 2 Alimentatori 24V 10A (GND Comune a Stella)"**, specificando la separazione dei rami positivi +24V e la connessione del solo riferimento GND in comune.
+2. Mostra un **pop-up warning di sicurezza** all'utente nella GUI, raccomandando l'installazione del secondo alimentatore prima del collaudo hardware.
 
 ---
 
-## 5. Tabella di Confronto Prestazionale
+## 6. Funzionalità Avanzate dell'Interfaccia Grafica (PyQt6)
 
-| Parametro | Protocollo Precedente (ASCII) | Nuovo Protocollo (Binario) | Vantaggio Ottenuto |
-|---|---|---|---|
-| **Dimensione Pacchetto (6 campane)** | ~180 byte | **55 byte** | **-70% byte trasmessi** |
-| **Tempo di Blocco CPU per Invio** | ~10.0 ms (busy-wait) | **< 0.01 ms** (non bloccante) | **> 99.9% più veloce** |
-| **Banda occupata (115200 baud)** | ~45% della linea | **~13% della linea** | Ampio margine anti-congestione |
-| **Conversioni Float su CPU** | 18 per ciclo (software 32-bit) | **0** (cast intero immediato) | CPU libera per fisica e motori |
-| **Frequenza reale di `loop()`** | ~30 – 50 Hz | **> 500 – 1000 Hz** | Stabilità e fluidità massima |
-| **Occupazione Memoria Flash** | 18.154 byte | **16.116 byte** | **-2.038 byte** di codice (-11%) |
-| **Allocazioni dinamiche SRAM** | Continue (`String`) | **0** (buffer statici) | Immunità da heap fragmentation |
-| **Protezione da rumore/errori** | Nessuna (parsing testo) | **Checksum XOR + Sync 0xAA 0x55** | Rifiuto automatico byte corrotti |
+### A. Badge della Frequenza delle Campane
+Sotto al titolo di ciascuna campana nel quadro principale e nel pannello di controllo parametri è presente un badge grafico dedicato:
+- Visualizza la frequenza di risonanza / tono del battacchio in Hertz (es. `880 Hz`, `440 Hz`, `523 Hz`).
+- Stile grafico moderno ad alto contrasto con sfondo azzurro tenue (`#eff6ff`), bordo blu chiaro (`#bfdbfe`) e testo in grassetto.
+- Si aggiorna automaticamente in tempo reale alla variazione del valore nel pannello parametri o al riordino delle campane.
 
----
+### B. Personalizzazione Colori LED (`DialogColoriLed`)
+Accessibile dal pulsante *"Colori Led"* del pannello di controllo:
+- Permette di modificare interattivamente tramite `QColorDialog` i colori associati a ciascuno stato:
+  - **Salita**: default giallo `#eab308`
+  - **Distesa**: default blu `#3b82f6`
+  - **Concerto**: default verde `#22c55e`
+  - **Calata**: default rosso `#ef4444`
+- Mostra un'anteprima visiva in tempo reale dei pulsanti e dei LED.
+- Salva la configurazione su `colori_led.json` (e in `dist/` per l'eseguibile compilato).
 
-## 6. Conclusioni
+### C. Caricamento Firmware Integrato (`UploadThread`)
+Accessibile dal menu *Impostazioni ➔ Carica codice*:
+- Avvia un thread in background che esegue `pio run -e ebells26_mega -t upload`.
+- Rileva automaticamente la porta seriale COM connessa tramite `serial.tools.list_ports`.
+- Mostra una finestra di dialogo con barra di avanzamento e terminale di output in tempo reale.
+- Dispone di un pulsante *"Annulla"* per terminare in sicurezza il processo in caso di necessità.
 
-Grazie al passaggio al protocollo binario compatto e all'espansione del buffer UART:
-1. **Tutte e 6 le campane possono oscillare contemporaneamente** alla massima ampiezza senza alcun calo di frequenza o perdita di sincronismo.
-2. Il microcontrollore ATmega2560 lavora con ampio margine di calcolo e memoria.
-3. L'interfaccia grafica Python riceve telemetria fluida, priva di jitter e con perfetto allineamento tra traiettoria teorica e risposta reale del motore.
+### D. Visualizzatore Markdown con Parser Formule LaTeX
+Accessibile dal menu *Info* (*Introduzione*, *Cablaggio*, *Codice*, oppure *Altro...* per aprire qualsiasi file `.md` o `.txt` esterno):
+- Motore di parsing matematico nativo integrato in Python:
+  - Riconosce formule matematiche LaTeX in linea (`$...$`) e a blocco (`$$...$$`).
+  - Interpreta apici, pedici, frazioni `\frac{A}{B}`, radici `\sqrt{}`, sommatorie `\sum`, prodotti `\prod`, integrali `\int`.
+  - Interpreta simboli greci ($\omega, \theta, \phi, \pi$), operatori di moltiplicazione (`\times`), approssimazione (`\approx`), testo formattato (`\text{Volt}`, `\mu\text{s}`) e grassetti matematici (`\mathbf{...}`).
+- Pulsante di toggle rapido **"📐 Formule: Attive / Disattive"** per alternare la vista grafica ricca al codice sorgente grezzo.
+
+### E. Compilazione ed Estrazione Eseguibile Standalone (`BuildExeThread`)
+Accessibile dal menu *Impostazioni ➔ Estrai .exe*:
+- Automatizza l'esecuzione di **PyInstaller** direttamente dall'applicazione.
+- Include automaticamente tutti gli asset necessari: file audio `.wav`, documenti `.md`, file `.json` di configurazione e icone.
+- Genera il pacchetto distribuibile standalone nella cartella `dist/`.
+
+### F. Simulatore Fisico Offline a 50 Hz
+- Quando la porta seriale hardware non è connessa, la GUI attiva automaticamente il motore di simulazione fisica interna (`CampanaSimulata`).
+- Simula l'equazione del pendolo a passi temporali di 20 ms con calcolo dell'attrito naturale e forzato.
+- Integra il feedback acustico del tocco del battacchio mediante **Pygame Mixer**, consentendo l'ascolto realistico dei rintocchi anche in assenza di hardware fisico.

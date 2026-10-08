@@ -1,0 +1,72 @@
+[
+  {
+    "rintocchi_salita": 16,
+    "a_distesa_deg": 150.0,
+    "rintocchi_calata": 64,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.8,
+    "riduzione": 2.0,
+    "nome": "Campana 1",
+    "freq_hz": 523
+  },
+  {
+    "rintocchi_salita": 8,
+    "a_distesa_deg": 70.0,
+    "rintocchi_calata": 21,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.4,
+    "riduzione": 4.0,
+    "nome": "Campana 2",
+    "freq_hz": 880
+  },
+  {
+    "rintocchi_salita": 24,
+    "a_distesa_deg": 150.0,
+    "rintocchi_calata": 72,
+    "a_bicchiere_deg": 170.0,
+    "periodo_t": 2.0,
+    "riduzione": 2.0,
+    "nome": "Campana 3",
+    "freq_hz": 440
+  },
+  {
+    "rintocchi_salita": 18,
+    "a_distesa_deg": 150.0,
+    "rintocchi_calata": 81,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.6,
+    "riduzione": 2.0,
+    "nome": "Campana 4",
+    "freq_hz": 587
+  },
+  {
+    "rintocchi_salita": 9,
+    "a_distesa_deg": 70.0,
+    "rintocchi_calata": 28,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.2,
+    "riduzione": 4.0,
+    "nome": "Campana 5",
+    "freq_hz": 784
+  },
+  {
+    "rintocchi_salita": 8,
+    "a_distesa_deg": 70.0,
+    "rintocchi_calata": 26,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.0,
+    "riduzione": 4.0,
+    "nome": "Campana 6",
+    "freq_hz": 988
+  },
+  {
+    "rintocchi_salita": 10,
+    "a_distesa_deg": 70.0,
+    "rintocchi_calata": 20,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.2,
+    "riduzione": 4.0,
+    "nome": "Campana 7",
+    "freq_hz": 659
+  }
+]
