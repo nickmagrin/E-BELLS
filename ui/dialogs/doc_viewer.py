@@ -2,19 +2,42 @@
 EBells26 - Visualizzatore Documentazione Markdown con Zoom e Formule LaTeX
 Contiene:
 - DialogVisualizzaMarkdown: Finestra pop-up per la lettura della documentazione tecnica
-  con slider zoom dinamico e rendering formule matematiche LaTeX.
+  con slider zoom dinamico, rendering formule matematiche LaTeX e ricerca interattiva
+  avanzata con contatore chiaroscuro (es. 3/34) e navigazione tramite frecce ◀ e ▶.
 """
 
 import re
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QTextCursor, QTextDocument, QFont
+from PyQt6.QtCore import Qt, QObject, QEvent
+from PyQt6.QtGui import (
+    QTextCursor, QTextDocument, QFont,
+    QTextCharFormat, QColor
+)
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QTextBrowser, QSlider
+    QLineEdit, QTextBrowser, QSlider, QTextEdit
 )
 
 from core import config
 from ui.latex_engine import converti_markdown_in_html_con_formule
+
+
+class SearchEventFilter(QObject):
+    """Intercetta Invio e Shift+Invio nel campo di ricerca per navigare avanti e indietro."""
+    def __init__(self, callback_prev, callback_next, parent=None):
+        super().__init__(parent)
+        self.callback_prev = callback_prev
+        self.callback_next = callback_next
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.KeyPress:
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                    self.callback_prev()
+                    return True
+                else:
+                    self.callback_next()
+                    return True
+        return super().eventFilter(obj, event)
 
 
 class DialogVisualizzaMarkdown(QDialog):
@@ -28,6 +51,10 @@ class DialogVisualizzaMarkdown(QDialog):
 
         self.contenuto_md_originale = contenuto_md
         self.contenuto_html_formule = converti_markdown_in_html_con_formule(contenuto_md)
+
+        # Stato interno ricerca
+        self.posizioni_occorrenze = []
+        self.indice_occorrenza_attuale = -1
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -81,15 +108,32 @@ class DialogVisualizzaMarkdown(QDialog):
         self.btn_toggle_latex.clicked.connect(self.toggle_interpretazione_formule)
         layout_header.addWidget(self.btn_toggle_latex)
 
+        # Riquadro di ricerca con contatore chiaroscuro sulla destra (es. 3/34)
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Cerca nel documento...")
-        self.search_edit.setFixedWidth(180)
+        self.search_edit.setFixedWidth(220)
+        self.search_edit.setFixedHeight(26)
+
+        # Layout interno per alloggiare la label del conteggio sulla parte destra del riquadro
+        lay_search_inner = QHBoxLayout(self.search_edit)
+        lay_search_inner.setContentsMargins(0, 0, 8, 0)
+        lay_search_inner.addStretch()
+
+        self.lbl_conteggio = QLabel("")
+        self.lbl_conteggio.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.lbl_conteggio.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        col_chiaroscuro = "#94a3b8" if is_scuro else "#64748b"
+        self.lbl_conteggio.setStyleSheet(
+            f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
+        )
+        lay_search_inner.addWidget(self.lbl_conteggio)
+
         if is_scuro:
             self.search_edit.setStyleSheet("""
                 QLineEdit {
                     border: 1px solid #475569;
                     border-radius: 4px;
-                    padding: 4px 8px;
+                    padding: 2px 55px 2px 8px;
                     font-size: 8.5pt;
                     background-color: #1e293b;
                     color: #f8fafc;
@@ -103,7 +147,7 @@ class DialogVisualizzaMarkdown(QDialog):
                 QLineEdit {
                     border: 1px solid #cbd5e1;
                     border-radius: 4px;
-                    padding: 4px 8px;
+                    padding: 2px 55px 2px 8px;
                     font-size: 8.5pt;
                     background-color: #ffffff;
                     color: #0f172a;
@@ -112,43 +156,71 @@ class DialogVisualizzaMarkdown(QDialog):
                     border-color: #2563eb;
                 }
             """)
-        self.search_edit.returnPressed.connect(self.cerca_nel_testo)
         layout_header.addWidget(self.search_edit)
 
-        btn_cerca = QPushButton("Cerca")
-        btn_cerca.setFixedHeight(26)
+        # 2 Freccette per muoversi tra le parole: Sinistra (Precedente) e Destra (Successiva)
+        self.btn_cerca_prev = QPushButton("◀")
+        self.btn_cerca_prev.setToolTip("Occorrenza precedente (Shift+Invio)")
+        self.btn_cerca_prev.setFixedSize(26, 26)
+        self.btn_cerca_prev.setEnabled(False)
+
+        self.btn_cerca_next = QPushButton("▶")
+        self.btn_cerca_next.setToolTip("Occorrenza successiva (Invio)")
+        self.btn_cerca_next.setFixedSize(26, 26)
+        self.btn_cerca_next.setEnabled(False)
+
         if is_scuro:
-            btn_cerca.setStyleSheet("""
+            btn_freccia_style = """
                 QPushButton {
                     background-color: #334155;
                     color: #f8fafc;
-                    font-size: 8.5pt;
+                    font-size: 8pt;
                     font-weight: bold;
                     border: 1px solid #475569;
                     border-radius: 4px;
-                    padding: 2px 10px;
                 }
                 QPushButton:hover {
                     background-color: #475569;
+                    color: #ffffff;
                 }
-            """)
+                QPushButton:disabled {
+                    background-color: #1e293b;
+                    color: #475569;
+                    border-color: #334155;
+                }
+            """
         else:
-            btn_cerca.setStyleSheet("""
+            btn_freccia_style = """
                 QPushButton {
                     background-color: #e2e8f0;
                     color: #1e293b;
-                    font-size: 8.5pt;
+                    font-size: 8pt;
                     font-weight: bold;
                     border: 1px solid #cbd5e1;
                     border-radius: 4px;
-                    padding: 2px 10px;
                 }
                 QPushButton:hover {
                     background-color: #cbd5e1;
+                    color: #0f172a;
                 }
-            """)
-        btn_cerca.clicked.connect(self.cerca_nel_testo)
-        layout_header.addWidget(btn_cerca)
+                QPushButton:disabled {
+                    background-color: #f8fafc;
+                    color: #cbd5e1;
+                    border-color: #e2e8f0;
+                }
+            """
+        self.btn_cerca_prev.setStyleSheet(btn_freccia_style)
+        self.btn_cerca_next.setStyleSheet(btn_freccia_style)
+
+        layout_header.addWidget(self.btn_cerca_prev)
+        layout_header.addWidget(self.btn_cerca_next)
+
+        # Connessioni ed eventi di ricerca
+        self.search_edit.textChanged.connect(self._on_search_text_changed)
+        self.search_event_filter = SearchEventFilter(self.cerca_precedente, self.cerca_successivo, self)
+        self.search_edit.installEventFilter(self.search_event_filter)
+        self.btn_cerca_prev.clicked.connect(self.cerca_precedente)
+        self.btn_cerca_next.clicked.connect(self.cerca_successivo)
 
         layout.addLayout(layout_header)
 
@@ -349,6 +421,10 @@ class DialogVisualizzaMarkdown(QDialog):
         if scroll_bar.maximum() > 0:
             scroll_bar.setValue(int(ratio * scroll_bar.maximum()))
 
+        # Ripristina l'evidenziazione e il conteggio di ricerca se attivo
+        if self.search_edit.text().strip():
+            self._esegui_ricerca(mantieni_indice=True)
+
     def toggle_interpretazione_formule(self):
         """Alterna la visualizzazione tra formule matematiche interpretate graficamente e codice sorgente Markdown grezzo."""
         is_scuro = (config.TEMA_ATTUALE == "scuro")
@@ -405,14 +481,132 @@ class DialogVisualizzaMarkdown(QDialog):
         valore_zoom = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
         self.on_zoom_cambiato(valore_zoom)
 
-    def cerca_nel_testo(self):
+    # ------------------------------------------------------------------
+    # FUNZIONI DI RICERCA TESTUALE CON CONTEGGIO E NAVIGAZIONE AVANTI/INDIETRO
+    # ------------------------------------------------------------------
+    def _on_search_text_changed(self, text):
+        """Esegue automaticamente la ricerca e aggiorna il conteggio mentre l'utente digita."""
+        self._esegui_ricerca(mantieni_indice=False)
+
+    def _esegui_ricerca(self, mantieni_indice=False):
+        """Scansiona l'intero documento per trovare tutte le occorrenze della query."""
         query = self.search_edit.text().strip()
         if not query:
+            self.posizioni_occorrenze = []
+            self.indice_occorrenza_attuale = -1
+            self.lbl_conteggio.setText("")
+            self.btn_cerca_prev.setEnabled(False)
+            self.btn_cerca_next.setEnabled(False)
+            self.browser.setExtraSelections([])
             return
-        trovato = self.browser.find(query)
-        if not trovato:
-            # Riparte dall'inizio se non trova occorrenze in avanti
-            cursor = self.browser.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.Start)
-            self.browser.setTextCursor(cursor)
-            self.browser.find(query)
+
+        doc = self.browser.document()
+        nuove_posizioni = []
+        cursor = QTextCursor(doc)
+        while True:
+            cursor = doc.find(query, cursor)
+            if cursor.isNull():
+                break
+            nuove_posizioni.append((cursor.selectionStart(), cursor.selectionEnd()))
+
+        self.posizioni_occorrenze = nuove_posizioni
+        totale = len(self.posizioni_occorrenze)
+
+        if totale == 0:
+            self.indice_occorrenza_attuale = -1
+            is_scuro = (config.TEMA_ATTUALE == "scuro")
+            col_chiaroscuro_err = "#f87171" if is_scuro else "#ef4444"
+            self.lbl_conteggio.setText("0/0")
+            self.lbl_conteggio.setStyleSheet(
+                f"color: {col_chiaroscuro_err}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
+            )
+            self.btn_cerca_prev.setEnabled(False)
+            self.btn_cerca_next.setEnabled(False)
+            self.browser.setExtraSelections([])
+            return
+
+        self.btn_cerca_prev.setEnabled(True)
+        self.btn_cerca_next.setEnabled(True)
+
+        if not mantieni_indice or self.indice_occorrenza_attuale < 0 or self.indice_occorrenza_attuale >= totale:
+            # Trova la prima occorrenza successiva alla posizione corrente del cursore
+            pos_cursore = self.browser.textCursor().position()
+            idx_trovato = 0
+            for i, (start, end) in enumerate(self.posizioni_occorrenze):
+                if start >= pos_cursore:
+                    idx_trovato = i
+                    break
+            self.indice_occorrenza_attuale = idx_trovato
+
+        self._aggiorna_evidenziazione_e_vista()
+
+    def _aggiorna_evidenziazione_e_vista(self):
+        """Aggiorna il contatore (es. 3/34), l'evidenziazione grafica e scorre alla parola corrente."""
+        totale = len(self.posizioni_occorrenze)
+        if totale == 0 or self.indice_occorrenza_attuale < 0:
+            return
+
+        numero_corrente = self.indice_occorrenza_attuale + 1
+        self.lbl_conteggio.setText(f"{numero_corrente}/{totale}")
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        col_chiaroscuro = "#94a3b8" if is_scuro else "#64748b"
+        self.lbl_conteggio.setStyleSheet(
+            f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
+        )
+
+        selections = []
+        col_altre_bg = QColor("#fef08a") if not is_scuro else QColor("#854d0e")
+        col_altre_fg = QColor("#854d0e") if not is_scuro else QColor("#fef08a")
+        col_corr_bg = QColor("#f97316") if not is_scuro else QColor("#f59e0b")
+        col_corr_fg = QColor("#ffffff") if not is_scuro else QColor("#000000")
+
+        doc = self.browser.document()
+        for idx, (start, end) in enumerate(self.posizioni_occorrenze):
+            sel = QTextEdit.ExtraSelection()
+            c = QTextCursor(doc)
+            c.setPosition(start)
+            c.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            sel.cursor = c
+            fmt = QTextCharFormat()
+            if idx == self.indice_occorrenza_attuale:
+                fmt.setBackground(col_corr_bg)
+                fmt.setForeground(col_corr_fg)
+                fmt.setFontWeight(QFont.Weight.Bold)
+            else:
+                fmt.setBackground(col_altre_bg)
+                fmt.setForeground(col_altre_fg)
+            sel.format = fmt
+            selections.append(sel)
+
+        self.browser.setExtraSelections(selections)
+
+        # Scorre la visualizzazione per mostrare la parola corrente
+        start, end = self.posizioni_occorrenze[self.indice_occorrenza_attuale]
+        c_view = QTextCursor(doc)
+        c_view.setPosition(start)
+        c_view.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        self.browser.setTextCursor(c_view)
+        self.browser.ensureCursorVisible()
+
+    def cerca_successivo(self):
+        """Passa all'occorrenza successiva della parola cercata (avanti ▶ o Invio)."""
+        if not self.posizioni_occorrenze:
+            self._esegui_ricerca(mantieni_indice=False)
+            return
+        totale = len(self.posizioni_occorrenze)
+        self.indice_occorrenza_attuale = (self.indice_occorrenza_attuale + 1) % totale
+        self._aggiorna_evidenziazione_e_vista()
+
+    def cerca_precedente(self):
+        """Passa all'occorrenza precedente della parola cercata (indietro ◀ o Shift+Invio)."""
+        if not self.posizioni_occorrenze:
+            self._esegui_ricerca(mantieni_indice=False)
+            return
+        totale = len(self.posizioni_occorrenze)
+        self.indice_occorrenza_attuale = (self.indice_occorrenza_attuale - 1 + totale) % totale
+        self._aggiorna_evidenziazione_e_vista()
+
+    def cerca_nel_testo(self):
+        """Metodo mantenuto per retrocompatibilità: passa alla parola successiva."""
+        self.cerca_successivo()
