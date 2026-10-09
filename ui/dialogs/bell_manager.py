@@ -1,0 +1,913 @@
+"""
+EBells26 - Dialog Gestione e Configurazione Campane
+Contiene:
+- DialogModificaNomeCampana: rinomina singola campana
+- DialogRiordinaCampane: drag&drop e riordino campane nel quadro comandi
+- DialogAggiungiCampana: creazione guidata di una nuova campana con pin e parametri
+"""
+
+import copy
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QMessageBox, QListWidget, QListWidgetItem,
+    QAbstractItemView, QGroupBox, QComboBox, QFormLayout
+)
+
+from core import config
+from core.config import NOTE_FREQUENZE_DEFAULT, ottieni_pin_proposti_campana
+from ui.dialogs.control_panel import PannelloParametriCampanaWidget
+
+
+class DialogModificaNomeCampana(QDialog):
+    """Finestra pop-up per modificare il nome di una specifica campana."""
+    def __init__(self, parent=None, id_campana=0, nome_attuale=""):
+        super().__init__(parent)
+        self.id_campana = id_campana
+        self.nome_attuale = nome_attuale
+        self.nuovo_nome = nome_attuale
+        self.setWindowTitle(f"EBells26 - Rinomina Campana {id_campana + 1}")
+        self.resize(360, 165)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+        self.setModal(False)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        bg_col = "#1e293b" if is_scuro else "#ffffff"
+        fg_col = "#f8fafc" if is_scuro else "#0f172a"
+
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {bg_col};
+                color: {fg_col};
+            }}
+            QLabel {{
+                color: {fg_col};
+            }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+
+        lbl_titolo = QLabel(f"<b>RINOMINA CAMPANA {id_campana + 1}</b>")
+        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl_titolo.setStyleSheet("font-size: 11pt; color: #3b82f6;" if is_scuro else "font-size: 11pt; color: #1d4ed8;")
+        layout.addWidget(lbl_titolo)
+
+        lbl_info = QLabel("Inserisci il nuovo nome da visualizzare per questa campana:")
+        lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        layout.addWidget(lbl_info)
+
+        self.edit_nome = QLineEdit(nome_attuale)
+        self.edit_nome.setMinimumHeight(32)
+        if is_scuro:
+            self.edit_nome.setStyleSheet("""
+                QLineEdit {
+                    background-color: #0f172a;
+                    color: #f8fafc;
+                    border: 1px solid #475569;
+                    border-radius: 5px;
+                    padding: 4px 8px;
+                    font-size: 9.5pt;
+                    font-weight: bold;
+                }
+                QLineEdit:focus {
+                    border: 2px solid #3b82f6;
+                }
+            """)
+        else:
+            self.edit_nome.setStyleSheet("""
+                QLineEdit {
+                    background-color: #f8fafc;
+                    color: #0f172a;
+                    border: 1px solid #94a3b8;
+                    border-radius: 5px;
+                    padding: 4px 8px;
+                    font-size: 9.5pt;
+                    font-weight: bold;
+                }
+                QLineEdit:focus {
+                    border: 2px solid #2563eb;
+                }
+            """)
+        self.edit_nome.selectAll()
+        self.edit_nome.returnPressed.connect(self.conferma_salvataggio)
+        layout.addWidget(self.edit_nome)
+
+        layout_btn = QHBoxLayout()
+        layout_btn.setSpacing(8)
+
+        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla.setMinimumHeight(32)
+        self.btn_annulla.clicked.connect(self.reject)
+        if is_scuro:
+            self.btn_annulla.setStyleSheet("""
+                QPushButton {
+                    background-color: #334155;
+                    color: #f8fafc;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    padding: 4px 14px;
+                }
+                QPushButton:hover {
+                    background-color: #475569;
+                }
+            """)
+        else:
+            self.btn_annulla.setStyleSheet("""
+                QPushButton {
+                    background-color: #e2e8f0;
+                    color: #334155;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    padding: 4px 14px;
+                }
+                QPushButton:hover {
+                    background-color: #cbd5e1;
+                }
+            """)
+        layout_btn.addWidget(self.btn_annulla)
+
+        self.btn_salva = QPushButton("💾 Salva")
+        self.btn_salva.setMinimumHeight(32)
+        self.btn_salva.setStyleSheet("""
+            QPushButton {
+                background-color: #16a34a;
+                color: #ffffff;
+                border-radius: 4px;
+                font-weight: bold;
+                font-size: 9pt;
+                padding: 4px 18px;
+            }
+            QPushButton:hover {
+                background-color: #15803d;
+            }
+        """)
+        self.btn_salva.clicked.connect(self.conferma_salvataggio)
+        layout_btn.addWidget(self.btn_salva)
+
+        layout.addLayout(layout_btn)
+
+    def conferma_salvataggio(self):
+        nome_ins = self.edit_nome.text().strip()
+        if not nome_ins:
+            QMessageBox.warning(self, "Nome non valido", "Il nome della campana non può essere vuoto.")
+            return
+        self.nuovo_nome = nome_ins
+        self.accept()
+
+    def ottieni_nuovo_nome(self):
+        return self.nuovo_nome
+
+
+class DialogRiordinaCampane(QDialog):
+    """Finestra pop-up per riordinare la disposizione delle campane o scambiare posizioni."""
+    def __init__(self, parent=None, campane_config=None, on_salva_callback=None):
+        super().__init__(parent)
+        self.setWindowTitle("EBells26 - Riordina Campane")
+        self.resize(650, 520)
+        self.setMinimumSize(560, 440)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+        self.on_salva_callback = on_salva_callback
+
+        # Copia di lavoro indipendente
+        self.lista_originale = copy.deepcopy(campane_config if campane_config is not None else config.CAMPANE_CONFIG)
+        self.lista_lavoro = copy.deepcopy(self.lista_originale)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+
+        # Header
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        lbl_titolo = QLabel("<b>RIORDINA DISPOSIZIONE CAMPANE</b>")
+        lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #f8fafc;" if is_scuro else "font-size: 11.5pt; color: #0f172a;")
+        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(lbl_titolo)
+
+        lbl_desc = QLabel(
+            "Trascina le campane nell'elenco per riordinarle, usa i pulsanti <b>▲ / ▼</b>, "
+            "oppure seleziona due campane per scambiarne direttamente la posizione.<br>"
+            "Al termine, premi <b>Salva impostazioni</b> per applicare le modifiche al quadro comandi."
+        )
+        lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        lbl_desc.setWordWrap(True)
+        layout.addWidget(lbl_desc)
+
+        # Layout centrale: Lista a sinistra, Pannello comandi e scambio a destra
+        layout_centro = QHBoxLayout()
+        layout_centro.setSpacing(14)
+
+        # 1. Lista interattiva con Drag & Drop
+        self.list_widget = QListWidget()
+        self.list_widget.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.list_widget.setDefaultDropAction(Qt.DropAction.MoveAction)
+        if is_scuro:
+            self.list_widget.setStyleSheet("""
+                QListWidget {
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    background-color: #1e293b;
+                    padding: 4px;
+                    font-size: 9.5pt;
+                    color: #f8fafc;
+                }
+                QListWidget::item {
+                    border: 1px solid #334155;
+                    border-radius: 5px;
+                    padding: 8px 10px;
+                    margin: 3px 2px;
+                    background-color: #0f172a;
+                    color: #f8fafc;
+                }
+                QListWidget::item:hover {
+                    background-color: #334155;
+                    border-color: #475569;
+                }
+                QListWidget::item:selected {
+                    background-color: #1e3a8a;
+                    border-color: #3b82f6;
+                    color: #ffffff;
+                    font-weight: bold;
+                }
+            """)
+        else:
+            self.list_widget.setStyleSheet("""
+                QListWidget {
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    background-color: #ffffff;
+                    padding: 4px;
+                    font-size: 9.5pt;
+                }
+                QListWidget::item {
+                    border: 1px solid #e2e8f0;
+                    border-radius: 5px;
+                    padding: 8px 10px;
+                    margin: 3px 2px;
+                    background-color: #f8fafc;
+                    color: #0f172a;
+                }
+                QListWidget::item:hover {
+                    background-color: #f1f5f9;
+                    border-color: #94a3b8;
+                }
+                QListWidget::item:selected {
+                    background-color: #eff6ff;
+                    border-color: #3b82f6;
+                    color: #1d4ed8;
+                    font-weight: bold;
+                }
+            """)
+        self.list_widget.model().rowsMoved.connect(self._on_rows_moved_drag_drop)
+        self.list_widget.currentRowChanged.connect(self._aggiorna_stato_pulsanti_sposta)
+        layout_centro.addWidget(self.list_widget, stretch=3)
+
+        # 2. Pannello comandi a destra
+        layout_destro = QVBoxLayout()
+        layout_destro.setSpacing(10)
+
+        # Stile comune per QGroupBox
+        if is_scuro:
+            qbox_style = """
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 10px;
+                    background: #1e293b;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }
+            """
+            btn_neutral_style = """
+                QPushButton {
+                    background-color: #334155;
+                    color: #f8fafc;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #475569;
+                }
+            """
+            btn_mini_style = "font-size: 8pt; background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 4px;"
+        else:
+            qbox_style = """
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 10px;
+                    background: #ffffff;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                }
+            """
+            btn_neutral_style = """
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #1e293b;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                }
+            """
+            btn_mini_style = "font-size: 8pt; background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 4px;"
+
+        # Gruppo Sposta selezione
+        box_sposta = QGroupBox("Sposta Selezione")
+        box_sposta.setStyleSheet(qbox_style)
+        lay_sposta = QVBoxLayout(box_sposta)
+        lay_sposta.setSpacing(6)
+
+        self.btn_su = QPushButton("▲ Sposta Su")
+        self.btn_su.setFixedHeight(30)
+        self.btn_su.setStyleSheet(btn_neutral_style)
+        self.btn_su.clicked.connect(self.sposta_su)
+        lay_sposta.addWidget(self.btn_su)
+
+        self.btn_giu = QPushButton("▼ Sposta Giù")
+        self.btn_giu.setFixedHeight(30)
+        self.btn_giu.setStyleSheet(btn_neutral_style)
+        self.btn_giu.clicked.connect(self.sposta_giu)
+        lay_sposta.addWidget(self.btn_giu)
+
+        layout_destro.addWidget(box_sposta)
+
+        # Gruppo Scambia 2 campane
+        box_scambia = QGroupBox("Scambia 2 Campane")
+        box_scambia.setStyleSheet(qbox_style)
+        lay_scambia = QVBoxLayout(box_scambia)
+        lay_scambia.setSpacing(6)
+
+        self.combo_campana_a = QComboBox()
+        self.combo_campana_b = QComboBox()
+        self.combo_campana_a.setStyleSheet("padding: 3px; font-size: 8.5pt;")
+        self.combo_campana_b.setStyleSheet("padding: 3px; font-size: 8.5pt;")
+        lay_scambia.addWidget(QLabel("Prima campana:"))
+        lay_scambia.addWidget(self.combo_campana_a)
+        lay_scambia.addWidget(QLabel("Seconda campana:"))
+        lay_scambia.addWidget(self.combo_campana_b)
+
+        self.btn_scambia = QPushButton("⇄ Scambia Posizioni")
+        self.btn_scambia.setFixedHeight(32)
+        self.btn_scambia.setStyleSheet("""
+            QPushButton {
+                background-color: #0284c7;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #0369a1;
+            }
+        """)
+        self.btn_scambia.clicked.connect(self.scambia_campane)
+        lay_scambia.addWidget(self.btn_scambia)
+
+        layout_destro.addWidget(box_scambia)
+
+        # Ordinamento rapido per frequenza (crescente / decrescente)
+        box_rapido = QGroupBox("Ordinamento Rapido")
+        box_rapido.setStyleSheet(qbox_style)
+        lay_rapido = QVBoxLayout(box_rapido)
+        lay_rapido.setSpacing(6)
+
+        btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")
+        btn_ordina_freq_asc.setFixedHeight(26)
+        btn_ordina_freq_asc.setStyleSheet(btn_mini_style)
+        btn_ordina_freq_asc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=True))
+        lay_rapido.addWidget(btn_ordina_freq_asc)
+
+        btn_ordina_freq_desc = QPushButton("♫ Freq. Decrescente (Acuto → Grave)")
+        btn_ordina_freq_desc.setFixedHeight(26)
+        btn_ordina_freq_desc.setStyleSheet(btn_mini_style)
+        btn_ordina_freq_desc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=False))
+        lay_rapido.addWidget(btn_ordina_freq_desc)
+
+        layout_destro.addWidget(box_rapido)
+        layout_destro.addStretch()
+
+        layout_centro.addLayout(layout_destro, stretch=2)
+        layout.addLayout(layout_centro)
+
+        # Footer con pulsanti azione
+        layout_footer = QHBoxLayout()
+        btn_reset = QPushButton("↺ Ripristina Originale")
+        btn_reset.setFixedHeight(34)
+        btn_reset.setStyleSheet("""
+            QPushButton {
+                background-color: #64748b;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                padding: 4px 12px;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+            }
+        """)
+        btn_reset.clicked.connect(self.ripristina_originale)
+        layout_footer.addWidget(btn_reset)
+
+        layout_footer.addStretch()
+
+        btn_annulla = QPushButton("Annulla")
+        btn_annulla.setFixedSize(90, 34)
+        btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
+        btn_annulla.clicked.connect(self.reject)
+        layout_footer.addWidget(btn_annulla)
+
+        self.btn_salva = QPushButton("💾 Salva impostazioni")
+        self.btn_salva.setFixedHeight(34)
+        self.btn_salva.setStyleSheet("""
+            QPushButton {
+                background-color: #16a34a;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 4px;
+                padding: 4px 18px;
+            }
+            QPushButton:hover {
+                background-color: #15803d;
+            }
+        """)
+        self.btn_salva.clicked.connect(self.salva_modifiche)
+        layout_footer.addWidget(self.btn_salva)
+
+        layout.addLayout(layout_footer)
+
+        self.popola_interfaccia()
+
+    def popola_interfaccia(self, riga_selezionata=0):
+        """Ricarica la lista degli elementi e i menu a tendina secondo self.lista_lavoro."""
+        self.list_widget.blockSignals(True)
+        self.list_widget.clear()
+
+        for idx, cfg in enumerate(self.lista_lavoro):
+            nome = cfg.get("nome", f"Campana {idx + 1}")
+            freq = cfg.get("freq_hz", NOTE_FREQUENZE_DEFAULT[idx] if idx < len(NOTE_FREQUENZE_DEFAULT) else 659)
+            rid = int(cfg.get("rapportoRiduzione", 4.0))
+
+            testo_item = (
+                f"  [{idx + 1}]   {nome}   —   {freq} Hz   "
+                f"(Riduzione {rid}:1)"
+            )
+            item = QListWidgetItem(testo_item)
+            item.setData(Qt.ItemDataRole.UserRole, cfg)
+            self.list_widget.addItem(item)
+
+        if 0 <= riga_selezionata < self.list_widget.count():
+            self.list_widget.setCurrentRow(riga_selezionata)
+
+        self.list_widget.blockSignals(False)
+        self._aggiorna_combobox_scambio()
+        self._aggiorna_stato_pulsanti_sposta()
+
+    def _aggiorna_combobox_scambio(self):
+        self.combo_campana_a.blockSignals(True)
+        self.combo_campana_b.blockSignals(True)
+        self.combo_campana_a.clear()
+        self.combo_campana_b.clear()
+
+        for idx, cfg in enumerate(self.lista_lavoro):
+            nome = cfg.get("nome", f"Campana {idx + 1}")
+            freq = cfg.get("freq_hz", NOTE_FREQUENZE_DEFAULT[idx] if idx < len(NOTE_FREQUENZE_DEFAULT) else 659)
+            descr = f"Pos. {idx + 1}: {nome} ({freq} Hz)"
+            self.combo_campana_a.addItem(descr, idx)
+            self.combo_campana_b.addItem(descr, idx)
+
+        if self.combo_campana_b.count() > 1:
+            self.combo_campana_b.setCurrentIndex(1)
+
+        self.combo_campana_a.blockSignals(False)
+        self.combo_campana_b.blockSignals(False)
+
+    def _aggiorna_stato_pulsanti_sposta(self):
+        row = self.list_widget.currentRow()
+        count = self.list_widget.count()
+        self.btn_su.setEnabled(row > 0)
+        self.btn_giu.setEnabled(row >= 0 and row < count - 1)
+
+    def _on_rows_moved_drag_drop(self):
+        """Sincronizza self.lista_lavoro quando l'utente riordina gli elementi tramite drag & drop."""
+        nuova_lista = []
+        for i in range(self.list_widget.count()):
+            item = self.list_widget.item(i)
+            cfg = item.data(Qt.ItemDataRole.UserRole)
+            nuova_lista.append(cfg)
+        self.lista_lavoro = nuova_lista
+        self.popola_interfaccia(riga_selezionata=self.list_widget.currentRow())
+
+    def sposta_su(self):
+        row = self.list_widget.currentRow()
+        if row <= 0:
+            return
+        self.lista_lavoro[row], self.lista_lavoro[row - 1] = self.lista_lavoro[row - 1], self.lista_lavoro[row]
+        self.popola_interfaccia(riga_selezionata=row - 1)
+
+    def sposta_giu(self):
+        row = self.list_widget.currentRow()
+        if row < 0 or row >= len(self.lista_lavoro) - 1:
+            return
+        self.lista_lavoro[row], self.lista_lavoro[row + 1] = self.lista_lavoro[row + 1], self.lista_lavoro[row]
+        self.popola_interfaccia(riga_selezionata=row + 1)
+
+    def scambia_campane(self):
+        idx_a = self.combo_campana_a.currentIndex()
+        idx_b = self.combo_campana_b.currentIndex()
+        if idx_a == idx_b or idx_a < 0 or idx_b < 0:
+            return
+        self.lista_lavoro[idx_a], self.lista_lavoro[idx_b] = self.lista_lavoro[idx_b], self.lista_lavoro[idx_a]
+        self.popola_interfaccia(riga_selezionata=idx_b)
+
+    def ordina_per_frequenza(self, crescente=True):
+        self.lista_lavoro.sort(
+            key=lambda cfg: cfg.get("freq_hz", 659),
+            reverse=not crescente
+        )
+        self.popola_interfaccia(riga_selezionata=0)
+
+    def ripristina_originale(self):
+        self.lista_lavoro = copy.deepcopy(self.lista_originale)
+        self.popola_interfaccia(riga_selezionata=0)
+
+    def salva_modifiche(self):
+        if self.on_salva_callback:
+            self.on_salva_callback(self.lista_lavoro)
+        self.accept()
+
+
+class DialogAggiungiCampana(QDialog):
+    """Finestra pop-up per aggiungere una nuova campana con la stessa grafica del pannello di controllo."""
+    def __init__(self, parent=None, id_nuova_campana=0, on_salva_callback=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"EBells26 - Aggiungi Campana {id_nuova_campana + 1}")
+        self.resize(520, 580)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+        self.id_nuova_campana = id_nuova_campana
+        self.on_salva_callback = on_salva_callback
+
+        layout_master = QHBoxLayout(self)
+        layout_master.setSpacing(14)
+        layout_master.setContentsMargins(14, 14, 14, 14)
+
+        # 1. Riquadro a sinistra: una sola campana con la stessa grafica del pannello di controllo
+        note_frequenze = [880, 440, 523, 587, 784, 988]
+        def_freq = note_frequenze[id_nuova_campana] if id_nuova_campana < len(note_frequenze) else 659
+        default_params = {
+            "rintocchi_salita": 10,
+            "a_distesa_deg": 70.0,
+            "rintocchi_calata": 20,
+            "a_bicchiere_deg": 165.0,
+            "periodo_t": 1.20,
+            "riduzione": 4.0,
+            "freq_hz": def_freq,
+            "motore": "NEMA 17"
+        }
+        self.widget_campana = PannelloParametriCampanaWidget(id_nuova_campana, default_params)
+        layout_master.addWidget(self.widget_campana)
+
+        # 2. Riquadro a destra: spiegazione, pin fisici e comandi di salvataggio
+        layout_destro = QVBoxLayout()
+        layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
+        layout_destro.setSpacing(8)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        lbl_titolo = QLabel(f"<b>AGGIUNGI<br>CAMPANA {id_nuova_campana + 1}</b>")
+        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl_titolo.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+        layout_destro.addWidget(lbl_titolo)
+
+        lbl_desc = QLabel(
+            "Configura le caratteristiche fisiche e dinamiche.<br>"
+            "I dati e i pin fisici verranno registrati in:<br>"
+            "• <b>parametri_campane.json</b><br>"
+            "• <b>include/campane.h</b><br>"
+            "• <b>CABLAGGIO.md</b>"
+        )
+        lbl_desc.setWordWrap(True)
+        lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8pt;" if is_scuro else "color: #475569; font-size: 8pt;")
+        lbl_desc.setFixedWidth(230)
+        layout_destro.addWidget(lbl_desc)
+
+        # Gruppo selezione Tipo Motore Stepper
+        box_motore = QGroupBox("Tipo Motore")
+        if is_scuro:
+            box_motore.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 8px;
+                    background: #1e293b;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }
+                QComboBox {
+                    background-color: #0f172a;
+                    color: #f8fafc;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    padding: 3px 8px;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                }
+                QComboBox QAbstractItemView {
+                    background-color: #1e293b;
+                    color: #f8fafc;
+                    selection-background-color: #2563eb;
+                    selection-color: #ffffff;
+                }
+                QLineEdit {
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    padding: 3px 6px;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #f8fafc;
+                    background: #0f172a;
+                }
+            """)
+        else:
+            box_motore.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 8px;
+                    background: #ffffff;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #2563eb;
+                }
+                QComboBox {
+                    background-color: #f8fafc;
+                    color: #0f172a;
+                    border: 1px solid #94a3b8;
+                    border-radius: 4px;
+                    padding: 3px 8px;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                }
+                QComboBox QAbstractItemView {
+                    background-color: #ffffff;
+                    color: #0f172a;
+                    selection-background-color: #2563eb;
+                    selection-color: #ffffff;
+                }
+                QLineEdit {
+                    border: 1px solid #94a3b8;
+                    border-radius: 4px;
+                    padding: 3px 6px;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #1e293b;
+                    background: #f8fafc;
+                }
+            """)
+        layout_mot_box = QVBoxLayout(box_motore)
+        layout_mot_box.setContentsMargins(6, 6, 6, 6)
+        layout_mot_box.setSpacing(4)
+
+        self.combo_motore = QComboBox()
+        self.combo_motore.addItems(["NEMA 17", "NEMA 23", "Altro"])
+        self.combo_motore.setCurrentText("NEMA 17")
+        self.combo_motore.setToolTip("Seleziona il modello di motore passo-passo collegato alla campana")
+        layout_mot_box.addWidget(self.combo_motore)
+
+        self.edit_motore_altro = QLineEdit()
+        self.edit_motore_altro.setPlaceholderText("Es. NEMA 34, Brushless...")
+        self.edit_motore_altro.setToolTip("Inserisci il modello personalizzato del motore")
+        self.edit_motore_altro.setVisible(False)
+        layout_mot_box.addWidget(self.edit_motore_altro)
+
+        self.combo_motore.currentTextChanged.connect(self._on_tipo_motore_cambiato)
+        layout_destro.addWidget(box_motore)
+
+        # Gruppo selezione pin fisici Arduino Mega 2560
+        self.pins_proposti = ottieni_pin_proposti_campana(id_nuova_campana)
+        box_pin = QGroupBox("Pin Fisici Arduino Mega")
+        if is_scuro:
+            box_pin.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 8px;
+                    background: #1e293b;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }
+                QLabel {
+                    font-size: 7.5pt;
+                    color: #cbd5e1;
+                }
+                QLineEdit {
+                    border: 1px solid #475569;
+                    border-radius: 3px;
+                    padding: 1px 3px;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    color: #f8fafc;
+                    background: #0f172a;
+                    min-width: 38px;
+                    max-width: 48px;
+                    text-align: center;
+                }
+            """)
+        else:
+            box_pin.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    margin-top: 6px;
+                    padding-top: 8px;
+                    background: #ffffff;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                }
+                QLabel {
+                    font-size: 7.5pt;
+                    color: #475569;
+                }
+                QLineEdit {
+                    border: 1px solid #94a3b8;
+                    border-radius: 3px;
+                    padding: 1px 3px;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    color: #1e293b;
+                    background: #f8fafc;
+                    min-width: 38px;
+                    max-width: 48px;
+                    text-align: center;
+                }
+            """)
+        form_pin = QFormLayout(box_pin)
+        form_pin.setContentsMargins(6, 6, 6, 6)
+        form_pin.setSpacing(3)
+
+        # Step, Dir, En motore
+        layout_mot = QHBoxLayout()
+        self.edit_step = QLineEdit(self.pins_proposti["step"])
+        self.edit_dir = QLineEdit(self.pins_proposti["dir"])
+        self.edit_en = QLineEdit(self.pins_proposti["en"])
+        layout_mot.addWidget(QLabel("ST:"))
+        layout_mot.addWidget(self.edit_step)
+        layout_mot.addWidget(QLabel("DI:"))
+        layout_mot.addWidget(self.edit_dir)
+        layout_mot.addWidget(QLabel("EN:"))
+        layout_mot.addWidget(self.edit_en)
+        form_pin.addRow("Motore:", layout_mot)
+
+        # Pulsanti P1-P4
+        layout_btn1 = QHBoxLayout()
+        self.edit_p1 = QLineEdit(self.pins_proposti["p1"])
+        self.edit_p2 = QLineEdit(self.pins_proposti["p2"])
+        layout_btn1.addWidget(QLabel("P1:"))
+        layout_btn1.addWidget(self.edit_p1)
+        layout_btn1.addWidget(QLabel("P2:"))
+        layout_btn1.addWidget(self.edit_p2)
+        form_pin.addRow("P1 / P2:", layout_btn1)
+
+        layout_btn2 = QHBoxLayout()
+        self.edit_p3 = QLineEdit(self.pins_proposti["p3"])
+        self.edit_p4 = QLineEdit(self.pins_proposti["p4"])
+        layout_btn2.addWidget(QLabel("P3:"))
+        layout_btn2.addWidget(self.edit_p3)
+        layout_btn2.addWidget(QLabel("P4:"))
+        layout_btn2.addWidget(self.edit_p4)
+        form_pin.addRow("P3 / P4:", layout_btn2)
+
+        layout_destro.addWidget(box_pin)
+
+        layout_destro.addSpacing(10)
+
+        self.btn_salva = QPushButton("💾 Salva ed Aggiungi")
+        self.btn_salva.setMinimumHeight(42)
+        self.btn_salva.setStyleSheet("""
+            QPushButton {
+                background-color: #16a34a;
+                color: white;
+                font-weight: bold;
+                font-size: 9.5pt;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #15803d;
+            }
+        """)
+        self.btn_salva.clicked.connect(self.salva_campana)
+        layout_destro.addWidget(self.btn_salva)
+
+        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla.setMinimumHeight(34)
+        self.btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
+        self.btn_annulla.clicked.connect(self.reject)
+        layout_destro.addWidget(self.btn_annulla)
+
+        layout_master.addLayout(layout_destro)
+
+    def salva_campana(self):
+        nuovi_params = self.widget_campana.ottieni_parametri()
+        sel_motore = self.combo_motore.currentText()
+        if sel_motore == "Altro":
+            custom_txt = self.edit_motore_altro.text().strip()
+            nuovi_params["motore"] = custom_txt if custom_txt else "Altro"
+        else:
+            nuovi_params["motore"] = sel_motore
+
+        nuovi_params["pins"] = {
+            "step": self.edit_step.text().strip().upper(),
+            "dir": self.edit_dir.text().strip().upper(),
+            "en": self.edit_en.text().strip().upper(),
+            "p1": self.edit_p1.text().strip().upper(),
+            "p2": self.edit_p2.text().strip().upper(),
+            "p3": self.edit_p3.text().strip().upper(),
+            "p4": self.edit_p4.text().strip().upper()
+        }
+        if self.on_salva_callback:
+            self.on_salva_callback(nuovi_params)
+        self.accept()
+
+    def _on_tipo_motore_cambiato(self, testo):
+        is_altro = (testo == "Altro")
+        self.edit_motore_altro.setVisible(is_altro)
+        if is_altro:
+            self.edit_motore_altro.setFocus()

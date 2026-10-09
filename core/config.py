@@ -1,0 +1,434 @@
+import os
+import sys
+import math
+import copy
+import json
+import pygame
+
+def get_base_dir():
+    """Restituisce la cartella base dell'applicazione, sia in esecuzione come script .py che compilato .exe."""
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+BASE_DIR = get_base_dir()
+
+def trova_file_risorsa(nome_file):
+    """Trova un file di risorsa (audio, config) verificando la cartella base e l'eventuale bundle PyInstaller."""
+    p = os.path.join(BASE_DIR, nome_file)
+    if os.path.isfile(p):
+        return p
+    if hasattr(sys, '_MEIPASS'):
+        p_mei = os.path.join(sys._MEIPASS, nome_file)
+        if os.path.isfile(p_mei):
+            return p_mei
+    return nome_file
+
+def cerca_file_documento(nome_file):
+    """Cerca un file di documentazione (.md o testo) nella cartella base o corrente con controllo di sicurezza."""
+    if os.path.isabs(nome_file) and os.path.isfile(nome_file):
+        return nome_file
+    nomi_da_cercare = [nome_file, nome_file.lower(), nome_file.upper()]
+    cartelle = [BASE_DIR, os.getcwd()]
+    if hasattr(sys, '_MEIPASS'):
+        cartelle.append(sys._MEIPASS)
+
+    for c in cartelle:
+        for n in nomi_da_cercare:
+            p = os.path.join(c, n)
+            if os.path.isfile(p):
+                return p
+    return None
+
+# Inizializzazione audio protetta
+suono_battacchio = None
+try:
+    pygame.mixer.init()
+    _audio_file = trova_file_risorsa("bell_sound.mp3")
+    if os.path.isfile(_audio_file):
+        suono_battacchio = pygame.mixer.Sound(_audio_file)
+except Exception:
+    suono_battacchio = None
+
+PI = math.pi
+
+# --- COSTANTI DI STATO (Allineate a C++) ---
+RIPOSO, SALITA, BICCHIERE, CONCERTO, CALATA, DISTESA_SALITA, DISTESA_DISCESA, DISTESA_REGIME = range(8)
+SPINTA, SMORZAMENTO, REGIME = range(3)
+SOGLIA_PICCO     = 0.97
+SOGLIA_ZERO      = 0.08
+KP_POSIZIONE_SIM = 30.0   # Guadagno correzione posizione [1/s] — identico a motore_stepper.cpp
+
+# Costanti protocollo binario seriale
+SYNC1      = 0xAA
+SYNC2      = 0x55
+MSG_DATA   = 0x01
+MSG_TOCCO  = 0x02
+MSG_CONFIG = 0x03
+
+NOTE_FREQUENZE_DEFAULT = [880, 440, 523, 587, 784, 988]
+
+# Percorsi file di configurazione
+PARAMETRI_JSON_FILE  = os.path.join(BASE_DIR, "parametri_campane.json")
+COLORI_LED_FILE      = os.path.join(BASE_DIR, "colori_led.json")
+TEMA_FILE            = os.path.join(BASE_DIR, "tema_config.json")
+CONFIG_PIO_PATH_FILE = os.path.join(BASE_DIR, ".pio_config")
+
+COLORI_LED_DEFAULT = {
+    "salita": "orange",
+    "distesa": "green",
+    "concerto": "lightblue",
+    "calata": "red",
+    "applica_a_pulsanti": True
+}
+COLORI_LED_ATTUALI = dict(COLORI_LED_DEFAULT)
+
+def carica_colori_led():
+    """Carica la configurazione dei colori LED da file JSON, se esistente."""
+    global COLORI_LED_ATTUALI
+    if os.path.isfile(COLORI_LED_FILE):
+        try:
+            with open(COLORI_LED_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    COLORI_LED_ATTUALI.update(data)
+        except Exception as e:
+            print(f"Avviso caricamento colori LED: {e}")
+
+def salva_colori_led(nuovi_colori):
+    """Salva i colori personalizzati dei LED nel file JSON (e nella cartella dist se presente)."""
+    global COLORI_LED_ATTUALI
+    COLORI_LED_ATTUALI.update(nuovi_colori)
+    percorsi = [COLORI_LED_FILE]
+    dist_dir = os.path.join(BASE_DIR, "dist")
+    if os.path.isdir(dist_dir):
+        percorsi.append(os.path.join(dist_dir, "colori_led.json"))
+
+    for p in percorsi:
+        try:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(COLORI_LED_ATTUALI, f, indent=2)
+        except Exception as e:
+            print(f"Errore salvataggio colori LED {p}: {e}")
+
+TEMA_DEFAULT = "chiaro"
+TEMA_ATTUALE = "chiaro"
+
+def carica_tema_salvato():
+    """Carica l'impostazione del tema da file JSON, restituendo 'chiaro' o 'scuro'."""
+    global TEMA_ATTUALE
+    if os.path.isfile(TEMA_FILE):
+        try:
+            with open(TEMA_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict) and "tema" in data:
+                    t = str(data["tema"]).strip().lower()
+                    if t in ("chiaro", "scuro"):
+                        TEMA_ATTUALE = t
+                        return t
+        except Exception as e:
+            print(f"Avviso caricamento tema: {e}")
+    TEMA_ATTUALE = TEMA_DEFAULT
+    return TEMA_DEFAULT
+
+def salva_tema_salvato(tema):
+    """Salva il tema scelto nel file JSON per conservarlo ai successivi riavvii."""
+    global TEMA_ATTUALE
+    TEMA_ATTUALE = str(tema).strip().lower()
+    percorsi = [TEMA_FILE]
+    dist_dir = os.path.join(BASE_DIR, "dist")
+    if os.path.isdir(dist_dir):
+        percorsi.append(os.path.join(dist_dir, "tema_config.json"))
+
+    for p in percorsi:
+        try:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"tema": TEMA_ATTUALE}, f, indent=2)
+        except Exception as e:
+            print(f"Errore salvataggio tema {p}: {e}")
+
+CAMPANE_CONFIG = [
+    {
+        "nome": "Campana 1",
+        "freq_hz": 880,
+        "omega0": 1.5 * PI / 1.40,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 20.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.01,
+        "kSmorzamentoForzato": 0.400,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 4.0,
+        "intervalloMinStepUs": 500
+    },
+    {
+        "nome": "Campana 2",
+        "freq_hz": 440,
+        "omega0": 2.0 * PI / 2.00,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 150.0 * PI / 180.0,
+        "aMinBicchiere": 170.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 7.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoForzato": 0.080,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 2.0,
+        "intervalloMinStepUs": 500
+    },
+    {
+        "nome": "Campana 3",
+        "freq_hz": 523,
+        "omega0": 2.0 * PI / 1.80,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 150.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 10.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoForzato": 0.100,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 2.0,
+        "intervalloMinStepUs": 500
+    },
+    {
+        "nome": "Campana 4",
+        "freq_hz": 587,
+        "omega0": 2.0 * PI / 1.60,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 150.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 9.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.015,
+        "kSmorzamentoForzato": 0.090,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 2.0,
+        "intervalloMinStepUs": 500
+    },
+    {
+        "nome": "Campana 5",
+        "freq_hz": 784,
+        "omega0": 1.5 * PI / 1.20,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 18.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.01,
+        "kSmorzamentoForzato": 0.350,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 4.0,
+        "intervalloMinStepUs": 500
+    },
+    {
+        "nome": "Campana 6",
+        "freq_hz": 988,
+        "omega0": 1.5 * PI / 1.00,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 22.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.01,
+        "kSmorzamentoForzato": 0.450,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 4.0,
+        "intervalloMinStepUs": 500
+    }
+]
+
+CAMPANE_DEFAULT_CONFIG = copy.deepcopy(CAMPANE_CONFIG)
+
+PIN_MEGA_TUTTI = [
+    "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12", "D13",
+    "D14", "D15", "D16", "D17", "D18", "D19", "D20", "D21", "D22", "D23", "D24",
+    "D25", "D26", "D27", "D28", "D29", "D30", "D31", "D32", "D33", "D34", "D35",
+    "D36", "D37", "D38", "D39", "D40", "D41", "D42", "D43", "D44", "D45", "D46",
+    "D47", "D48", "D49", "D50", "D51", "D52", "D53", "A0", "A1", "A2", "A3",
+    "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15"
+]
+
+PIN_DEFAULT_BASE_CAMPANE = [
+    {"step": "D2", "dir": "D5", "en": "D8", "p1": "A0", "p2": "A1", "p3": "A2", "p4": "A3"},
+    {"step": "D10", "dir": "D12", "en": "D11", "p1": "A6", "p2": "A7", "p3": "A8", "p4": "A9"},
+    {"step": "D3", "dir": "D4", "en": "D6", "p1": "A10", "p2": "A11", "p3": "A12", "p4": "A13"},
+    {"step": "D44", "dir": "D45", "en": "D46", "p1": "D38", "p2": "D39", "p3": "D40", "p4": "D41"},
+    {"step": "D26", "dir": "D27", "en": "D32", "p1": "D14", "p2": "D15", "p3": "D16", "p4": "D17"},
+    {"step": "D33", "dir": "D49", "en": "D7", "p1": "D50", "p2": "D51", "p3": "D52", "p4": "D53"},
+]
+
+def formatta_pin_standard(p):
+    """Normalizza la notazione del pin (es. 'A0', 'D2', '2') in formato standard 'D2' o 'A0'."""
+    p_str = str(p).strip().upper()
+    if p_str.startswith("D") or p_str.startswith("A"):
+        return p_str
+    if p_str.isdigit():
+        return f"D{p_str}"
+    return p_str
+
+PIN_DEFAULT_NUOVE_CAMPANE = [
+    # Campana 7 (Idx 6)
+    {"step": "D18", "dir": "D19", "en": "D20", "p1": "D21", "p2": "D22", "p3": "D23", "p4": "D24"},
+    # Campana 8 (Idx 7)
+    {"step": "D25", "dir": "D28", "en": "D29", "p1": "D30", "p2": "D31", "p3": "D34", "p4": "D35"},
+    # Campana 9 (Idx 8)
+    {"step": "D36", "dir": "D37", "en": "D42", "p1": "D43", "p2": "D47", "p3": "D48", "p4": "A14"},
+]
+
+def ottieni_pin_proposti_campana(id_campana):
+    """Restituisce la mappatura pin di default per una nuova campana su Arduino Mega 2560."""
+    idx_rel = id_campana - 6
+    if 0 <= idx_rel < len(PIN_DEFAULT_NUOVE_CAMPANE):
+        return dict(PIN_DEFAULT_NUOVE_CAMPANE[idx_rel])
+    base = 18 + ((id_campana - 6) * 7) % 36
+    return {
+        "step": f"D{base}",
+        "dir": f"D{base + 1}",
+        "en": f"D{base + 2}",
+        "p1": f"D{base + 3}",
+        "p2": f"D{base + 4}",
+        "p3": f"D{base + 5}",
+        "p4": f"D{base + 6}"
+    }
+
+def calcola_parametri_campana(cfg):
+    """Estrae i parametri human-friendly (rintocchi, angoli in gradi, periodo) dalla configurazione interna."""
+    a_iniziale = cfg.get("aIniziale", 3.0 * PI / 180.0)
+    a_bicchiere = cfg.get("aMinBicchiere", 165.0 * PI / 180.0)
+    inc_a = max(1e-4, cfg.get("incrementoA", 10.0 * PI / 180.0))
+    rintocchi_salita = max(1, int(round((a_bicchiere - a_iniziale) / inc_a)))
+
+    a_distesa_deg = round(math.degrees(cfg.get("aMaxDistesa", 70.0 * PI / 180.0)), 1)
+    a_bicchiere_deg = round(math.degrees(a_bicchiere), 1)
+
+    omega0 = max(1e-4, cfg.get("omega0", 2.0 * PI / 1.5))
+    rid = float(cfg.get("rapportoRiduzione", 4.0))
+    fattore = 1.5 if rid > 3.0 else 2.0
+    periodo_t = round((fattore * PI) / omega0, 2)
+
+    k_forzato = max(1e-4, cfg.get("kSmorzamentoForzato", 0.1))
+    semi_t = max(0.1, periodo_t / 2.0)
+    rintocchi_calata = max(1, int(round(5.8 / (k_forzato * semi_t))))
+
+    res = {
+        "rintocchi_salita": rintocchi_salita,
+        "a_distesa_deg": a_distesa_deg,
+        "rintocchi_calata": rintocchi_calata,
+        "a_bicchiere_deg": a_bicchiere_deg,
+        "periodo_t": periodo_t,
+        "riduzione": rid
+    }
+    if "nome" in cfg:
+        res["nome"] = cfg["nome"]
+    if "freq_hz" in cfg:
+        res["freq_hz"] = int(cfg["freq_hz"])
+    if "pins" in cfg:
+        res["pins"] = cfg["pins"]
+    if "motore" in cfg:
+        res["motore"] = cfg["motore"]
+    return res
+
+def applica_parametri_campana(cfg, params):
+    """Applica i parametri modificati dal pannello di controllo alla configurazione della campana."""
+    a_iniziale = cfg.get("aIniziale", 3.0 * PI / 180.0)
+    a_bicchiere = math.radians(params["a_bicchiere_deg"])
+    cfg["aMinBicchiere"] = a_bicchiere
+    cfg["aMaxDistesa"] = math.radians(params["a_distesa_deg"])
+
+    r_salita = max(1, int(params["rintocchi_salita"]))
+    cfg["incrementoA"] = (a_bicchiere - a_iniziale) / float(r_salita)
+
+    periodo_t = max(0.2, float(params["periodo_t"]))
+    rid = float(params["riduzione"])
+    cfg["rapportoRiduzione"] = rid
+    fattore = 1.5 if rid > 3.0 else 2.0
+    cfg["omega0"] = fattore * PI / periodo_t
+
+    r_calata = max(1, int(params["rintocchi_calata"]))
+    semi_t = periodo_t / 2.0
+    cfg["kSmorzamentoForzato"] = 5.8 / (float(r_calata) * semi_t)
+    cfg["kSmorzamentoNaturale"] = 0.01 if rid > 3.0 else 0.015
+    if "nome" in params:
+        cfg["nome"] = params["nome"]
+    if "freq_hz" in params:
+        cfg["freq_hz"] = int(params["freq_hz"])
+    if "pins" in params:
+        cfg["pins"] = params["pins"]
+    if "motore" in params:
+        cfg["motore"] = params["motore"]
+
+def crea_config_base_campana(id_campana=0):
+    """Genera una configurazione fisica di default per una nuova campana."""
+    def_freq = NOTE_FREQUENZE_DEFAULT[id_campana] if id_campana < len(NOTE_FREQUENZE_DEFAULT) else 659
+    def_motore = "NEMA 23" if (0 < id_campana < 4) else "NEMA 17"
+    return {
+        "nome": f"Campana {id_campana + 1}",
+        "motore": def_motore,
+        "omega0": 1.5 * PI / 1.40,
+        "aIniziale": 3.0 * PI / 180.0,
+        "aMax": PI,
+        "aMin": 0.5 * PI / 180.0,
+        "aMaxDistesa": 70.0 * PI / 180.0,
+        "aMinBicchiere": 165.0 * PI / 180.0,
+        "angoloSpinta": 12.0 * PI / 180.0,
+        "incrementoA": 20.0 * PI / 180.0,
+        "kSmorzamentoNaturale": 0.01,
+        "kSmorzamentoForzato": 0.400,
+        "passiGiroMotore": 200.0,
+        "rapportoRiduzione": 4.0,
+        "intervalloMinStepUs": 500,
+        "freq_hz": def_freq
+    }
+
+def carica_parametri_salvati():
+    """Carica i parametri precedentemente salvati in parametri_campane.json, se presenti."""
+    if os.path.isfile(PARAMETRI_JSON_FILE):
+        try:
+            with open(PARAMETRI_JSON_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    while len(CAMPANE_CONFIG) < len(data):
+                        CAMPANE_CONFIG.append(crea_config_base_campana(len(CAMPANE_CONFIG)))
+                    while len(CAMPANE_CONFIG) > len(data):
+                        CAMPANE_CONFIG.pop()
+                    for i, p in enumerate(data):
+                        if i < len(CAMPANE_CONFIG):
+                            if "nome" not in p:
+                                p["nome"] = f"Campana {i + 1}"
+                            if "freq_hz" not in p:
+                                p["freq_hz"] = NOTE_FREQUENZE_DEFAULT[i] if i < len(NOTE_FREQUENZE_DEFAULT) else 659
+                            if "motore" not in p:
+                                rid_p = float(p.get("riduzione", 4.0))
+                                p["motore"] = "NEMA 17" if rid_p > 3.0 else "NEMA 23"
+                            applica_parametri_campana(CAMPANE_CONFIG[i], p)
+        except Exception as e:
+            print(f"Avviso caricamento parametri: {e}")
+
+def salva_file_parametri_json(tutti_params):
+    """Salva la lista dei parametri nel file parametri_campane.json (principale e dist se presente)."""
+    percorsi = [PARAMETRI_JSON_FILE]
+    dist_json = os.path.join(BASE_DIR, "dist", "parametri_campane.json")
+    if os.path.isfile(dist_json) and os.path.abspath(dist_json) != os.path.abspath(PARAMETRI_JSON_FILE):
+        percorsi.append(dist_json)
+
+    for p in percorsi:
+        try:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(tutti_params, f, indent=2)
+        except Exception as e:
+            print(f"Errore salvataggio {p}: {e}")

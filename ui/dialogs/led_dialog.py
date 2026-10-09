@@ -1,0 +1,283 @@
+from PyQt6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
+    QGroupBox, QCheckBox, QColorDialog
+)
+from PyQt6.QtGui import QColor
+from PyQt6.QtCore import Qt
+from core import config
+from ui.widgets.led_widget import LedWidget
+
+class DialogColoriLed(QDialog):
+    """Finestra pop-up per personalizzare i colori dei LED di stato delle campane."""
+    def __init__(self, parent=None, on_salva_callback=None):
+        super().__init__(parent)
+        self.setWindowTitle("EBells26 - Personalizzazione Colori LED")
+        self.resize(520, 520)
+        self.setMinimumSize(480, 480)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+        self.on_salva_callback = on_salva_callback
+
+        self.colori_temp = dict(config.COLORI_LED_ATTUALI)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        lbl_titolo = QLabel("<b>CONFIGURAZIONE COLORI LED</b>")
+        lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #f8fafc;" if is_scuro else "font-size: 11.5pt; color: #0f172a;")
+        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(lbl_titolo)
+
+        lbl_desc = QLabel(
+            "Personalizza i colori dei LED per le diverse modalità operative delle campane.\n"
+            "Puoi cliccare su ciascun colore o sul pulsante 'Scegli...' per selezionare qualsiasi tonalità."
+        )
+        lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        lbl_desc.setWordWrap(True)
+        layout.addWidget(lbl_desc)
+
+        group = QGroupBox("Stati Operativi e Colori LED")
+        if is_scuro:
+            group.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 9pt;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    margin-top: 8px;
+                    padding-top: 12px;
+                    background: #1e293b;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 10px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }
+            """)
+        else:
+            group.setStyleSheet("""
+                QGroupBox {
+                    font-weight: bold;
+                    font-size: 9pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 6px;
+                    margin-top: 8px;
+                    padding-top: 12px;
+                    background: #ffffff;
+                }
+                QGroupBox::title {
+                    subcontrol-origin: margin;
+                    left: 10px;
+                    padding: 0 4px;
+                }
+            """)
+        grid = QGridLayout(group)
+        grid.setContentsMargins(14, 14, 14, 14)
+        grid.setSpacing(10)
+
+        lbl_h_stato = QLabel("<b>Modalità / Tasto</b>")
+        lbl_h_led   = QLabel("<b>LED Acceso</b>")
+        lbl_h_col   = QLabel("<b>Colore Attuale</b>")
+        lbl_h_act   = QLabel("<b>Azione</b>")
+        for h, c in [(lbl_h_stato, 0), (lbl_h_led, 1), (lbl_h_col, 2), (lbl_h_act, 3)]:
+            h.setStyleSheet("color: #64748b; font-size: 8pt;")
+            grid.addWidget(h, 0, c)
+
+        self.stati_config = [
+            ("salita", "Salita (P2)", "Rintocchi verso la posizione a bicchiere"),
+            ("distesa", "Distesa (P1)", "Suono a distesa a pieno regime"),
+            ("concerto", "Concerto (P3)", "Suono a concerto / bicchiere"),
+            ("calata", "Calata (P4)", "Smorzamento e frenata della campana")
+        ]
+
+        self.swatches = {}
+        self.led_previews = {}
+
+        for row_idx, (chiave, nome_visibile, tooltip) in enumerate(self.stati_config, start=1):
+            lbl_nome = QLabel(f"<b>{nome_visibile}</b>")
+            lbl_nome.setToolTip(tooltip)
+            lbl_nome.setStyleSheet("font-size: 9pt; color: #1e293b;" if not is_scuro else "font-size: 9pt; color: #f8fafc;")
+            grid.addWidget(lbl_nome, row_idx, 0)
+
+            led_prev = LedWidget(self.colori_temp.get(chiave, "gray"), diametro=22)
+            led_prev.set_state(True)
+            self.led_previews[chiave] = led_prev
+            grid.addWidget(led_prev, row_idx, 1, alignment=Qt.AlignmentFlag.AlignCenter)
+
+            btn_swatch = QPushButton()
+            btn_swatch.setFixedSize(120, 28)
+            btn_swatch.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_swatch.setToolTip("Clicca per selezionare un nuovo colore per questo stato")
+            btn_swatch.clicked.connect(lambda checked, k=chiave: self.scegli_colore(k))
+            self.swatches[chiave] = btn_swatch
+            grid.addWidget(btn_swatch, row_idx, 2)
+
+            btn_scegli = QPushButton("🎨 Scegli...")
+            btn_scegli.setFixedHeight(28)
+            btn_scegli.setStyleSheet("""
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #1e293b;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                }
+            """)
+            btn_scegli.clicked.connect(lambda checked, k=chiave: self.scegli_colore(k))
+            grid.addWidget(btn_scegli, row_idx, 3)
+
+        layout.addWidget(group)
+
+        box_palette = QHBoxLayout()
+        box_palette.setSpacing(6)
+        lbl_pal = QLabel("<b>Temi rapidi:</b>")
+        lbl_pal.setStyleSheet("color: #475569; font-size: 8.5pt;" if not is_scuro else "color: #94a3b8; font-size: 8.5pt;")
+        box_palette.addWidget(lbl_pal)
+
+        temi = [
+            ("Predefiniti", {"salita": "orange", "distesa": "green", "concerto": "lightblue", "calata": "red"}),
+            ("Brillante", {"salita": "#f59e0b", "distesa": "#10b981", "concerto": "#06b6d4", "calata": "#ef4444"}),
+            ("Neon", {"salita": "#ffb703", "distesa": "#00f5d4", "concerto": "#7b2cbf", "calata": "#f72585"}),
+            ("Pastello", {"salita": "#fdba74", "distesa": "#86efac", "concerto": "#93c5fd", "calata": "#fca5a5"})
+        ]
+        for nome_tema, dict_tema in temi:
+            btn_t = QPushButton(nome_tema)
+            btn_t.setFixedHeight(24)
+            btn_t.setStyleSheet("""
+                QPushButton {
+                    background-color: #f8fafc;
+                    color: #334155;
+                    font-size: 8pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 2px 8px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                    color: #0f172a;
+                }
+            """)
+            btn_t.clicked.connect(lambda checked, t=dict_tema: self.applica_tema_rapido(t))
+            box_palette.addWidget(btn_t)
+
+        box_palette.addStretch()
+        layout.addLayout(box_palette)
+
+        self.chk_pulsanti = QCheckBox("Sincronizza i colori anche sui pulsanti di comando (P1..P4)")
+        self.chk_pulsanti.setChecked(self.colori_temp.get("applica_a_pulsanti", True))
+        self.chk_pulsanti.setStyleSheet("font-size: 8.5pt; color: #334155;" if not is_scuro else "font-size: 8.5pt; color: #f8fafc;")
+        layout.addWidget(self.chk_pulsanti)
+
+        layout_footer = QHBoxLayout()
+        btn_reset = QPushButton("↺ Ripristina Default")
+        btn_reset.setFixedHeight(32)
+        btn_reset.setStyleSheet("""
+            QPushButton {
+                background-color: #64748b;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                padding: 4px 12px;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+            }
+        """)
+        btn_reset.clicked.connect(self.ripristina_default)
+        layout_footer.addWidget(btn_reset)
+
+        layout_footer.addStretch()
+
+        btn_annulla = QPushButton("Annulla")
+        btn_annulla.setFixedSize(85, 32)
+        btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
+        btn_annulla.clicked.connect(self.reject)
+        layout_footer.addWidget(btn_annulla)
+
+        btn_salva = QPushButton("💾 Salva ed Applica")
+        btn_salva.setFixedHeight(32)
+        btn_salva.setStyleSheet("""
+            QPushButton {
+                background-color: #16a34a;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                padding: 4px 16px;
+            }
+            QPushButton:hover {
+                background-color: #15803d;
+            }
+        """)
+        btn_salva.clicked.connect(self.salva_colori)
+        layout_footer.addWidget(btn_salva)
+
+        layout.addLayout(layout_footer)
+        self.aggiorna_anteprime()
+
+    def scegli_colore(self, chiave):
+        col_attuale = QColor(self.colori_temp.get(chiave, "gray"))
+        col_scelto = QColorDialog.getColor(col_attuale, self, f"Seleziona colore LED per {chiave.upper()}")
+        if col_scelto.isValid():
+            self.colori_temp[chiave] = col_scelto.name()
+            self.aggiorna_anteprime()
+
+    def applica_tema_rapido(self, tema_dict):
+        self.colori_temp.update(tema_dict)
+        self.aggiorna_anteprime()
+
+    def ripristina_default(self):
+        self.colori_temp.update(config.COLORI_LED_DEFAULT)
+        self.chk_pulsanti.setChecked(True)
+        self.aggiorna_anteprime()
+
+    def aggiorna_anteprime(self):
+        for chiave, _, _ in self.stati_config:
+            col_str = self.colori_temp.get(chiave, "gray")
+            qc = QColor(col_str)
+            lum = qc.red() * 0.299 + qc.green() * 0.587 + qc.blue() * 0.114
+            fg = "#ffffff" if lum < 140 else "#000000"
+
+            if chiave in self.led_previews:
+                self.led_previews[chiave].set_color(col_str)
+
+            if chiave in self.swatches:
+                hex_str = qc.name().upper()
+                self.swatches[chiave].setText(f"{col_str.capitalize()} ({hex_str})")
+                self.swatches[chiave].setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {col_str};
+                        color: {fg};
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1.5px solid #94a3b8;
+                        border-radius: 4px;
+                    }}
+                """)
+
+    def salva_colori(self):
+        self.colori_temp["applica_a_pulsanti"] = self.chk_pulsanti.isChecked()
+        if self.on_salva_callback:
+            self.on_salva_callback(self.colori_temp)
+        self.accept()

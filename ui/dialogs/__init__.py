@@ -1,0 +1,25 @@
+"""
+Modulo ui.dialogs per EBells26
+Esporta le classi di finestre secondarie e finestre di dialogo.
+"""
+
+from ui.dialogs.process_dialogs import DialogCaricamento, DialogEstraiExe
+from ui.dialogs.led_dialog import DialogColoriLed
+from ui.dialogs.control_panel import PannelloParametriCampanaWidget, FinestraPannelloControllo
+from ui.dialogs.bell_manager import DialogModificaNomeCampana, DialogRiordinaCampane, DialogAggiungiCampana
+from ui.dialogs.wiring_dialog import PannelloCablaggioCampanaWidget, DialogConfigurazioneCablaggio
+from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown
+
+__all__ = [
+    "DialogCaricamento",
+    "DialogEstraiExe",
+    "DialogColoriLed",
+    "PannelloParametriCampanaWidget",
+    "FinestraPannelloControllo",
+    "DialogModificaNomeCampana",
+    "DialogRiordinaCampane",
+    "DialogAggiungiCampana",
+    "PannelloCablaggioCampanaWidget",
+    "DialogConfigurazioneCablaggio",
+    "DialogVisualizzaMarkdown",
+]

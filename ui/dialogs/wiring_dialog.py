@@ -1,0 +1,575 @@
+"""
+EBells26 - Dialog e Riquadri di Configurazione Cablaggio Arduino Mega
+Contiene:
+- PannelloCablaggioCampanaWidget: Riquadro compatto per visualizzare e configurare i pin di una singola campana
+- DialogConfigurazioneCablaggio: Finestra per configurare interattivamente tutti i pin con layout Arduino Mega
+"""
+
+from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtWidgets import (
+    QDialog, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
+    QGroupBox, QFormLayout, QComboBox, QWidget, QScrollArea,
+    QPushButton, QMessageBox
+)
+
+from core import config
+from core.config import (
+    NOTE_FREQUENZE_DEFAULT, CAMPANE_CONFIG, PIN_DEFAULT_BASE_CAMPANE,
+    PIN_MEGA_TUTTI, formatta_pin_standard, ottieni_pin_proposti_campana,
+    calcola_parametri_campana, salva_file_parametri_json
+)
+from core.codegen import (
+    aggiorna_tutti_pin_in_cablaggio_md,
+    aggiorna_pin_in_main_cpp
+)
+from ui.widgets.arduino_mega_view import SchedaArduinoMegaWidget
+
+
+class PannelloCablaggioCampanaWidget(QFrame):
+    """Riquadro compatto per visualizzare e configurare i pin di una singola campana."""
+    def __init__(self, idx, cfg, on_pin_changed_callback, parent_dialog, parent=None):
+        super().__init__(parent)
+        self.idx = idx
+        self.cfg = cfg
+        self.parent_dialog = parent_dialog
+        self.nome_base = cfg.get("nome", f"Campana {idx + 1}")
+        self.freq = cfg.get("freq_hz", NOTE_FREQUENZE_DEFAULT[idx] if idx < len(NOTE_FREQUENZE_DEFAULT) else 659)
+        self.rid = int(cfg.get("rapportoRiduzione", 4.0))
+
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setObjectName("riquadro_cablaggio")
+        self.setMinimumWidth(190)
+        self.setMaximumWidth(240)
+        self.setMaximumHeight(390)
+        self.imposta_stile_base(conflitto=False)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(6)
+
+        # Intestazione Campana
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        self.lbl_titolo = QLabel(f"<b>{self.nome_base}</b>")
+        self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #60a5fa;" if is_scuro else "font-size: 10pt; color: #1e40af;")
+        layout.addWidget(self.lbl_titolo)
+
+        self.lbl_sottotitolo = QLabel(f"{self.freq} Hz | Riduzione {self.rid}:1")
+        self.lbl_sottotitolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_sottotitolo.setStyleSheet("color: #94a3b8; font-size: 7.5pt; font-weight: bold;" if is_scuro else "color: #64748b; font-size: 7.5pt; font-weight: bold;")
+        layout.addWidget(self.lbl_sottotitolo)
+
+        # Ottieni i pin attuali
+        pins_attuali = self.parent_dialog.ottieni_pin_iniziali_campana(idx, cfg)
+
+        # Gruppo Driver Motore Stepper
+        grp_motore = QGroupBox("Driver Stepper")
+        grp_motore.setStyleSheet("QGroupBox { font-weight: bold; font-size: 8pt; color: #f8fafc; }" if is_scuro else "QGroupBox { font-weight: bold; font-size: 8pt; color: #0f172a; }")
+        lay_motore = QFormLayout(grp_motore)
+        lay_motore.setContentsMargins(6, 10, 6, 6)
+        lay_motore.setSpacing(4)
+
+        self.combo_step = self.parent_dialog._crea_combo_pin(pins_attuali.get("step", "D2"))
+        self.combo_dir  = self.parent_dialog._crea_combo_pin(pins_attuali.get("dir", "D5"))
+        self.combo_en   = self.parent_dialog._crea_combo_pin(pins_attuali.get("en", "D8"))
+
+        lay_motore.addRow("STEP:", self.combo_step)
+        lay_motore.addRow("DIR:", self.combo_dir)
+        lay_motore.addRow("EN:", self.combo_en)
+        layout.addWidget(grp_motore)
+
+        # Gruppo Pulsanti di Comando
+        grp_pulsanti = QGroupBox("Pulsanti (PULLUP)")
+        grp_pulsanti.setStyleSheet("QGroupBox { font-weight: bold; font-size: 8pt; color: #f8fafc; }" if is_scuro else "QGroupBox { font-weight: bold; font-size: 8pt; color: #0f172a; }")
+        lay_pulsanti = QFormLayout(grp_pulsanti)
+        lay_pulsanti.setContentsMargins(6, 10, 6, 6)
+        lay_pulsanti.setSpacing(4)
+
+        self.combo_p1 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p1", "A0"))
+        self.combo_p2 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p2", "A1"))
+        self.combo_p3 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p3", "A2"))
+        self.combo_p4 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p4", "A3"))
+
+        lay_pulsanti.addRow("P1 (DISTESA):", self.combo_p1)
+        lay_pulsanti.addRow("P2 (SALITA):", self.combo_p2)
+        lay_pulsanti.addRow("P3 (CONCERTO):", self.combo_p3)
+        lay_pulsanti.addRow("P4 (CALATA):", self.combo_p4)
+        layout.addWidget(grp_pulsanti)
+
+    def ottieni_dict_combos(self):
+        return {
+            "step": self.combo_step,
+            "dir": self.combo_dir,
+            "en": self.combo_en,
+            "p1": self.combo_p1,
+            "p2": self.combo_p2,
+            "p3": self.combo_p3,
+            "p4": self.combo_p4,
+        }
+
+    def imposta_stile_base(self, conflitto=False):
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        if conflitto:
+            bg_col = "#450a0a" if is_scuro else "#fef2f2"
+            lbl_col = "#f8fafc" if is_scuro else "#0f172a"
+            self.setStyleSheet(f"""
+                QFrame#riquadro_cablaggio {{
+                    border: 2px solid #ef4444;
+                    border-radius: 8px;
+                    background-color: {bg_col};
+                }}
+                QLabel {{ color: {lbl_col}; }}
+            """)
+        else:
+            bg_col = "#1e293b" if is_scuro else "#f8fafc"
+            bordo_col = "#334155" if is_scuro else "#cbd5e1"
+            lbl_col = "#f8fafc" if is_scuro else "#0f172a"
+            self.setStyleSheet(f"""
+                QFrame#riquadro_cablaggio {{
+                    border: 2px solid {bordo_col};
+                    border-radius: 8px;
+                    background-color: {bg_col};
+                }}
+                QLabel {{ color: {lbl_col}; }}
+            """)
+
+    def set_conflitto(self, ha_conflitto):
+        self.imposta_stile_base(conflitto=ha_conflitto)
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        if ha_conflitto:
+            self.lbl_titolo.setText(f"<b>⚠️ {self.nome_base}</b>")
+            self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #ef4444;" if is_scuro else "font-size: 10pt; color: #b91c1c;")
+        else:
+            self.lbl_titolo.setText(f"<b>{self.nome_base}</b>")
+            self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #60a5fa;" if is_scuro else "font-size: 10pt; color: #1e40af;")
+
+
+class DialogConfigurazioneCablaggio(QDialog):
+    """Finestra pop-up per configurare interattivamente i pin di tutte le campane su Arduino Mega."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("EBells26 - Configurazione Cablaggio Arduino Mega")
+        self.resize(1180, 700)
+        self.setMinimumSize(1000, 600)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+
+        self.combos_campane = []  # Lista di dict per ciascuna campana con i relativi QComboBox
+        self.combo_servizi = {}
+        self.widgets_cablaggio = []
+
+        layout_principale = QHBoxLayout(self)
+        layout_principale.setContentsMargins(14, 14, 14, 14)
+        layout_principale.setSpacing(16)
+
+        # 1. ZONA SINISTRA: Rappresentazione grafica interattiva della scheda Arduino Mega
+        box_scheda = QVBoxLayout()
+        box_scheda.setSpacing(8)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        lbl_titolo_scheda = QLabel("<b>ARDUINO MEGA 2560 — SCHEMA PIN INTERATTIVO</b>")
+        lbl_titolo_scheda.setStyleSheet("font-size: 9.5pt; color: #f8fafc;" if is_scuro else "font-size: 9.5pt; color: #0f172a;")
+        lbl_titolo_scheda.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box_scheda.addWidget(lbl_titolo_scheda)
+
+        self.scheda_widget = SchedaArduinoMegaWidget(self)
+        box_scheda.addWidget(self.scheda_widget, alignment=Qt.AlignmentFlag.AlignCenter)
+        box_scheda.addStretch()
+
+        layout_principale.addLayout(box_scheda)
+
+        # 2. ZONA DESTRA: Pannello configurazione pin, legenda, status, campane e pulsante Salva
+        box_destro = QVBoxLayout()
+        box_destro.setSpacing(8)
+
+        lbl_titolo_conf = QLabel("<b>CONFIGURAZIONE PIN CAMPANE</b>")
+        lbl_titolo_conf.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+        box_destro.addWidget(lbl_titolo_conf)
+
+        lbl_info = QLabel(
+            "Modifica i pin assegnati ai driver stepper e ai pulsanti fisici.<br>"
+            "I pin sulla scheda a sinistra si aggiornano istantaneamente in tempo reale."
+        )
+        lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        lbl_info.setWordWrap(True)
+        box_destro.addWidget(lbl_info)
+
+        # Box Legenda colori e status
+        layout_leg_status = QHBoxLayout()
+        layout_leg_status.setSpacing(8)
+
+        box_legenda = QFrame()
+        if is_scuro:
+            box_legenda.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 2px;")
+        else:
+            box_legenda.setStyleSheet("background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px;")
+        layout_leg = QHBoxLayout(box_legenda)
+        layout_leg.setContentsMargins(6, 3, 6, 3)
+
+        lbl_leg_blu = QLabel("🔵 <b>Occupato</b>")
+        lbl_leg_blu.setStyleSheet("color: #1d4ed8; font-size: 8pt;")
+        layout_leg.addWidget(lbl_leg_blu)
+
+        lbl_leg_rosso = QLabel("🔴 <b>Conflitto</b>")
+        lbl_leg_rosso.setStyleSheet("color: #b91c1c; font-size: 8pt;")
+        layout_leg.addWidget(lbl_leg_rosso)
+
+        lbl_leg_grigio = QLabel("⚪ <b>Libero</b>")
+        lbl_leg_grigio.setStyleSheet("color: #94a3b8; font-size: 8pt;" if is_scuro else "color: #475569; font-size: 8pt;")
+        layout_leg.addWidget(lbl_leg_grigio)
+
+        layout_leg_status.addWidget(box_legenda)
+
+        self.lbl_conteggio_pin = QLabel("Pin utilizzati: 0 / 70")
+        self.lbl_conteggio_pin.setStyleSheet("color: #f8fafc; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
+        layout_leg_status.addWidget(self.lbl_conteggio_pin, alignment=Qt.AlignmentFlag.AlignRight)
+
+        box_destro.addLayout(layout_leg_status)
+
+        # Banner di stato conflitti
+        self.lbl_stato_conflitti = QLabel("✅ Nessun conflitto rilevato")
+        if is_scuro:
+            self.lbl_stato_conflitti.setStyleSheet(
+                "background-color: #064e3b; color: #6ee7b7; font-weight: bold; "
+                "border-radius: 6px; padding: 4px 10px; font-size: 8.5pt; border: 1px solid #059669;"
+            )
+        else:
+            self.lbl_stato_conflitti.setStyleSheet(
+                "background-color: #ecfdf5; color: #047857; font-weight: bold; "
+                "border-radius: 6px; padding: 4px 10px; font-size: 8.5pt; border: 1px solid #a7f3d0;"
+            )
+        box_destro.addWidget(self.lbl_stato_conflitti)
+
+        # Barra Servizi Comuni (Buzzer, Sgancio)
+        box_servizi = QFrame()
+        if is_scuro:
+            box_servizi.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px;")
+        else:
+            box_servizi.setStyleSheet("background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px;")
+        lay_serv = QHBoxLayout(box_servizi)
+        lay_serv.setContentsMargins(8, 4, 8, 4)
+        lay_serv.setSpacing(8)
+
+        lbl_titolo_serv = QLabel("<b>⚙️ Servizi Comuni:</b>")
+        lbl_titolo_serv.setStyleSheet("font-size: 8.5pt; color: #f8fafc;" if is_scuro else "font-size: 8.5pt; color: #0f172a;")
+        lay_serv.addWidget(lbl_titolo_serv)
+
+        combo_buzzer = self._crea_combo_pin("D9")
+        lay_serv.addWidget(QLabel("Buzzer:"))
+        lay_serv.addWidget(combo_buzzer)
+
+        combo_sgancio = self._crea_combo_pin("A5")
+        lay_serv.addWidget(QLabel("LED Sgancio:"))
+        lay_serv.addWidget(combo_sgancio)
+        lay_serv.addStretch()
+
+        self.combo_servizi = {
+            "buzzer": combo_buzzer,
+            "sgancio": combo_sgancio
+        }
+        box_destro.addWidget(box_servizi)
+
+        # Area scrollabile con i riquadri delle campane (disposte su 1 o 2 file centrate)
+        self.campane_box_layout = QVBoxLayout()
+        self.campane_box_layout.setSpacing(10)
+        self.campane_box_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.fila_sopra_layout = QHBoxLayout()
+        self.fila_sopra_layout.setSpacing(8)
+        self.fila_sopra_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.fila_sotto_layout = QHBoxLayout()
+        self.fila_sotto_layout.setSpacing(8)
+        self.fila_sotto_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.campane_box_layout.addLayout(self.fila_sopra_layout)
+        self.campane_box_layout.addLayout(self.fila_sotto_layout)
+
+        self.campane_container = QWidget()
+        self.campane_container.setLayout(self.campane_box_layout)
+
+        self.scroll_campane = QScrollArea()
+        self.scroll_campane.setWidget(self.campane_container)
+        self.scroll_campane.setWidgetResizable(True)
+        self.scroll_campane.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        bg_scroll = "#0f172a" if is_scuro else "#f8fafc"
+        self.scroll_campane.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
+        self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
+        box_destro.addWidget(self.scroll_campane, stretch=1)
+
+        # Genera i riquadri per ciascuna campana configurata
+        for idx, cfg in enumerate(config.CAMPANE_CONFIG):
+            w = PannelloCablaggioCampanaWidget(idx, cfg, self.aggiorna_stato_conflitti, self)
+            self.widgets_cablaggio.append(w)
+            self.combos_campane.append(w.ottieni_dict_combos())
+
+        self.riorganizza_griglia_campane(forza=True)
+
+        # Barra pulsanti inferiore destra
+        layout_bot = QHBoxLayout()
+        layout_bot.setSpacing(10)
+
+        btn_default = QPushButton("↺ Ripristina Default")
+        btn_default.setFixedHeight(34)
+        btn_default.setStyleSheet("""
+            QPushButton {
+                background-color: #f1f5f9;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 4px 12px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+            }
+        """)
+        btn_default.clicked.connect(self.ripristina_default)
+        layout_bot.addWidget(btn_default)
+
+        layout_bot.addStretch()
+
+        btn_annulla = QPushButton("Annulla")
+        btn_annulla.setFixedHeight(34)
+        btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                padding: 4px 14px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
+        btn_annulla.clicked.connect(self.reject)
+        layout_bot.addWidget(btn_annulla)
+
+        self.btn_salva = QPushButton("💾 Salva impostazioni")
+        self.btn_salva.setFixedHeight(34)
+        self.btn_salva.setStyleSheet("""
+            QPushButton {
+                background-color: #16a34a;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 4px;
+                padding: 4px 20px;
+            }
+            QPushButton:hover {
+                background-color: #15803d;
+            }
+        """)
+        self.btn_salva.clicked.connect(self.salva_configurazione)
+        layout_bot.addWidget(self.btn_salva)
+
+        box_destro.addLayout(layout_bot)
+        layout_principale.addLayout(box_destro, stretch=1)
+
+        # Aggiorna lo stato iniziale della scheda e dei pin
+        self.aggiorna_stato_conflitti()
+
+    def riorganizza_griglia_campane(self, forza=False):
+        """Dispone le campane su 1 fila o 2 file (es. 3 sopra e 3 sotto) in base all'ingrandimento della finestra."""
+        if not hasattr(self, 'widgets_cablaggio') or not self.widgets_cablaggio:
+            return
+
+        num_campane = len(self.widgets_cablaggio)
+        usa_due_file = (num_campane >= 4) and (self.isMaximized() or (self.height() >= 720 and self.width() >= 900))
+
+        modalita_attuale = getattr(self, '_modalita_due_file_attiva', None)
+        if not forza and modalita_attuale == usa_due_file:
+            return
+
+        self._modalita_due_file_attiva = usa_due_file
+
+        if hasattr(self, 'fila_sopra_layout'):
+            while self.fila_sopra_layout.count():
+                self.fila_sopra_layout.takeAt(0)
+        if hasattr(self, 'fila_sotto_layout'):
+            while self.fila_sotto_layout.count():
+                self.fila_sotto_layout.takeAt(0)
+
+        if usa_due_file:
+            n_sopra = (num_campane + 1) // 2
+            for i, pw in enumerate(self.widgets_cablaggio):
+                if i < n_sopra:
+                    self.fila_sopra_layout.addWidget(pw)
+                else:
+                    self.fila_sotto_layout.addWidget(pw)
+        else:
+            for pw in self.widgets_cablaggio:
+                self.fila_sopra_layout.addWidget(pw)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.riorganizza_griglia_campane()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.riorganizza_griglia_campane()
+
+    def _crea_combo_pin(self, pin_default):
+        cb = QComboBox()
+        cb.setFixedHeight(26)
+        cb.addItems(PIN_MEGA_TUTTI)
+        norm = formatta_pin_standard(pin_default)
+        idx = cb.findText(norm)
+        if idx >= 0:
+            cb.setCurrentIndex(idx)
+        else:
+            cb.addItem(norm)
+            cb.setCurrentText(norm)
+        cb.currentIndexChanged.connect(self.aggiorna_stato_conflitti)
+        return cb
+
+    def ottieni_pin_iniziali_campana(self, idx, cfg):
+        if "pins" in cfg and isinstance(cfg["pins"], dict):
+            return dict(cfg["pins"])
+        if idx < len(PIN_DEFAULT_BASE_CAMPANE):
+            return dict(PIN_DEFAULT_BASE_CAMPANE[idx])
+        return ottieni_pin_proposti_campana(idx)
+
+    def raccogli_mappa_occupati(self):
+        """Scansiona tutti i combobox e restituisce la mappa pin -> lista usi."""
+        mappa = {}
+
+        # 1. Raccoglie i pin di tutte le campane
+        for idx, dict_cb in enumerate(self.combos_campane):
+            num = idx + 1
+            for ruolo, cb in dict_cb.items():
+                pin = formatta_pin_standard(cb.currentText())
+                if pin not in mappa:
+                    mappa[pin] = []
+                mappa[pin].append(f"Campana {num} ({ruolo.upper()})")
+
+        # 2. Raccoglie i pin dei servizi comuni
+        if self.combo_servizi:
+            p_buzz = formatta_pin_standard(self.combo_servizi["buzzer"].currentText())
+            if p_buzz not in mappa:
+                mappa[p_buzz] = []
+            mappa[p_buzz].append("Servizio (Buzzer)")
+
+            p_sganc = formatta_pin_standard(self.combo_servizi["sgancio"].currentText())
+            if p_sganc not in mappa:
+                mappa[p_sganc] = []
+            mappa[p_sganc].append("Servizio (LED Sgancio)")
+
+        return mappa
+
+    def aggiorna_stato_conflitti(self):
+        """Ricalcola la mappa dei pin, aggiorna la scheda grafica e colora i combobox."""
+        mappa = self.raccogli_mappa_occupati()
+        self.scheda_widget.imposta_pin_occupati(mappa)
+
+        conflitti = {p: usi for p, usi in mappa.items() if len(usi) >= 2}
+        n_conflitti = len(conflitti)
+        n_usati = len(mappa)
+
+        # Aggiorna lo stile dei combobox (bordo rosso se in conflitto)
+        for idx, dict_cb in enumerate(self.combos_campane):
+            tab_ha_conflitto = False
+            for ruolo, cb in dict_cb.items():
+                pin = formatta_pin_standard(cb.currentText())
+                if pin in conflitti:
+                    cb.setStyleSheet("QComboBox { border: 2px solid #ef4444; background-color: #fee2e2; color: #991b1b; font-weight: bold; }")
+                    tab_ha_conflitto = True
+                else:
+                    cb.setStyleSheet("QComboBox { border: 1px solid #cbd5e1; background-color: #ffffff; color: #0f172a; }")
+
+            if idx < len(self.widgets_cablaggio):
+                self.widgets_cablaggio[idx].set_conflitto(tab_ha_conflitto)
+
+        # Servizi comuni
+        for ruolo, cb in self.combo_servizi.items():
+            pin = formatta_pin_standard(cb.currentText())
+            if pin in conflitti:
+                cb.setStyleSheet("QComboBox { border: 2px solid #ef4444; background-color: #fee2e2; color: #991b1b; font-weight: bold; }")
+            else:
+                cb.setStyleSheet("QComboBox { border: 1px solid #cbd5e1; background-color: #ffffff; color: #0f172a; }")
+
+        # Banner di stato
+        if n_conflitti > 0:
+            self.lbl_stato_conflitti.setText(f"⚠️ {n_conflitti} CONFLITTO/I RILEVATI!")
+            self.lbl_stato_conflitti.setStyleSheet(
+                "background-color: #fee2e2; color: #b91c1c; font-weight: bold; "
+                "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #f87171;"
+            )
+        else:
+            self.lbl_stato_conflitti.setText("✅ Nessun conflitto rilevato — Tutti i pin sono univoci")
+            self.lbl_stato_conflitti.setStyleSheet(
+                "background-color: #ecfdf5; color: #047857; font-weight: bold; "
+                "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #a7f3d0;"
+            )
+
+        self.lbl_conteggio_pin.setText(f"Pin utilizzati: <b>{n_usati}</b> / 70 disponibili su Arduino Mega")
+
+    def ripristina_default(self):
+        """Ripristina i pin predefiniti per tutte le campane."""
+        for idx, dict_cb in enumerate(self.combos_campane):
+            p_def = self.ottieni_pin_iniziali_campana(idx, {})
+            for ruolo, cb in dict_cb.items():
+                val = formatta_pin_standard(p_def.get(ruolo, "D2"))
+                idx_combo = cb.findText(val)
+                if idx_combo >= 0:
+                    cb.setCurrentIndex(idx_combo)
+
+        if self.combo_servizi:
+            idx_b = self.combo_servizi["buzzer"].findText("D9")
+            if idx_b >= 0:
+                self.combo_servizi["buzzer"].setCurrentIndex(idx_b)
+            idx_s = self.combo_servizi["sgancio"].findText("A5")
+            if idx_s >= 0:
+                self.combo_servizi["sgancio"].setCurrentIndex(idx_s)
+
+        self.aggiorna_stato_conflitti()
+
+    def salva_configurazione(self):
+        """Verifica l'assenza di conflitti e salva la mappatura su memoria, JSON, C++ e CABLAGGIO.md."""
+        mappa = self.raccogli_mappa_occupati()
+        conflitti = {p: usi for p, usi in mappa.items() if len(usi) >= 2}
+
+        if conflitti:
+            elenco = []
+            for p, usi in conflitti.items():
+                elenco.append(f"• Pin {p}: usato contemporaneamente da {', '.join(usi)}")
+            QMessageBox.warning(
+                self,
+                "Conflitto Pin Rilevato",
+                "⚠️ ATTENZIONE: Ci sono pin collegati a più funzioni contemporaneamente!\n\n"
+                + "\n".join(elenco)
+                + "\n\nRisolvi i conflitti contrassegnati in rosso prima di salvare la configurazione."
+            )
+            return
+
+        # 1. Aggiorna CAMPANE_CONFIG in memoria
+        lista_nuovi_pins = []
+        for idx, dict_cb in enumerate(self.combos_campane):
+            pins_c = {ruolo: formatta_pin_standard(cb.currentText()) for ruolo, cb in dict_cb.items()}
+            if idx < len(config.CAMPANE_CONFIG):
+                config.CAMPANE_CONFIG[idx]["pins"] = pins_c
+            lista_nuovi_pins.append(pins_c)
+
+        # 2. Salva nei file JSON (parametri_campane.json e dist/ se presente)
+        tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
+        salva_file_parametri_json(tutti_params)
+
+        # 3. Aggiorna documentazione CABLAGGIO.md
+        aggiorna_tutti_pin_in_cablaggio_md(lista_nuovi_pins)
+
+        # 4. Aggiorna codice sorgente C++ in src/main.cpp
+        aggiorna_pin_in_main_cpp(lista_nuovi_pins)
+
+        QMessageBox.information(
+            self,
+            "Cablaggio Salvato",
+            "Mappatura dei pin salvata con successo!\n\n"
+            "• Parametri aggiornati in parametri_campane.json\n"
+            "• File CABLAGGIO.md sincronizzato con i nuovi pin\n"
+            "• File sorgente src/main.cpp aggiornato per Arduino Mega\n\n"
+            "Puoi ora caricare il nuovo firmware sulla scheda tramite 'Impostazioni ➔ Carica codice'."
+        )
+        self.accept()
