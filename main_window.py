@@ -42,6 +42,13 @@ from core.process_runners import (
     trova_eseguibile_pio, salva_percorso_pio,
     verifica_compatibilita_scheda, rileva_scheda_selezionata
 )
+from core.audio_export import (
+    genera_traccia_wav,
+    esporta_traccia_audio,
+    esporta_file_sequenza,
+    carica_file_sequenza
+)
+from datetime import datetime
 
 from ui.styles import genera_foglio_stile_globale
 from ui.widgets.bell_panel import PannelloCampanaWidget
@@ -50,6 +57,7 @@ from ui.dialogs.control_panel import FinestraPannelloControllo
 from ui.dialogs.bell_manager import DialogAggiungiCampana, DialogRiordinaCampane
 from ui.dialogs.wiring_dialog import DialogConfigurazioneCablaggio
 from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown
+from ui.dialogs.player_dialog import DialogPlayerRegistrazione
 
 
 class MainWindow(QMainWindow):
@@ -65,6 +73,27 @@ class MainWindow(QMainWindow):
         self.timer_fisica = None
         self.upload_thread = None
         self.dialog_upload = None
+
+        # Stato per registrazione e riproduzione audio campane
+        self.is_registrazione_audio_attiva = False
+        self.is_registrazione_in_pausa = False
+        self.registrazione_non_salvata = False
+        self.tempo_registrazione_accumulato = 0.0
+        self.tempo_ultimo_avvio_rec = 0.0
+        self.tempo_inizio_registrazione = 0.0
+        self.durata_traccia_registrata = 0.0
+        self.eventi_audio_registrati = []
+        self.traccia_audio_registrata = []
+        self.timer_riproduzione_audio = None
+        self.tempo_inizio_riproduzione = 0.0
+        self.indice_prossimo_evento_play = 0
+
+        # Stato per registrazione e riproduzione sequenza di comandi movimento
+        self.sequenza_comandi_registrati = []
+        self.traccia_sequenza_registrata = []
+        self.is_riproduzione_sequenza_attiva = False
+        self.timer_riproduzione_sequenza = None
+        self.indice_prossimo_comando_play = 0
 
         carica_parametri_salvati()
         carica_colori_led()
@@ -177,6 +206,52 @@ class MainWindow(QMainWindow):
         self.gruppo_azioni_tema.addAction(self.azione_tema_scuro)
         self.azione_tema_scuro.triggered.connect(lambda: self.imposta_tema("scuro"))
 
+        # Pulsante File con menu a tendina (posizionato a sinistra di Impostazioni)
+        self.btn_file = QPushButton("📁 File")
+        self.btn_file.setFixedHeight(26)
+        self.btn_file.setStyleSheet("""
+            QPushButton {
+                background-color: #f1f5f9;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 2px 10px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+                border-color: #94a3b8;
+            }
+        """)
+
+        self.menu_file = QMenu(self)
+        self.menu_file.setStyleSheet("""
+            QMenu {
+                background-color: #ffffff;
+                color: #1e293b;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 4px;
+                font-size: 9pt;
+            }
+            QMenu::item {
+                padding: 6px 20px 6px 10px;
+                border-radius: 3px;
+            }
+            QMenu::item:selected {
+                background-color: #2563eb;
+                color: #ffffff;
+            }
+        """)
+
+        self.azione_file_apri = self.menu_file.addAction("Apri")
+        self.azione_file_apri.setToolTip("Apri un file di registrazione audio (.wav, .mp3) o di sequenza (.ebells, .json)")
+        self.azione_file_apri.triggered.connect(self.apri_file_registrazione)
+
+        self.btn_file.setMenu(self.menu_file)
+        layout_top.addWidget(self.btn_file)
+
         self.btn_impostazioni.setMenu(self.menu_impostazioni)
         layout_top.addWidget(self.btn_impostazioni)
 
@@ -235,6 +310,75 @@ class MainWindow(QMainWindow):
 
         self.btn_info.setMenu(self.menu_info)
         layout_top.addWidget(self.btn_info)
+
+        # Pulsanti Registrazione e Riproduzione Audio Campane
+        self.btn_registra = QPushButton("🔴 Registra")
+        self.btn_registra.setFixedHeight(26)
+        self.btn_registra.setToolTip("Avvia la registrazione audio del suono delle campane")
+        self.btn_registra.clicked.connect(self.avvia_registrazione_audio)
+        layout_top.addWidget(self.btn_registra)
+
+        self.btn_pausa_audio = QPushButton("⏸ Pausa")
+        self.btn_pausa_audio.setFixedHeight(26)
+        self.btn_pausa_audio.setEnabled(False)
+        self.btn_pausa_audio.setToolTip("Mette in pausa o riprende la registrazione audio in corso")
+        self.btn_pausa_audio.clicked.connect(self.toggle_pausa_registrazione_audio)
+        layout_top.addWidget(self.btn_pausa_audio)
+
+        self.btn_stop_audio = QPushButton("■")
+        self.btn_stop_audio.setFixedHeight(26)
+        self.btn_stop_audio.setFixedWidth(28)
+        self.btn_stop_audio.setToolTip("Interrompe la registrazione o la riproduzione audio")
+        self.btn_stop_audio.clicked.connect(self.ferma_audio)
+        layout_top.addWidget(self.btn_stop_audio)
+
+        self.btn_play_audio = QPushButton("▶ Play")
+        self.btn_play_audio.setFixedHeight(26)
+        self.btn_play_audio.setToolTip("Riproduce la traccia audio registrata")
+        self.btn_play_audio.clicked.connect(self.avvia_riproduzione_audio)
+        layout_top.addWidget(self.btn_play_audio)
+
+        # Pulsante Salva con menu a tendina (disabilitato e sbiadito se non ci sono registrazioni)
+        self.btn_salva = QPushButton("💾 Salva")
+        self.btn_salva.setFixedHeight(26)
+        self.btn_salva.setToolTip("Salva la registrazione corrente (Audio, Sequenza comandi o Entrambi)")
+        self.btn_salva.setEnabled(False)
+
+        self.menu_salva = QMenu(self)
+
+        # Sottomenu Solo audio con selezione formati
+        self.menu_audio = self.menu_salva.addMenu("🎵 Solo audio")
+        self.menu_audio.setToolTip("Esporta la registrazione audio dei rintocchi nel formato desiderato")
+
+        self.azione_audio_dialog = self.menu_audio.addAction("📁 Scegli formato al salvataggio (MP3, MP4, WAV, ecc.)...")
+        self.azione_audio_dialog.triggered.connect(lambda: self.salva_solo_audio(None))
+        self.menu_audio.addSeparator()
+
+        self.azione_audio_mp3 = self.menu_audio.addAction("🎵 Salva come MP3 (.mp3)")
+        self.azione_audio_mp3.triggered.connect(lambda: self.salva_solo_audio(".mp3"))
+
+        self.azione_audio_mp4 = self.menu_audio.addAction("🎬 Salva come MP4 (.mp4)")
+        self.azione_audio_mp4.triggered.connect(lambda: self.salva_solo_audio(".mp4"))
+
+        self.azione_audio_wav = self.menu_audio.addAction("🎼 Salva come WAV (.wav)")
+        self.azione_audio_wav.triggered.connect(lambda: self.salva_solo_audio(".wav"))
+
+        self.azione_audio_ogg = self.menu_audio.addAction("🎶 Salva come OGG (.ogg)")
+        self.azione_audio_ogg.triggered.connect(lambda: self.salva_solo_audio(".ogg"))
+
+        self.azione_audio_flac = self.menu_audio.addAction("💿 Salva come FLAC (.flac)")
+        self.azione_audio_flac.triggered.connect(lambda: self.salva_solo_audio(".flac"))
+
+        self.azione_salva_sequenza = self.menu_salva.addAction("📜 Solo sequenza (.ebells)")
+        self.azione_salva_sequenza.setToolTip("Esporta il file sequenza dei comandi per muovere le campane (.ebells / .json)")
+        self.azione_salva_sequenza.triggered.connect(self.salva_solo_sequenza)
+
+        self.azione_salva_entrambi = self.menu_salva.addAction("📦 Entrambi (Sequenza + Audio)")
+        self.azione_salva_entrambi.setToolTip("Esporta sia la traccia audio (.mp3, .mp4, .wav...) che il file sequenza comandi (.ebells)")
+        self.azione_salva_entrambi.triggered.connect(self.salva_entrambi)
+
+        self.btn_salva.setMenu(self.menu_salva)
+        layout_top.addWidget(self.btn_salva)
 
         layout_top.addStretch()
         layout_root.addLayout(layout_top)
@@ -528,14 +672,22 @@ class MainWindow(QMainWindow):
                         margin: 4px 6px;
                     }
                 """
+            if hasattr(self, 'btn_file'):
+                self.btn_file.setStyleSheet(stile_btn_top)
             self.btn_impostazioni.setStyleSheet(stile_btn_top)
             self.btn_info.setStyleSheet(stile_btn_top)
+            if hasattr(self, 'menu_file'):
+                self.menu_file.setStyleSheet(stile_menu)
             self.menu_impostazioni.setStyleSheet(stile_menu)
             self.menu_info.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_carica_codice'):
                 self.menu_carica_codice.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_tema'):
                 self.menu_tema.setStyleSheet(stile_menu)
+            if hasattr(self, 'menu_salva'):
+                self.menu_salva.setStyleSheet(stile_menu)
+
+        self._aggiorna_stato_pulsanti_audio()
 
         if hasattr(self, 'label_titolo_destro'):
             self.label_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;" if tema_norm == "scuro" else "font-size: 11pt; color: #0f172a;")
@@ -742,6 +894,13 @@ class MainWindow(QMainWindow):
 
     def dispatch_comando(self, ig, cmd):
         """Inoltra la pressione di un pulsante alla campana simulata o via seriale."""
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            t_rel = self._tempo_registrazione_attuale()
+            self.sequenza_comandi_registrati.append({
+                "tempo": round(t_rel, 3),
+                "campana": ig,
+                "comando": cmd
+            })
         if self.is_offline:
             if self.stato_sgancio_simulato:
                 return
@@ -762,8 +921,8 @@ class MainWindow(QMainWindow):
                 'ampiezza': campana.A,
                 'stato': campana.stato
             }
-            if campana.suona_tocco and suono_battacchio:
-                suono_battacchio.play()
+            if campana.suona_tocco:
+                self.suona_tocco_campana(ic)
                 
         sganciato_int = 1 if self.stato_sgancio_simulato else 0
         self.aggiorna_stato_generale(stati_dict, sganciato_int)
@@ -789,6 +948,13 @@ class MainWindow(QMainWindow):
 
     def premi_pulsante_sgancio(self):
         """Gestisce il click sul pulsante di sgancio/riaggancio."""
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            t_rel = self._tempo_registrazione_attuale()
+            self.sequenza_comandi_registrati.append({
+                "tempo": round(t_rel, 3),
+                "campana": 0,
+                "comando": "SGANCIOTOGGLE"
+            })
         if not self.is_offline:
             if self.serial_thread:
                 self.serial_thread.send_cmd(0, "SGANCIOTOGGLE")
@@ -813,6 +979,836 @@ class MainWindow(QMainWindow):
                     campana.gia_destro = False
                     campana.gia_sinistro = False
 
+    # ------------------------------------------------------------------
+    # GESTIONE REGISTRAZIONE E RIPRODUZIONE AUDIO CAMPANE
+    # ------------------------------------------------------------------
+    def _tempo_registrazione_attuale(self):
+        """Restituisce il tempo registrato accumulato fino all'istante corrente escludendo i periodi di pausa."""
+        tempo_acc = getattr(self, 'tempo_registrazione_accumulato', 0.0)
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            tempo_acc += max(0.0, time.time() - getattr(self, 'tempo_ultimo_avvio_rec', time.time()))
+        return tempo_acc
+
+    def suona_tocco_campana(self, id_campana=0):
+        """Riproduce il suono del tocco della campana e registra l'evento se la registrazione è attiva e non in pausa."""
+        if suono_battacchio:
+            suono_battacchio.play()
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            t_rel = self._tempo_registrazione_attuale()
+            self.eventi_audio_registrati.append((t_rel, id_campana))
+
+    def _on_tocco_seriale(self, id_campana):
+        """Intercetta il tocco inviato da Arduino via seriale durante la registrazione."""
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            t_rel = self._tempo_registrazione_attuale()
+            self.eventi_audio_registrati.append((t_rel, id_campana))
+
+    def avvia_registrazione_audio(self):
+        """Avvia una nuova registrazione audio e della sequenza di segnali delle campane."""
+        # Se è presente una registrazione precedente non ancora salvata, mostra il pop-up di avviso
+        has_reg_precedente = bool(getattr(self, 'traccia_audio_registrata', None) or getattr(self, 'traccia_sequenza_registrata', None))
+        if getattr(self, 'registrazione_non_salvata', False) and has_reg_precedente:
+            box = QMessageBox(self)
+            box.setWindowTitle("Registrazione Non Salvata")
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setText("<b>Attenzione:</b> È presente una registrazione non ancora salvata.")
+            box.setInformativeText(
+                "Nel caso in cui non salvassi, la registrazione precedente andrà persa "
+                "e ne verrà avviata una nuova da capo.\n\n"
+                "Vuoi procedere comunque?"
+            )
+            btn_rec = box.addButton("Registra", QMessageBox.ButtonRole.AcceptRole)
+            btn_annulla = box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(btn_annulla)
+            box.exec()
+
+            if box.clickedButton() != btn_rec:
+                return  # L'utente ha cliccato "Annulla": non sovrascrivere nulla
+
+        if getattr(self, 'is_riproduzione_audio_attiva', False):
+            self.ferma_riproduzione_audio()
+        if getattr(self, 'is_riproduzione_sequenza_attiva', False):
+            self.ferma_riproduzione_sequenza()
+
+        self.is_registrazione_audio_attiva = True
+        self.is_registrazione_in_pausa = False
+        self.tempo_registrazione_accumulato = 0.0
+        self.tempo_ultimo_avvio_rec = time.time()
+        self.tempo_inizio_registrazione = self.tempo_ultimo_avvio_rec
+        self.eventi_audio_registrati = []
+        self.sequenza_comandi_registrati = []
+        self.traccia_audio_registrata = []
+        self.traccia_sequenza_registrata = []
+        self.registrazione_non_salvata = False
+        self._aggiorna_stato_pulsanti_audio()
+
+    def toggle_pausa_registrazione_audio(self):
+        """Mette in pausa o riprende la registrazione audio in corso."""
+        if not getattr(self, 'is_registrazione_audio_attiva', False):
+            return
+
+        if not self.is_registrazione_in_pausa:
+            # Mette in pausa: accumula il tempo trascorso finora
+            self.tempo_registrazione_accumulato += max(0.0, time.time() - self.tempo_ultimo_avvio_rec)
+            self.is_registrazione_in_pausa = True
+        else:
+            # Riprende la registrazione
+            self.tempo_ultimo_avvio_rec = time.time()
+            self.is_registrazione_in_pausa = False
+
+        self._aggiorna_stato_pulsanti_audio()
+
+    def ferma_audio(self):
+        """Ferma la registrazione, la riproduzione audio e la riproduzione sequenza attive."""
+        stoppato = False
+        if getattr(self, 'is_registrazione_audio_attiva', False):
+            self.ferma_registrazione_audio()
+            stoppato = True
+        if getattr(self, 'is_riproduzione_audio_attiva', False):
+            self.ferma_riproduzione_audio()
+            stoppato = True
+        if getattr(self, 'is_riproduzione_sequenza_attiva', False):
+            self.ferma_riproduzione_sequenza()
+            stoppato = True
+        if not stoppato:
+            self._aggiorna_stato_pulsanti_audio()
+
+    def ferma_registrazione_audio(self):
+        """Interrompe la registrazione e memorizza la sequenza di rintocchi e comandi con la durata."""
+        if not getattr(self, 'is_registrazione_in_pausa', False):
+            self.tempo_registrazione_accumulato += max(0.0, time.time() - self.tempo_ultimo_avvio_rec)
+
+        self.is_registrazione_audio_attiva = False
+        self.is_registrazione_in_pausa = False
+        self.durata_traccia_registrata = max(0.1, self.tempo_registrazione_accumulato)
+        self.traccia_audio_registrata = list(self.eventi_audio_registrati)
+        self.traccia_sequenza_registrata = list(self.sequenza_comandi_registrati)
+        self.registrazione_non_salvata = bool(self.traccia_audio_registrata or self.traccia_sequenza_registrata)
+        self._aggiorna_stato_pulsanti_audio()
+
+    def avvia_riproduzione_audio(self):
+        """Riproduce la traccia audio precedentemente registrata rispettando gli istanti di tocco."""
+        if getattr(self, 'is_registrazione_audio_attiva', False):
+            self.ferma_registrazione_audio()
+
+        if not getattr(self, 'traccia_audio_registrata', None):
+            QMessageBox.information(
+                self,
+                "Nessuna Traccia Registrata",
+                "Non è presente alcuna traccia audio registrata.\n\n"
+                "1. Premi '🔴 Registra' per avviare la registrazione.\n"
+                "2. Fai oscillare e suonare le campane.\n"
+                "3. Premi '■' (Stop) per arrestare la registrazione.\n"
+                "4. Premi '▶ Play' per riascoltare la traccia audio registrata."
+            )
+            return
+
+        self.is_riproduzione_audio_attiva = True
+        self.tempo_inizio_riproduzione = time.time()
+        self.indice_prossimo_evento_play = 0
+
+        if self.timer_riproduzione_audio is None:
+            self.timer_riproduzione_audio = QTimer(self)
+            self.timer_riproduzione_audio.timeout.connect(self._tick_riproduzione_audio)
+        self.timer_riproduzione_audio.start(10)
+        self._aggiorna_stato_pulsanti_audio()
+
+    def _tick_riproduzione_audio(self):
+        """Metronomo ad alta risoluzione (10ms) per riprodurre fedelmente la traccia registrata."""
+        if not getattr(self, 'is_riproduzione_audio_attiva', False):
+            return
+
+        t_trascorso = time.time() - self.tempo_inizio_riproduzione
+
+        while (self.indice_prossimo_evento_play < len(self.traccia_audio_registrata) and
+               self.traccia_audio_registrata[self.indice_prossimo_evento_play][0] <= t_trascorso):
+            t_ev, id_c = self.traccia_audio_registrata[self.indice_prossimo_evento_play]
+            if suono_battacchio:
+                suono_battacchio.play()
+            self.indice_prossimo_evento_play += 1
+
+        if (t_trascorso >= self.durata_traccia_registrata and 
+            self.indice_prossimo_evento_play >= len(self.traccia_audio_registrata)):
+            self.ferma_riproduzione_audio()
+
+    def ferma_riproduzione_audio(self):
+        """Interrompe la riproduzione audio in corso."""
+        self.is_riproduzione_audio_attiva = False
+        if hasattr(self, 'timer_riproduzione_audio') and self.timer_riproduzione_audio is not None:
+            self.timer_riproduzione_audio.stop()
+        self._aggiorna_stato_pulsanti_audio()
+
+    # ------------------------------------------------------------------
+    # SALVATAGGIO REGISTRAZIONI (AUDIO, SEQUENZA, ENTRAMBI)
+    # ------------------------------------------------------------------
+    def salva_solo_audio(self, formato_desiderato=None):
+        """Esporta la traccia audio registrata nel formato selezionato dall'utente (MP3, MP4, WAV, OGG, FLAC)."""
+        if not getattr(self, 'traccia_audio_registrata', None) and not getattr(self, 'eventi_audio_registrati', None):
+            QMessageBox.warning(self, "Nessun Audio", "Non ci sono rintocchi audio registrati da salvare.")
+            return
+
+        eventi = self.traccia_audio_registrata if self.traccia_audio_registrata else self.eventi_audio_registrati
+        durata = getattr(self, 'durata_traccia_registrata', 5.0)
+
+        # Mappatura filtri e formati supportati
+        filtri_dict = {
+            ".mp3": "File Audio MP3 (*.mp3)",
+            ".mp4": "File Multimediale MP4 (*.mp4)",
+            ".wav": "File Audio WAV (*.wav)",
+            ".m4a": "File Audio M4A (*.m4a)",
+            ".ogg": "File Audio OGG (*.ogg)",
+            ".flac": "File Audio Lossless FLAC (*.flac)"
+        }
+
+        lista_filtri = [
+            "File Audio MP3 (*.mp3)",
+            "File Multimediale MP4 (*.mp4)",
+            "File Audio WAV (*.wav)",
+            "File Audio M4A (*.m4a)",
+            "File Audio OGG (*.ogg)",
+            "File Audio Lossless FLAC (*.flac)",
+            "Tutti i file (*.*)"
+        ]
+        stringa_filtri = ";;".join(lista_filtri)
+
+        ext_default = formato_desiderato.lower() if (formato_desiderato and formato_desiderato.startswith(".")) else ".mp3"
+        filtro_iniziale = filtri_dict.get(ext_default, lista_filtri[0])
+
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        nome_default = f"campane_audio_{timestamp}{ext_default}"
+
+        percorso, filtro_selezionato = QFileDialog.getSaveFileName(
+            self,
+            "Salva Registrazione Audio (Scegli formato: MP3, MP4, WAV, ecc.)",
+            os.path.join(BASE_DIR, nome_default),
+            stringa_filtri,
+            filtro_iniziale
+        )
+        if not percorso:
+            return
+
+        # Ricava o applica l'estensione scelta
+        est_inserita = os.path.splitext(percorso)[1].lower()
+        if not est_inserita:
+            if "(*.mp3)" in filtro_selezionato:
+                percorso += ".mp3"
+            elif "(*.mp4)" in filtro_selezionato:
+                percorso += ".mp4"
+            elif "(*.wav)" in filtro_selezionato:
+                percorso += ".wav"
+            elif "(*.m4a)" in filtro_selezionato:
+                percorso += ".m4a"
+            elif "(*.ogg)" in filtro_selezionato:
+                percorso += ".ogg"
+            elif "(*.flac)" in filtro_selezionato:
+                percorso += ".flac"
+            else:
+                percorso += ext_default
+
+        try:
+            esporta_traccia_audio(
+                percorso,
+                eventi,
+                durata,
+                config_campane=config.CAMPANE_CONFIG,
+                default_freqs=NOTE_FREQUENZE_DEFAULT
+            )
+            self.registrazione_non_salvata = False
+            formato_txt = os.path.splitext(percorso)[1].upper().replace(".", "")
+            QMessageBox.information(
+                self,
+                "Audio Salvato",
+                f"Traccia audio [{formato_txt}] esportata con successo!\n\n"
+                f"File: {os.path.basename(percorso)}\n"
+                f"Percorso: {percorso}\n"
+                f"Durata: {durata:.1f} s | Rintocchi registrati: {len(eventi)}"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare il file audio:\n{e}")
+
+    def salva_solo_sequenza(self):
+        """Esporta la sequenza di segnali e comandi per muovere le campane (.ebells / .json)."""
+        has_comandi = bool(getattr(self, 'traccia_sequenza_registrata', None))
+        has_audio = bool(getattr(self, 'traccia_audio_registrata', None))
+        if not has_comandi and not has_audio:
+            QMessageBox.warning(self, "Nessuna Sequenza", "Non ci sono dati di sequenza registrati da salvare.")
+            return
+
+        comandi = getattr(self, 'traccia_sequenza_registrata', [])
+        audio = getattr(self, 'traccia_audio_registrata', [])
+        durata = getattr(self, 'durata_traccia_registrata', 5.0)
+
+        nome_default = f"sequenza_campane_{datetime.now().strftime('%Y%m%d_%H%M%S')}.ebells"
+        percorso, _ = QFileDialog.getSaveFileName(
+            self,
+            "Salva Sequenza Movimento Campane (.ebells o .json)",
+            os.path.join(BASE_DIR, nome_default),
+            "File Sequenza EBells (*.ebells);;File JSON (*.json);;Tutti i file (*.*)"
+        )
+        if not percorso:
+            return
+
+        try:
+            esporta_file_sequenza(
+                percorso,
+                durata,
+                eventi_comandi=comandi,
+                eventi_audio=audio,
+                num_campane=len(config.CAMPANE_CONFIG),
+                meta_extra={
+                    "nomi_campane": [c.get("nome", f"Campana {i+1}") for i, c in enumerate(config.CAMPANE_CONFIG)],
+                    "frequenze_hz": [c.get("freq_hz", 0) for c in config.CAMPANE_CONFIG]
+                }
+            )
+            self.registrazione_non_salvata = False
+            QMessageBox.information(
+                self,
+                "Sequenza Salvata",
+                f"Sequenza di controllo salvata con successo!\n\n"
+                f"File: {os.path.basename(percorso)}\n"
+                f"Percorso: {percorso}\n"
+                f"Durata: {durata:.1f} s | Segnali movimento: {len(comandi)} | Rintocchi: {len(audio)}\n\n"
+                "Questo file potrà essere riletto dal programma per comandare il movimento fisico delle campane."
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare il file di sequenza:\n{e}")
+
+    def salva_entrambi(self):
+        """Esporta sia la traccia audio (nel formato scelto: MP3, MP4, WAV, ecc.) sia il file sequenza comandi (.ebells)."""
+        has_comandi = bool(getattr(self, 'traccia_sequenza_registrata', None))
+        has_audio = bool(getattr(self, 'traccia_audio_registrata', None))
+        if not has_comandi and not has_audio:
+            QMessageBox.warning(self, "Nessun Dato", "Non ci sono registrazioni disponibili da salvare.")
+            return
+
+        comandi = getattr(self, 'traccia_sequenza_registrata', [])
+        audio = getattr(self, 'traccia_audio_registrata', [])
+        durata = getattr(self, 'durata_traccia_registrata', 5.0)
+
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        nome_base = f"campanile_registrazione_{timestamp}"
+
+        filtri_entrambi = (
+            "Registrazione Completa con Audio MP3 (*.mp3);;"
+            "Registrazione Completa con Audio MP4 (*.mp4);;"
+            "Registrazione Completa con Audio WAV (*.wav);;"
+            "Registrazione Completa con Audio OGG (*.ogg);;"
+            "Registrazione Completa con Audio FLAC (*.flac);;"
+            "Tutti i file (*.*)"
+        )
+
+        percorso_scelto, filtro_sel = QFileDialog.getSaveFileName(
+            self,
+            "Salva Audio e Sequenza (Scegli formato audio)",
+            os.path.join(BASE_DIR, nome_base + ".mp3"),
+            filtri_entrambi,
+            "Registrazione Completa con Audio MP3 (*.mp3)"
+        )
+        if not percorso_scelto:
+            return
+
+        # Ricava radice ed estensione audio
+        radice, est = os.path.splitext(percorso_scelto)
+        est_audio = est.lower()
+        if not est_audio or est_audio not in [".mp3", ".mp4", ".wav", ".ogg", ".flac", ".m4a"]:
+            if "(*.mp3)" in filtro_sel:
+                est_audio = ".mp3"
+            elif "(*.mp4)" in filtro_sel:
+                est_audio = ".mp4"
+            elif "(*.wav)" in filtro_sel:
+                est_audio = ".wav"
+            elif "(*.ogg)" in filtro_sel:
+                est_audio = ".ogg"
+            elif "(*.flac)" in filtro_sel:
+                est_audio = ".flac"
+            else:
+                est_audio = ".mp3"
+
+        percorso_audio = radice + est_audio
+        percorso_seq = radice + ".ebells"
+
+        errori = []
+        try:
+            esporta_traccia_audio(
+                percorso_audio,
+                audio,
+                durata,
+                config_campane=config.CAMPANE_CONFIG,
+                default_freqs=NOTE_FREQUENZE_DEFAULT
+            )
+        except Exception as e:
+            errori.append(f"Audio: {e}")
+
+        try:
+            esporta_file_sequenza(
+                percorso_seq,
+                durata,
+                eventi_comandi=comandi,
+                eventi_audio=audio,
+                num_campane=len(config.CAMPANE_CONFIG),
+                meta_extra={
+                    "nomi_campane": [c.get("nome", f"Campana {i+1}") for i, c in enumerate(config.CAMPANE_CONFIG)],
+                    "frequenze_hz": [c.get("freq_hz", 0) for c in config.CAMPANE_CONFIG]
+                }
+            )
+        except Exception as e:
+            errori.append(f"Sequenza: {e}")
+
+        if errori:
+            QMessageBox.warning(
+                self,
+                "Salvataggio Parziale",
+                "Si sono verificati alcuni errori durante il salvataggio:\n" + "\n".join(errori)
+            )
+        else:
+            self.registrazione_non_salvata = False
+            QMessageBox.information(
+                self,
+                "Registrazioni Salvate",
+                f"Audio e Sequenza esportati con successo!\n\n"
+                f"1. Traccia audio [{est_audio.upper()}]: {os.path.basename(percorso_audio)}\n"
+                f"2. File sequenza: {os.path.basename(percorso_seq)}\n"
+                f"Cartella: {os.path.dirname(percorso_audio)}\n\n"
+                f"Durata: {durata:.1f} s | Rintocchi: {len(audio)} | Segnali movimento: {len(comandi)}"
+            )
+
+    # ------------------------------------------------------------------
+    # RIPRODUZIONE SEQUENZA DI COMANDI MOVIMENTO CAMPANE
+    # ------------------------------------------------------------------
+    def riproduci_sequenza_comandi(self, lista_comandi, durata_totale=None):
+        """Riproduce nel tempo la sequenza di segnali registrati per MUOVERE le campane."""
+        if not lista_comandi:
+            return
+        self.is_riproduzione_sequenza_attiva = True
+        self.tempo_inizio_riproduzione_seq = time.time()
+        self.comandi_seq_in_corso = list(lista_comandi)
+        self.indice_prossimo_comando_play = 0
+        self.durata_seq_in_corso = durata_totale if durata_totale else (lista_comandi[-1].get("tempo", 1.0) + 1.0)
+
+        if not hasattr(self, 'timer_riproduzione_sequenza') or self.timer_riproduzione_sequenza is None:
+            self.timer_riproduzione_sequenza = QTimer(self)
+            self.timer_riproduzione_sequenza.timeout.connect(self._tick_riproduzione_sequenza)
+        self.timer_riproduzione_sequenza.start(10)
+
+    def _tick_riproduzione_sequenza(self):
+        """Emette i comandi di controllo agli intervalli registrati per muovere le campane."""
+        if not getattr(self, 'is_riproduzione_sequenza_attiva', False):
+            return
+        t_trascorso = time.time() - self.tempo_inizio_riproduzione_seq
+        while (self.indice_prossimo_comando_play < len(self.comandi_seq_in_corso) and
+               self.comandi_seq_in_corso[self.indice_prossimo_comando_play].get("tempo", 0.0) <= t_trascorso):
+            cmd_info = self.comandi_seq_in_corso[self.indice_prossimo_comando_play]
+            ig = cmd_info.get("campana", 0)
+            cmd = cmd_info.get("comando", "P1")
+            if cmd == "SGANCIOTOGGLE":
+                self.premi_pulsante_sgancio()
+            else:
+                self.dispatch_comando(ig, cmd)
+            self.indice_prossimo_comando_play += 1
+
+        if (t_trascorso >= self.durata_seq_in_corso and
+            self.indice_prossimo_comando_play >= len(self.comandi_seq_in_corso)):
+            self.ferma_riproduzione_sequenza()
+
+    def ferma_riproduzione_sequenza(self):
+        """Interrompe la riproduzione attiva della sequenza di comandi e arresta tutte le campane."""
+        self.is_riproduzione_sequenza_attiva = False
+        if hasattr(self, 'timer_riproduzione_sequenza') and self.timer_riproduzione_sequenza is not None:
+            self.timer_riproduzione_sequenza.stop()
+        self.arresta_e_sgancia_tutte_campane()
+
+    def arresta_e_sgancia_tutte_campane(self):
+        """Arresta immediatamente tutte le campane e azzera il moto (sgancio completo a riposo)."""
+        if self.is_offline:
+            self.stato_sgancio_simulato = False
+            self.aggiorna_led_sgancio(False)
+            stati_azzerati = {}
+            for ic, campana in self.campane_simulate.items():
+                campana.fase_operativa = SPINTA
+                campana.stato = RIPOSO
+                campana.A = campana.cfg.get("aIniziale", 0.0)
+                campana.fase_angolare = -math.pi / 2.0
+                campana.theta = 0.0
+                campana.theta_prec = 0.0
+                campana.vel_theta = 0.0
+                campana.step_attuale = 0.0
+                campana.step_target = 0
+                campana.theta_reale = 0.0
+                campana.lato_bicchiere = 1
+                campana.concerto_passato_zero = False
+                campana.gia_destro = False
+                campana.gia_sinistro = False
+                campana.suona_tocco = False
+                stati_azzerati[ic] = {
+                    'theta': 0.0,
+                    'theta_reale': 0.0,
+                    'ampiezza': 0.0,
+                    'stato': RIPOSO
+                }
+            self.aggiorna_stato_generale(stati_azzerati, 0)
+        else:
+            if self.serial_thread:
+                self.serial_thread.send_cmd(0, "SGANCIOTOGGLE")
+
+    def _aggiorna_stato_pulsanti_audio(self):
+        """Aggiorna testo, stili grafici e stato attivo/disattivo/sbiadito dei pulsanti."""
+        if not hasattr(self, 'btn_registra') or not hasattr(self, 'btn_stop_audio') or not hasattr(self, 'btn_play_audio'):
+            return
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        is_rec = getattr(self, 'is_registrazione_audio_attiva', False)
+        is_pausa = getattr(self, 'is_registrazione_in_pausa', False)
+        is_play = getattr(self, 'is_riproduzione_audio_attiva', False)
+        has_reg = bool(getattr(self, 'traccia_audio_registrata', None) or getattr(self, 'traccia_sequenza_registrata', None))
+
+        # 1. Pulsante Registra
+        if is_rec:
+            if is_pausa:
+                self.btn_registra.setText("🔴 In pausa...")
+            else:
+                self.btn_registra.setText("🔴 Registrando...")
+            if is_scuro:
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #450a0a;
+                        color: #fca5a5;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1.5px solid #ef4444;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #7f1d1d;
+                        border-color: #f87171;
+                    }
+                """)
+            else:
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #fee2e2;
+                        color: #b91c1c;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1.5px solid #ef4444;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #fecaca;
+                        border-color: #dc2626;
+                    }
+                """)
+        else:
+            self.btn_registra.setText("🔴 Registra")
+            if is_scuro:
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1e293b;
+                        color: #f8fafc;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #475569;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #334155;
+                        border-color: #64748b;
+                    }
+                """)
+            else:
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #f1f5f9;
+                        color: #334155;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #e2e8f0;
+                        border-color: #94a3b8;
+                    }
+                """)
+
+        # 2. Pulsante Pausa / Riprendi registrazione
+        if hasattr(self, 'btn_pausa_audio'):
+            if is_rec:
+                self.btn_pausa_audio.setEnabled(True)
+                if is_pausa:
+                    self.btn_pausa_audio.setText("▶ Riprendi")
+                    self.btn_pausa_audio.setToolTip("Riprende la registrazione audio dal punto in cui è stata fermata")
+                    if is_scuro:
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #b45309;
+                                color: #ffffff;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1.5px solid #d97706;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #d97706;
+                            }
+                        """)
+                    else:
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #f59e0b;
+                                color: #ffffff;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1.5px solid #d97706;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #d97706;
+                            }
+                        """)
+                else:
+                    self.btn_pausa_audio.setText("⏸ Pausa")
+                    self.btn_pausa_audio.setToolTip("Mette in pausa la registrazione audio in corso")
+                    if is_scuro:
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #1e293b;
+                                color: #f8fafc;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1px solid #475569;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #334155;
+                                border-color: #f59e0b;
+                                color: #fbbf24;
+                            }
+                        """)
+                    else:
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #f1f5f9;
+                                color: #334155;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1px solid #cbd5e1;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #fef3c7;
+                                border-color: #f59e0b;
+                                color: #b45309;
+                            }
+                        """)
+            else:
+                self.btn_pausa_audio.setEnabled(False)
+                self.btn_pausa_audio.setText("⏸ Pausa")
+                self.btn_pausa_audio.setToolTip("Mette in pausa o riprende la registrazione audio")
+                if is_scuro:
+                    self.btn_pausa_audio.setStyleSheet("""
+                        QPushButton {
+                            background-color: #1e293b;
+                            color: #64748b;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #334155;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+                else:
+                    self.btn_pausa_audio.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f8fafc;
+                            color: #94a3b8;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #e2e8f0;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+
+        # 3. Pulsante Stop (quadratino rosso)
+        if is_scuro:
+            self.btn_stop_audio.setStyleSheet("""
+                QPushButton {
+                    background-color: #1e293b;
+                    color: #ef4444;
+                    font-weight: bold;
+                    font-size: 11pt;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    padding: 0px;
+                }
+                QPushButton:hover {
+                    background-color: #334155;
+                    border-color: #ef4444;
+                    color: #f87171;
+                }
+            """)
+        else:
+            self.btn_stop_audio.setStyleSheet("""
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #dc2626;
+                    font-weight: bold;
+                    font-size: 11pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 0px;
+                }
+                QPushButton:hover {
+                    background-color: #fee2e2;
+                    border-color: #ef4444;
+                    color: #b91c1c;
+                }
+            """)
+
+        # 3. Pulsante Play (freccia verde con etichetta Play)
+        if is_play:
+            self.btn_play_audio.setText("▶ In riproduzione...")
+            if is_scuro:
+                self.btn_play_audio.setStyleSheet("""
+                    QPushButton {
+                        background-color: #052e16;
+                        color: #86efac;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1.5px solid #22c55e;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #14532d;
+                    }
+                """)
+            else:
+                self.btn_play_audio.setStyleSheet("""
+                    QPushButton {
+                        background-color: #dcfce7;
+                        color: #15803d;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1.5px solid #22c55e;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #bbf7d0;
+                    }
+                """)
+        else:
+            self.btn_play_audio.setText("▶ Play")
+            if is_scuro:
+                self.btn_play_audio.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1e293b;
+                        color: #4ade80;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #475569;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #334155;
+                        border-color: #22c55e;
+                        color: #86efac;
+                    }
+                """)
+            else:
+                self.btn_play_audio.setStyleSheet("""
+                    QPushButton {
+                        background-color: #f1f5f9;
+                        color: #16a34a;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #dcfce7;
+                        border-color: #22c55e;
+                        color: #15803d;
+                    }
+                """)
+
+        # 4. Pulsante Salva (inattivo e sbiadito se nessuna registrazione; attivo e nitido se presente)
+        if hasattr(self, 'btn_salva'):
+            salva_abilitato = (has_reg and not is_rec)
+            self.btn_salva.setEnabled(salva_abilitato)
+
+            if not salva_abilitato:
+                # Aspetto inattivo e sbiadito
+                if is_scuro:
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #0f172a;
+                            color: #475569;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #334155;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+                else:
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f8fafc;
+                            color: #94a3b8;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #e2e8f0;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+            else:
+                # Aspetto attivo e nitido
+                if is_scuro:
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #1e293b;
+                            color: #f8fafc;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #475569;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #334155;
+                            border-color: #64748b;
+                        }
+                    """)
+                else:
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f1f5f9;
+                            color: #0f172a;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #e2e8f0;
+                            border-color: #94a3b8;
+                        }
+                    """)
+
     def connetti_seriale(self, port):
         """Tenta di aprire la connessione seriale con Arduino sulla porta indicata."""
         for tentativo in range(3):
@@ -821,6 +1817,7 @@ class MainWindow(QMainWindow):
                 self.serial_thread.data_received.connect(self.aggiorna_stato_generale)
                 self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
                 self.serial_thread.connection_lost.connect(self.attiva_modalita_offline)
+                self.serial_thread.tocco_received.connect(self._on_tocco_seriale)
                 self.serial_thread.start()
                 self.setWindowTitle(f"EBells26 - Connesso ({port})")
                 self.is_offline = False
@@ -1344,6 +2341,29 @@ class MainWindow(QMainWindow):
             titolo = os.path.splitext(nome_file)[0]
             self.mostra_documento_md(nome_file, titolo, percorso_diretto=percorso)
 
+    def apri_file_registrazione(self):
+        """Apre un file di registrazione (.wav, .mp3, .ebells, .json) e avvia la finestra di riproduzione/esecuzione."""
+        percorso, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri Registrazione o Sequenza",
+            BASE_DIR,
+            "Tutti i file supportati (*.ebells *.json *.wav *.mp3 *.mp4 *.m4a *.ogg *.flac);;File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac);;File Sequenza EBells (*.ebells *.json);;Tutti i file (*.*)"
+        )
+        if not percorso or not os.path.isfile(percorso):
+            return
+
+        if hasattr(self, 'dialog_player') and self.dialog_player is not None and self.dialog_player.isVisible():
+            self.dialog_player.close()
+
+        self.dialog_player = DialogPlayerRegistrazione(
+            percorso_file=percorso,
+            dispatch_comando_callback=self.dispatch_comando,
+            suona_tocco_callback=self.suona_tocco_campana,
+            arresta_campane_callback=self.arresta_e_sgancia_tutte_campane,
+            parent=self
+        )
+        self.dialog_player.show()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.riorganizza_griglia_campane()
@@ -1363,10 +2383,16 @@ class MainWindow(QMainWindow):
             self.dialog_aggiungi_campana.close()
         if hasattr(self, 'dialog_riordina_campane') and self.dialog_riordina_campane:
             self.dialog_riordina_campane.close()
+        if hasattr(self, 'dialog_player') and self.dialog_player and self.dialog_player.isVisible():
+            self.dialog_player.close()
         if hasattr(self, 'dialogs_documentazione'):
             for d in self.dialogs_documentazione.values():
                 if d:
                     d.close()
+        if hasattr(self, 'timer_riproduzione_audio') and self.timer_riproduzione_audio is not None and self.timer_riproduzione_audio.isActive():
+            self.timer_riproduzione_audio.stop()
+        if hasattr(self, 'timer_riproduzione_sequenza') and self.timer_riproduzione_sequenza is not None and self.timer_riproduzione_sequenza.isActive():
+            self.timer_riproduzione_sequenza.stop()
         if hasattr(self, 'build_exe_thread') and self.build_exe_thread is not None and self.build_exe_thread.isRunning():
             self.build_exe_thread.annulla()
             self.build_exe_thread.wait(1000)

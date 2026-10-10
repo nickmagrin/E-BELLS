@@ -11,6 +11,7 @@ class SerialThread(QThread):
     data_received = pyqtSignal(dict, int)
     num_campanes_received = pyqtSignal(int)
     connection_lost = pyqtSignal(str)
+    tocco_received = pyqtSignal(int)
 
     def __init__(self, port, baudrate=115200):
         super().__init__()
@@ -91,8 +92,10 @@ class SerialThread(QThread):
 
             elif msg_type == MSG_TOCCO:
                 if len(payload) >= 1:
+                    id_campana = int(payload[0])
                     if suono_battacchio:
                         suono_battacchio.play()
+                    self.tocco_received.emit(id_campana)
 
             elif msg_type == MSG_CONFIG:
                 if len(payload) >= 1:

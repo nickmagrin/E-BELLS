@@ -9,6 +9,7 @@ from ui.dialogs.control_panel import PannelloParametriCampanaWidget, FinestraPan
 from ui.dialogs.bell_manager import DialogModificaNomeCampana, DialogRiordinaCampane, DialogAggiungiCampana
 from ui.dialogs.wiring_dialog import PannelloCablaggioCampanaWidget, DialogConfigurazioneCablaggio
 from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown
+from ui.dialogs.player_dialog import DialogPlayerRegistrazione
 
 __all__ = [
     "DialogCaricamento",
@@ -22,4 +23,5 @@ __all__ = [
     "PannelloCablaggioCampanaWidget",
     "DialogConfigurazioneCablaggio",
     "DialogVisualizzaMarkdown",
+    "DialogPlayerRegistrazione",
 ]

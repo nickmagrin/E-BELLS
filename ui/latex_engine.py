@@ -79,15 +79,7 @@ def converti_contenuto_latex(expr, is_block=False):
             break
         num_c = converti_contenuto_latex(num, is_block=is_block)
         den_c = converti_contenuto_latex(den, is_block=is_block)
-        if is_block:
-            frac_html = (
-                f'<table style="display:inline-table; border-collapse:collapse; vertical-align:middle; text-align:center; margin:0 4px;" border="0" cellpadding="0" cellspacing="0">'
-                f'<tr><td align="center" style="border-bottom:1.5px solid #334155; padding:1px 4px; font-size:0.95em;">{num_c}</td></tr>'
-                f'<tr><td align="center" style="padding:1px 4px; font-size:0.95em;">{den_c}</td></tr>'
-                f'</table>'
-            )
-        else:
-            frac_html = f"<sup>{num_c}</sup>&frasl;<sub>{den_c}</sub>"
+        frac_html = f"<sup>{num_c}</sup>&frasl;<sub>{den_c}</sub>"
         expr = expr[:idx] + frac_html + expr[end_den:]
 
     while r"\sqrt" in expr:
@@ -179,7 +171,7 @@ def render_block_math_html(formula_raw, tema=None):
     return (
         '<div align="center" style="margin: 14px 0;">'
         f'<table border="0" cellpadding="8" cellspacing="0" style="background-color: {bg_t}; border: 1.5px solid {bd_t}; border-left: 5px solid {bl_t}; border-radius: 6px; margin: 10px auto;">'
-        '<tr><td align="center">'
+        '<tr><td align="center" style="white-space: nowrap;">'
         f'<font face="Cambria Math, STIX Two Math, Latin Modern Math, Times New Roman, serif" size="+1" color="{fg_t}"><b>{formula_html}</b></font>'
         '</td></tr>'
         '</table>'
