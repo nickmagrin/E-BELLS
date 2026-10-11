@@ -41,12 +41,13 @@ La barra in alto contiene i menu principali di sistema e l'intero banco di coman
 graph LR
     A[Barra Superiore] --> B[⚙ Impostazioni]
     A --> C[📁 File]
-    A --> D[ℹ Info]
+    A --> D[Info]
     A --> E[Registrazione Audio & Sequenze]
     E --> F[🔴 Registra]
     E --> G[⏸ Pausa / ▶ Riprendi]
     E --> H[■ Stop]
     E --> I[▶ Play]
+    E --> L[🎵 Muto]
     E --> J[💾 Salva]
     A --> K[❓ Guida]
 ```
@@ -69,7 +70,7 @@ Fornisce l'accesso a tutte le configurazioni tecniche ed elettroniche:
 
 ---
 
-### ℹ Menu "Info"
+### Menu "Info"
 * **Manuale / Documentazione**: apre il visualizzatore integrato con la spiegazione del progetto, provvisto di casella di ricerca parole, contatore e regolazione zoom.
 * **Codice**: apre le note tecniche sul firmware.
 * **Cablaggio**: mostra la tabella dei collegamenti elettrici tra Arduino, relè e sensori.
@@ -103,6 +104,15 @@ Fornisce l'accesso a tutte le configurazioni tecniche ed elettroniche:
 
 ### ▶ Pulsante "Play"
 * Riproduce fedelmente la registrazione appena effettuata attraverso gli altoparlanti del computer, rispettando gli esatti intervalli temporali dei rintocchi.
+
+---
+
+### 🎵 Pulsante "Muto / Audio" (Nota musicale)
+* **Cosa fa**: attiva o disattiva l'uscita sonora durante l'esecuzione del programma:
+  * Quando l'audio è **attivo** (simbolo `🎵`), ogni tocco e rintocco viene riprodotto normalmente attraverso gli altoparlanti.
+  * Quando viene premuto (simbolo `🎵 ✕`), l'audio viene silenziato (*Muto*).
+  * Premendolo nuovamente, il suono torna immediatamente a sentirsi.
+* **Funzionalità invariate**: anche quando il suono è silenziato, **tutte le altre funzionalità continuano a operare normalmente**: la simulazione fisica del moto delle campane, la ricezione dei segnali seriali da Arduino e la registrazione dei dati/rintocchi proseguono regolarmente.
 
 ---
 

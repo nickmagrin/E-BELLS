@@ -3,7 +3,7 @@ import struct
 import serial
 from PyQt6.QtCore import QThread, pyqtSignal
 from core.config import (
-    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, suono_battacchio
+    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG
 )
 
 class SerialThread(QThread):
@@ -93,8 +93,6 @@ class SerialThread(QThread):
             elif msg_type == MSG_TOCCO:
                 if len(payload) >= 1:
                     id_campana = int(payload[0])
-                    if suono_battacchio:
-                        suono_battacchio.play()
                     self.tocco_received.emit(id_campana)
 
             elif msg_type == MSG_CONFIG:

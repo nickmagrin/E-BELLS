@@ -26,7 +26,7 @@ from core.config import (
     calcola_parametri_campana, salva_file_parametri_json,
     applica_parametri_campana, crea_config_base_campana,
     cerca_file_documento, ottieni_pin_proposti_campana,
-    suono_battacchio, SPINTA, RIPOSO
+    SPINTA, RIPOSO
 )
 from core.physics import CampanaSimulata
 from core.serial_comm import SerialThread
@@ -46,7 +46,8 @@ from core.audio_export import (
     genera_traccia_wav,
     esporta_traccia_audio,
     esporta_file_sequenza,
-    carica_file_sequenza
+    carica_file_sequenza,
+    crea_suono_pygame_per_frequenza
 )
 from datetime import datetime
 
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         self.timer_riproduzione_audio = None
         self.tempo_inizio_riproduzione = 0.0
         self.indice_prossimo_evento_play = 0
+        self.audio_muto = False
 
         # Stato per registrazione e riproduzione sequenza di comandi movimento
         self.sequenza_comandi_registrati = []
@@ -97,6 +99,8 @@ class MainWindow(QMainWindow):
 
         carica_parametri_salvati()
         carica_colori_led()
+        self.suoni_campane = {}
+        self._aggiorna_tutti_suoni_campane()
         try:
             aggiorna_analisi_potenza_cablaggio([calcola_parametri_campana(c) for c in config.CAMPANE_CONFIG])
         except Exception:
@@ -256,7 +260,7 @@ class MainWindow(QMainWindow):
         layout_top.addWidget(self.btn_impostazioni)
 
         # Pulsante Info con menu a tendina
-        self.btn_info = QPushButton("ℹ Info")
+        self.btn_info = QPushButton("Info")
         self.btn_info.setFixedHeight(26)
         self.btn_info.setStyleSheet("""
             QPushButton {
@@ -340,6 +344,15 @@ class MainWindow(QMainWindow):
         self.btn_play_audio.setToolTip("Riproduce la traccia audio registrata")
         self.btn_play_audio.clicked.connect(self.avvia_riproduzione_audio)
         layout_top.addWidget(self.btn_play_audio)
+
+        # Pulsante Muto (Icona nota musicale) posizionato tra Play e Salva
+        self.btn_muto = QPushButton("🎵")
+        self.btn_muto.setFixedHeight(26)
+        self.btn_muto.setFixedWidth(32)
+        self.btn_muto.setToolTip("Disattiva audio durante l'esecuzione (Muto)")
+        self.btn_muto.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_muto.clicked.connect(self.toggle_audio_muto)
+        layout_top.addWidget(self.btn_muto)
 
         # Pulsante Salva con menu a tendina (disabilitato e sbiadito se non ci sono registrazioni)
         self.btn_salva = QPushButton("💾 Salva")
@@ -957,6 +970,7 @@ class MainWindow(QMainWindow):
                 cfg_idx = min(i, len(config.CAMPANE_CONFIG) - 1)
                 self.campane_simulate[i] = CampanaSimulata(cfg_idx)
 
+        self._aggiorna_tutti_suoni_campane()
         self.riorganizza_griglia_campane(forza=True)
 
         if not self.isMaximized():
@@ -1098,19 +1112,55 @@ class MainWindow(QMainWindow):
             tempo_acc += max(0.0, time.time() - getattr(self, 'tempo_ultimo_avvio_rec', time.time()))
         return tempo_acc
 
+    def _aggiorna_tutti_suoni_campane(self):
+        """Sintetizza e memorizza in cache i suoni per tutte le campane configurate in base alle loro frequenze."""
+        self.suoni_campane = {}
+        for i, cfg in enumerate(config.CAMPANE_CONFIG):
+            def_f = NOTE_FREQUENZE_DEFAULT[i] if i < len(NOTE_FREQUENZE_DEFAULT) else 659
+            freq = float(cfg.get("freq_hz", def_f))
+            self.suoni_campane[i] = crea_suono_pygame_per_frequenza(freq)
+
+    def ottieni_suono_campana(self, id_campana):
+        """Restituisce l'oggetto Sound associato alla specifica campana (o ne calcola uno di fallback al volo)."""
+        if id_campana in self.suoni_campane and self.suoni_campane[id_campana] is not None:
+            return self.suoni_campane[id_campana]
+        freq = 659.0
+        if id_campana < len(config.CAMPANE_CONFIG):
+            freq = float(config.CAMPANE_CONFIG[id_campana].get("freq_hz", 659.0))
+        elif id_campana < len(NOTE_FREQUENZE_DEFAULT):
+            freq = float(NOTE_FREQUENZE_DEFAULT[id_campana])
+        snd = crea_suono_pygame_per_frequenza(freq)
+        self.suoni_campane[id_campana] = snd
+        return snd
+
+    def toggle_audio_muto(self):
+        """Attiva o disattiva il suono durante l'esecuzione di tutte le funzionalità. Le altre funzionalità rimangono invariate."""
+        self.audio_muto = not getattr(self, 'audio_muto', False)
+        if self.audio_muto:
+            try:
+                import pygame
+                if pygame.mixer.get_init():
+                    pygame.mixer.stop()
+            except Exception:
+                pass
+        self._aggiorna_stato_pulsanti_audio()
+
     def suona_tocco_campana(self, id_campana=0):
-        """Riproduce il suono del tocco della campana e registra l'evento se la registrazione è attiva e non in pausa."""
-        if suono_battacchio:
-            suono_battacchio.play()
+        """Riproduce il suono del tocco sintetizzato sulla base della frequenza della campana specifica e registra l'evento se attivo."""
+        if not getattr(self, 'audio_muto', False):
+            snd = self.ottieni_suono_campana(id_campana)
+            if snd:
+                try:
+                    snd.play()
+                except Exception:
+                    pass
         if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
             t_rel = self._tempo_registrazione_attuale()
             self.eventi_audio_registrati.append((t_rel, id_campana))
 
     def _on_tocco_seriale(self, id_campana):
-        """Intercetta il tocco inviato da Arduino via seriale durante la registrazione."""
-        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
-            t_rel = self._tempo_registrazione_attuale()
-            self.eventi_audio_registrati.append((t_rel, id_campana))
+        """Intercetta il tocco inviato da Arduino via seriale: riproduce il suono specifico della campana e registra se attivo."""
+        self.suona_tocco_campana(id_campana)
 
     def avvia_registrazione_audio(self):
         """Avvia una nuova registrazione audio e della sequenza di segnali delle campane."""
@@ -1232,8 +1282,13 @@ class MainWindow(QMainWindow):
         while (self.indice_prossimo_evento_play < len(self.traccia_audio_registrata) and
                self.traccia_audio_registrata[self.indice_prossimo_evento_play][0] <= t_trascorso):
             t_ev, id_c = self.traccia_audio_registrata[self.indice_prossimo_evento_play]
-            if suono_battacchio:
-                suono_battacchio.play()
+            if not getattr(self, 'audio_muto', False):
+                snd = self.ottieni_suono_campana(id_c)
+                if snd:
+                    try:
+                        snd.play()
+                    except Exception:
+                        pass
             self.indice_prossimo_evento_play += 1
 
         if (t_trascorso >= self.durata_traccia_registrata and 
@@ -1922,6 +1977,83 @@ class MainWindow(QMainWindow):
                         }
                     """)
 
+        # 5. Pulsante Audio / Muto (Nota musicale posizionata tra Play e Salva)
+        if hasattr(self, 'btn_muto'):
+            self.btn_muto.setEnabled(True)
+            is_muto = getattr(self, 'audio_muto', False)
+            if is_muto:
+                self.btn_muto.setText("🎵 ✕")
+                self.btn_muto.setToolTip("Suono disattivato (Muto) — Clicca per riattivare il suono")
+                if is_scuro:
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #450a0a;
+                            color: #f87171;
+                            font-weight: bold;
+                            font-size: 9pt;
+                            border: 1.5px solid #ef4444;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #7f1d1d;
+                            border-color: #fca5a5;
+                            color: #ffffff;
+                        }
+                    """)
+                else:
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #fee2e2;
+                            color: #dc2626;
+                            font-weight: bold;
+                            font-size: 9pt;
+                            border: 1.5px solid #ef4444;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #fecaca;
+                            border-color: #b91c1c;
+                        }
+                    """)
+            else:
+                self.btn_muto.setText("🎵")
+                self.btn_muto.setToolTip("Disattiva audio durante l'esecuzione (Muto)")
+                if is_scuro:
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #1e293b;
+                            color: #38bdf8;
+                            font-weight: bold;
+                            font-size: 10.5pt;
+                            border: 1px solid #475569;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #334155;
+                            border-color: #38bdf8;
+                            color: #7dd3fc;
+                        }
+                    """)
+                else:
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f1f5f9;
+                            color: #0284c7;
+                            font-weight: bold;
+                            font-size: 10.5pt;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #e0f2fe;
+                            border-color: #0284c7;
+                        }
+                    """)
+
     def connetti_seriale(self, port):
         """Tenta di aprire la connessione seriale con Arduino sulla porta indicata."""
         for tentativo in range(3):
@@ -2096,6 +2228,13 @@ class MainWindow(QMainWindow):
         salva_file_parametri_json(tutti_params)
         aggiorna_file_campane_h(tutti_params)
         aggiorna_analisi_potenza_cablaggio(tutti_params)
+        self._aggiorna_tutti_suoni_campane()
+
+        for i, pw in self.campane_widgets.items():
+            if i < len(config.CAMPANE_CONFIG):
+                f_hz = config.CAMPANE_CONFIG[i].get("freq_hz")
+                nome = config.CAMPANE_CONFIG[i].get("nome")
+                pw.imposta_identita(nome, f_hz)
 
     def aggiorna_colori_tutte_campane(self, nuovi_colori):
         """Aggiorna i colori dei LED e pulsanti su tutti i riquadri delle campane visibili."""
@@ -2568,7 +2707,7 @@ class MainWindow(QMainWindow):
                 padding: 2px 10px;
             }
         """
-        for attr in ['btn_registra', 'btn_pausa_audio', 'btn_stop_audio', 'btn_play_audio', 'btn_salva']:
+        for attr in ['btn_registra', 'btn_pausa_audio', 'btn_stop_audio', 'btn_play_audio', 'btn_muto', 'btn_salva']:
             btn = getattr(self, attr, None)
             if btn is not None:
                 btn.setEnabled(False)

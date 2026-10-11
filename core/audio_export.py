@@ -69,11 +69,164 @@ def estrai_campioni_campana_reale():
     return None
 
 
+import io
+
+# Cache globale in memoria per campioni float e oggetti pygame Sound
+_CACHE_CAMPIONI_CAMPANA = {}
+_CACHE_SUONI_PYGAME = {}
+
+# Profilo acustico dei parziali di campana in bronzo:
+# (moltiplicatore_frequenza, ampiezza_relativa, costante_tempo_tau_secondi)
+# Comprende: Hum note (sub-ottava), Prime/Strike tone, Tierce (terza minore tipica del bronzo),
+# Quint, Nominal (ottava superiore), Decima, Superquinta e transient d'impatto metallico iniziale.
+PARZIALI_CAMPANA = [
+    (0.5,  0.40, 2.50),   # Hum note (sub-ottava: profonda e lunga persistenza)
+    (1.0,  1.00, 1.80),   # Strike tone / Prime (frequenza fondamentale percepita)
+    (1.19, 0.45, 1.35),   # Tierce (terza minore: timbro inconfondibile delle campane in bronzo)
+    (1.50, 0.30, 1.10),   # Quint (quinta)
+    (2.00, 0.55, 0.85),   # Nominal (ottava acuta: brillantezza iniziale)
+    (2.40, 0.20, 0.60),   # Decima minore
+    (3.00, 0.16, 0.45),   # Superquinta (duodecima)
+    (4.15, 0.25, 0.035),  # Strike transient metallico (clapper strike iniziale)
+]
+
+
+class DummySound:
+    """Oggetto audio fittizio se pygame.mixer non è disponibile."""
+    def play(self, *args, **kwargs):
+        pass
+    def stop(self):
+        pass
+    def set_volume(self, val):
+        pass
+
+
+def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
+    """
+    Sintetizza una lista di campioni audio normalizzati float [-1.0, 1.0] per una campana di bronzo
+    accordata sulla frequenza fondamentale freq_hz.
+    Usa la modellazione spettrale a parziali inarmonici tipica delle campane occidentali in bronzo.
+    I risultati vengono memorizzati nella cache per garantire riuso istantaneo a costo zero.
+    """
+    f0 = max(20.0, float(freq_hz))
+    key = (round(f0, 1), round(float(durata_sec), 2), int(sample_rate))
+    if key in _CACHE_CAMPIONI_CAMPANA:
+        return _CACHE_CAMPIONI_CAMPANA[key]
+
+    num_samples = int(durata_sec * sample_rate)
+
+    # Verifica se numpy è disponibile per sintesi vettoriale ultra-rapida (<2ms)
+    try:
+        import numpy as np
+        t = np.linspace(0, durata_sec, num_samples, endpoint=False, dtype=np.float32)
+        attacco = np.clip(t / 0.0025, 0.0, 1.0)
+        segnale = np.zeros(num_samples, dtype=np.float32)
+
+        for molt_f, amp, tau in PARZIALI_CAMPANA:
+            f_part = f0 * molt_f
+            if f_part < sample_rate * 0.48:  # Evita aliasing di Nyquist
+                decadimento = np.exp(-t / tau)
+                fase = 2.0 * np.pi * f_part * t
+                segnale += (amp * np.sin(fase) * decadimento).astype(np.float32)
+
+        segnale = segnale * attacco
+        max_val = float(np.max(np.abs(segnale)))
+        if max_val > 1e-6:
+            segnale = segnale * (0.92 / max_val)
+
+        campioni = segnale.tolist()
+        _CACHE_CAMPIONI_CAMPANA[key] = campioni
+        return campioni
+    except Exception:
+        pass
+
+    # Sintesi in Python puro
+    campioni = [0.0] * num_samples
+    parziali_validi = [(f0 * m, a, tau) for m, a, tau in PARZIALI_CAMPANA if f0 * m < sample_rate * 0.48]
+    attacco_samples = max(1, int(0.0025 * sample_rate))
+
+    max_val = 0.0
+    for n in range(num_samples):
+        t_sec = n / sample_rate
+        val = 0.0
+        for f_part, amp, tau in parziali_validi:
+            dec = math.exp(-t_sec / tau)
+            fase = 2.0 * math.pi * f_part * t_sec
+            val += amp * math.sin(fase) * dec
+
+        if n < attacco_samples:
+            val *= (n / attacco_samples)
+
+        campioni[n] = val
+        abs_v = abs(val)
+        if abs_v > max_val:
+            max_val = abs_v
+
+    if max_val > 1e-6:
+        sc = 0.92 / max_val
+        for n in range(num_samples):
+            campioni[n] *= sc
+
+    _CACHE_CAMPIONI_CAMPANA[key] = campioni
+    return campioni
+
+
+def crea_suono_pygame_per_frequenza(freq_hz, durata_sec=2.8, sample_rate=44100):
+    """
+    Crea e memorizza in cache un oggetto pygame.mixer.Sound sintetizzato proceduralmente
+    per la frequenza specificata (in Hz).
+    Non richiede file .mp3 su disco ed è pronto istantaneamente per la riproduzione polifonica a bassa latenza.
+    """
+    f0 = max(20.0, float(freq_hz))
+    key = (round(f0, 1), int(sample_rate))
+    if key in _CACHE_SUONI_PYGAME:
+        return _CACHE_SUONI_PYGAME[key]
+
+    try:
+        if not pygame.mixer.get_init():
+            try:
+                pygame.mixer.init(frequency=sample_rate, size=-16, channels=2, buffer=512)
+            except Exception:
+                pass
+
+        if not pygame.mixer.get_init():
+            snd = DummySound()
+            _CACHE_SUONI_PYGAME[key] = snd
+            return snd
+
+        campioni = sintetizza_campioni_campana(f0, durata_sec=durata_sec, sample_rate=sample_rate)
+
+        # Scrive un file WAV standard 16-bit PCM mono in memoria (io.BytesIO)
+        wav_io = io.BytesIO()
+        with wave.open(wav_io, 'wb') as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+
+            chunk_size = 4096
+            for idx in range(0, len(campioni), chunk_size):
+                chunk = campioni[idx:idx + chunk_size]
+                raw = bytearray()
+                for s in chunk:
+                    val = max(-32767, min(32767, int(s * 32767.0)))
+                    raw.extend(struct.pack('<h', val))
+                wf.writeframes(raw)
+
+        wav_io.seek(0)
+        snd = pygame.mixer.Sound(wav_io)
+        _CACHE_SUONI_PYGAME[key] = snd
+        return snd
+    except Exception as e:
+        snd = DummySound()
+        _CACHE_SUONI_PYGAME[key] = snd
+        return snd
+
+
 def genera_traccia_wav(percorso_file, eventi_audio, durata_secondi, config_campane=None, default_freqs=None):
     """
     Genera un file audio WAV stereo a partire dalla sequenza di rintocchi registrati.
-    Utilizza prioritariamente il campione sonoro reale (bell_sound.mp3) per riprodurre fedelmente
-    il suono naturale ascoltato nell'applicazione, con spazializzazione stereo lungo il campanile.
+    Sintetizza ciascuna campana sulla base della sua specifica frequenza impostata (freq_hz),
+    con panning stereo distribuito spazialmente lungo il campanile e decadimento naturale.
     """
     if not config_campane:
         config_campane = []
@@ -81,111 +234,51 @@ def genera_traccia_wav(percorso_file, eventi_audio, durata_secondi, config_campa
         default_freqs = [880, 440, 523, 587, 784, 988]
 
     num_campane_tot = max(len(config_campane), len(default_freqs), 1)
+    sample_rate = 44100
+    durata_riverbero = 3.0
+    durata_totale = max(durata_secondi + durata_riverbero, 1.0)
+    num_samples = int(durata_totale * sample_rate)
 
-    dati_reali = estrai_campioni_campana_reale()
+    buffer_l = [0.0] * num_samples
+    buffer_r = [0.0] * num_samples
 
-    if dati_reali:
-        # Usa il campione reale di bell_sound.mp3
-        rate_src, src_l, src_r = dati_reali
-        sample_rate = rate_src
-        len_src = len(src_l)
-        durata_riverbero = (len_src / float(sample_rate)) + 0.5
-        durata_totale = max(durata_secondi + durata_riverbero, 1.0)
-        num_samples = int(durata_totale * sample_rate)
+    for ev in eventi_audio:
+        if isinstance(ev, (tuple, list)):
+            t_rel, id_c = float(ev[0]), int(ev[1])
+        elif isinstance(ev, dict):
+            t_rel = float(ev.get("tempo", 0.0))
+            id_c = int(ev.get("campana", 0))
+        else:
+            continue
 
-        buffer_l = [0.0] * num_samples
-        buffer_r = [0.0] * num_samples
+        if t_rel < 0:
+            continue
 
-        for ev in eventi_audio:
-            if isinstance(ev, (tuple, list)):
-                t_rel, id_c = float(ev[0]), int(ev[1])
-            elif isinstance(ev, dict):
-                t_rel = float(ev.get("tempo", 0.0))
-                id_c = int(ev.get("campana", 0))
-            else:
-                continue
+        start_sample = int(t_rel * sample_rate)
+        if start_sample >= num_samples:
+            continue
 
-            if t_rel < 0:
-                continue
+        if id_c < len(config_campane) and "freq_hz" in config_campane[id_c]:
+            f0 = float(config_campane[id_c]["freq_hz"])
+        elif id_c < len(default_freqs):
+            f0 = float(default_freqs[id_c])
+        else:
+            f0 = 659.0
 
-            start_sample = int(t_rel * sample_rate)
-            if start_sample >= num_samples:
-                continue
+        # Panning stereo distribuito (da 0.2 a 0.8) lungo il campanile
+        pan = 0.5
+        if num_campane_tot > 1:
+            pan = 0.2 + 0.6 * (id_c / (num_campane_tot - 1))
+        gain_l = math.cos(pan * math.pi * 0.5)
+        gain_r = math.sin(pan * math.pi * 0.5)
 
-            # Panning stereo distribuito (da 0.2 a 0.8) lungo il campanile
-            pan = 0.5
-            if num_campane_tot > 1:
-                pan = 0.2 + 0.6 * (id_c / (num_campane_tot - 1))
-            gain_l = math.cos(pan * math.pi * 0.5)
-            gain_r = math.sin(pan * math.pi * 0.5)
+        campioni = sintetizza_campioni_campana(f0, durata_sec=2.8, sample_rate=sample_rate)
+        copia_len = min(len(campioni), num_samples - start_sample)
 
-            copia_len = min(len_src, num_samples - start_sample)
-            for n in range(copia_len):
-                buffer_l[start_sample + n] += src_l[n] * gain_l
-                buffer_r[start_sample + n] += src_r[n] * gain_r
-
-    else:
-        # Fallback sintesi armonica
-        sample_rate = 44100
-        durata_riverbero = 2.5
-        durata_totale = max(durata_secondi + durata_riverbero, 1.0)
-        num_samples = int(durata_totale * sample_rate)
-
-        buffer_l = [0.0] * num_samples
-        buffer_r = [0.0] * num_samples
-
-        for ev in eventi_audio:
-            if isinstance(ev, (tuple, list)):
-                t_rel, id_c = float(ev[0]), int(ev[1])
-            elif isinstance(ev, dict):
-                t_rel = float(ev.get("tempo", 0.0))
-                id_c = int(ev.get("campana", 0))
-            else:
-                continue
-
-            if t_rel < 0:
-                continue
-
-            start_sample = int(t_rel * sample_rate)
-            if start_sample >= num_samples:
-                continue
-
-            if id_c < len(config_campane) and "freq_hz" in config_campane[id_c]:
-                f0 = float(config_campane[id_c]["freq_hz"])
-            elif id_c < len(default_freqs):
-                f0 = float(default_freqs[id_c])
-            else:
-                f0 = 659.0
-
-            pan = 0.5
-            if num_campane_tot > 1:
-                pan = 0.2 + 0.6 * (id_c / (num_campane_tot - 1))
-            gain_l = math.cos(pan * math.pi * 0.5)
-            gain_r = math.sin(pan * math.pi * 0.5)
-
-            campione_len = min(int(3.0 * sample_rate), num_samples - start_sample)
-            parziali = [
-                (0.5, 0.35, 2.0),
-                (1.0, 1.00, 1.6),
-                (1.2, 0.40, 1.2),
-                (1.5, 0.25, 1.0),
-                (2.0, 0.50, 0.8),
-                (3.0, 0.20, 0.5),
-            ]
-            two_pi_f = 2.0 * math.pi * f0 / sample_rate
-
-            for n in range(campione_len):
-                t_sec = n / sample_rate
-                attacco = min(1.0, t_sec / 0.0025)
-                val_campana = 0.0
-                for molt_f, amp, tau in parziali:
-                    phase = two_pi_f * molt_f * n
-                    decadimento = math.exp(-t_sec / tau)
-                    val_campana += amp * math.sin(phase) * decadimento
-
-                s = val_campana * attacco * 0.35
-                buffer_l[start_sample + n] += s * gain_l
-                buffer_r[start_sample + n] += s * gain_r
+        for n in range(copia_len):
+            s = campioni[n] * 0.70
+            buffer_l[start_sample + n] += s * gain_l
+            buffer_r[start_sample + n] += s * gain_r
 
     # Normalizzazione per evitare clipping
     max_amp = 0.0
