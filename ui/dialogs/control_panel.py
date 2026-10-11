@@ -14,12 +14,12 @@ class PannelloParametriCampanaWidget(QFrame):
         super().__init__()
         self.id_campana = id_campana
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.setMinimumWidth(185)
-        self.setMaximumWidth(225)
-        self.setMaximumHeight(440)
+        self.setMinimumWidth(235)
+        self.setMaximumWidth(285)
+        self.setMaximumHeight(470)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(6)
 
         self.nome_campana = params.get("nome", f"Campana {id_campana + 1}")
@@ -38,8 +38,10 @@ class PannelloParametriCampanaWidget(QFrame):
         layout.addWidget(self.widget_grafico, alignment=Qt.AlignmentFlag.AlignCenter)
 
         form = QFormLayout()
-        form.setContentsMargins(0, 4, 0, 4)
-        form.setSpacing(4)
+        form.setContentsMargins(4, 4, 4, 4)
+        form.setSpacing(6)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         # 1. Rintocchi Salita
         self.spin_rintocchi_salita = QSpinBox()
@@ -214,7 +216,7 @@ class FinestraPannelloControllo(QDialog):
     def __init__(self, parent=None, campane_simulate=None, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle("EBells26 - Pannello di Controllo Caratteristiche")
-        self.resize(1180, 580)
+        self.resize(1280, 600)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.campane_simulate = campane_simulate
         self.on_salva_callback = on_salva_callback
