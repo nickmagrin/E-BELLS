@@ -16,7 +16,7 @@ from PyQt6.QtGui import QActionGroup
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QMenu, QScrollArea, QLabel, QFrame, QSlider, QMessageBox,
-    QFileDialog, QApplication
+    QFileDialog, QApplication, QSplitter, QTabWidget
 )
 
 from core import config
@@ -56,7 +56,7 @@ from ui.dialogs.process_dialogs import DialogCaricamento, DialogEstraiExe
 from ui.dialogs.control_panel import FinestraPannelloControllo
 from ui.dialogs.bell_manager import DialogAggiungiCampana, DialogRiordinaCampane
 from ui.dialogs.wiring_dialog import DialogConfigurazioneCablaggio
-from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown
+from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown, WidgetVisualizzatoreMarkdown
 from ui.dialogs.player_dialog import DialogPlayerRegistrazione
 
 
@@ -295,6 +295,9 @@ class MainWindow(QMainWindow):
             }
         """)
 
+        self.azione_info_guida = self.menu_info.addAction("❓ Guida all'uso (Guida.md)")
+        self.azione_info_guida.triggered.connect(self.apri_guida)
+
         self.azione_info_intro = self.menu_info.addAction("Introduzione")
         self.azione_info_intro.triggered.connect(lambda: self.mostra_documento_md("README.md", "Introduzione"))
 
@@ -380,11 +383,41 @@ class MainWindow(QMainWindow):
         self.btn_salva.setMenu(self.menu_salva)
         layout_top.addWidget(self.btn_salva)
 
+        # Pulsante Guida a fianco del pulsante Salva
+        self.btn_guida = QPushButton("❓ Guida")
+        self.btn_guida.setFixedHeight(26)
+        self.btn_guida.setToolTip("Apri la guida pratica del programma (Guida.md)")
+        self.btn_guida.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_guida.setStyleSheet("""
+            QPushButton {
+                background-color: #f1f5f9;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 2px 10px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+                border-color: #94a3b8;
+            }
+        """)
+        self.btn_guida.clicked.connect(self.apri_guida)
+        layout_top.addWidget(self.btn_guida)
+
         layout_top.addStretch()
         layout_root.addLayout(layout_top)
 
-        # Layout orizzontale principale per affiancare campane e pannello destro
+        # Layout del campanile: zona centrale superiore + barra inferiore con zoom
+        self.widget_campanile = QWidget()
+        self.layout_campanile_vert = QVBoxLayout(self.widget_campanile)
+        self.layout_campanile_vert.setContentsMargins(0, 0, 0, 0)
+        self.layout_campanile_vert.setSpacing(4)
+
         layout_master = QHBoxLayout()
+        layout_master.setContentsMargins(0, 0, 0, 0)
+        layout_master.setSpacing(6)
 
         # 1. Zona sinistra: Area scrollabile per le campane (disposte su 1 o 2 file centrate)
         self.campane_box_layout = QVBoxLayout()
@@ -505,7 +538,77 @@ class MainWindow(QMainWindow):
         layout_destro.addWidget(self.frame_rimozione)
 
         layout_master.addLayout(layout_destro)
-        layout_root.addLayout(layout_master, stretch=1)
+        self.layout_campanile_vert.addLayout(layout_master, stretch=1)
+
+        # Pannello laterale destro per documento affiancato ("Metti a fianco")
+        self.widget_doc_fianco = QWidget()
+        self.layout_doc_fianco = QVBoxLayout(self.widget_doc_fianco)
+        self.layout_doc_fianco.setContentsMargins(4, 0, 0, 0)
+        self.layout_doc_fianco.setSpacing(4)
+
+        # Intestazione pannello documento affiancato
+        self.header_doc_fianco = QFrame()
+        self.header_doc_fianco.setFixedHeight(34)
+        layout_header_df = QHBoxLayout(self.header_doc_fianco)
+        layout_header_df.setContentsMargins(8, 2, 8, 2)
+        layout_header_df.setSpacing(6)
+
+        self.lbl_titolo_doc_fianco = QLabel("📄 Documento")
+        self.lbl_titolo_doc_fianco.setStyleSheet("font-weight: bold; font-size: 9pt;")
+        layout_header_df.addWidget(self.lbl_titolo_doc_fianco)
+        layout_header_df.addStretch()
+
+        self.btn_sgancia_doc_fianco = QPushButton("🗗 Sgancia")
+        self.btn_sgancia_doc_fianco.setFixedHeight(24)
+        self.btn_sgancia_doc_fianco.setToolTip("Riapri il documento in una finestra pop-up separata")
+        self.btn_sgancia_doc_fianco.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_sgancia_doc_fianco.clicked.connect(self.sgancia_documento_a_fianco)
+        layout_header_df.addWidget(self.btn_sgancia_doc_fianco)
+
+        self.btn_chiudi_doc_fianco = QPushButton("✕")
+        self.btn_chiudi_doc_fianco.setFixedSize(24, 24)
+        self.btn_chiudi_doc_fianco.setToolTip("Chiudi documento affiancato")
+        self.btn_chiudi_doc_fianco.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_chiudi_doc_fianco.clicked.connect(self.chiudi_documento_a_fianco)
+        layout_header_df.addWidget(self.btn_chiudi_doc_fianco)
+
+        self.layout_doc_fianco.addWidget(self.header_doc_fianco)
+
+        # Contenitore per il viewer nel pannello affiancato
+        self.container_viewer_fianco = QWidget()
+        self.layout_viewer_fianco = QVBoxLayout(self.container_viewer_fianco)
+        self.layout_viewer_fianco.setContentsMargins(0, 0, 0, 0)
+        self.layout_doc_fianco.addWidget(self.container_viewer_fianco, stretch=1)
+
+        self.doc_fianco_info = None
+        self.viewer_doc_fianco = None
+
+        # Splitter centrale: sinistra = campanile, destra = documento affiancato
+        self.widget_campanile.setMinimumWidth(220)
+        self.widget_doc_fianco.setMinimumWidth(180)
+        self.splitter_campanile = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter_campanile.addWidget(self.widget_campanile)
+        self.splitter_campanile.addWidget(self.widget_doc_fianco)
+        self.splitter_campanile.setCollapsible(0, False)
+        self.splitter_campanile.setCollapsible(1, False)
+        self.splitter_campanile.setStretchFactor(0, 1)
+        self.splitter_campanile.setStretchFactor(1, 1)
+        self.widget_doc_fianco.setVisible(False)
+
+        # QTabWidget per supportare schede multiple ("Metti in un'altra scheda")
+        self.tabs_principali = QTabWidget()
+        self.tabs_principali.setTabsClosable(True)
+        self.tabs_principali.tabCloseRequested.connect(self.on_tab_close_requested)
+        self.tabs_principali.currentChanged.connect(self._on_tab_principale_cambiata)
+
+        # Tab 0: Sempre il Campanile
+        self.tabs_principali.addTab(self.splitter_campanile, "🔔 Campanile")
+        self.tabs_principali.tabBar().setTabButton(0, self.tabs_principali.tabBar().ButtonPosition.RightSide, None)
+        self.tabs_principali.tabBar().setVisible(False)
+
+        self.schede_documenti_aperte = {}
+
+        layout_root.addWidget(self.tabs_principali, stretch=1)
         
         # Barra inferiore per futuri pulsanti e slider zoom dei riquadri
         self.barra_inferiore = QFrame()
@@ -551,7 +654,8 @@ class MainWindow(QMainWindow):
         self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
         layout_barra_inf.addWidget(self.btn_reset_zoom)
 
-        layout_root.addWidget(self.barra_inferiore)
+        # Inserisce la barra inferiore con lo zoom solo dentro la sezione campanile
+        self.layout_campanile_vert.addWidget(self.barra_inferiore)
 
         self.setCentralWidget(widget_centrale)
         self.aggiorna_led_sgancio(False)
@@ -676,6 +780,8 @@ class MainWindow(QMainWindow):
                 self.btn_file.setStyleSheet(stile_btn_top)
             self.btn_impostazioni.setStyleSheet(stile_btn_top)
             self.btn_info.setStyleSheet(stile_btn_top)
+            if hasattr(self, 'btn_guida'):
+                self.btn_guida.setStyleSheet(stile_btn_top)
             if hasattr(self, 'menu_file'):
                 self.menu_file.setStyleSheet(stile_menu)
             self.menu_impostazioni.setStyleSheet(stile_menu)
@@ -783,6 +889,9 @@ class MainWindow(QMainWindow):
             for pw in self.campane_widgets.values():
                 if hasattr(pw, 'imposta_tema'):
                     pw.imposta_tema(tema_norm)
+
+        if hasattr(self, '_aggiorna_stili_fianco_e_schede'):
+            self._aggiorna_stili_fianco_e_schede()
 
     def aggiungi_pulsante_barra_inferiore(self, pulsante):
         """Aggiunge un pulsante nell'area sinistra della barra inferiore."""
@@ -1452,6 +1561,10 @@ class MainWindow(QMainWindow):
 
     def _aggiorna_stato_pulsanti_audio(self):
         """Aggiorna testo, stili grafici e stato attivo/disattivo/sbiadito dei pulsanti."""
+        if hasattr(self, 'tabs_principali') and self.tabs_principali.currentIndex() != 0:
+            self._disattiva_pulsanti_campanile_per_scheda_esterna()
+            return
+
         if not hasattr(self, 'btn_registra') or not hasattr(self, 'btn_stop_audio') or not hasattr(self, 'btn_play_audio'):
             return
 
@@ -2288,8 +2401,360 @@ class MainWindow(QMainWindow):
         if hasattr(self, 'build_exe_thread') and self.build_exe_thread is not None:
             self.build_exe_thread.annulla()
 
-    def mostra_documento_md(self, nome_file, titolo, percorso_diretto=None):
-        """Apre una finestra pop-up per leggere il file specificato in formato Markdown."""
+    def integra_documento_a_fianco(self, nome_file, titolo, contenuto, percorso):
+        """Divide la finestra principale a metà: campanile a sinistra, documento a destra."""
+        if hasattr(self, 'viewer_doc_fianco') and self.viewer_doc_fianco is not None:
+            self.layout_viewer_fianco.removeWidget(self.viewer_doc_fianco)
+            self.viewer_doc_fianco.deleteLater()
+            self.viewer_doc_fianco = None
+
+        self.viewer_doc_fianco = WidgetVisualizzatoreMarkdown(titolo, nome_file, contenuto, percorso, self)
+        self.layout_viewer_fianco.addWidget(self.viewer_doc_fianco)
+        self.lbl_titolo_doc_fianco.setText(f"📄 {nome_file}")
+        self.doc_fianco_info = {
+            "nome_file": nome_file,
+            "titolo": titolo,
+            "contenuto": contenuto,
+            "percorso": percorso
+        }
+
+        self.widget_doc_fianco.setVisible(True)
+        self.widget_doc_fianco.setMinimumWidth(180)
+        self.widget_campanile.setMinimumWidth(220)
+        self.splitter_campanile.setStretchFactor(0, 1)
+        self.splitter_campanile.setStretchFactor(1, 1)
+        w = max(900, self.width())
+        self.splitter_campanile.setSizes([int(w * 0.52), int(w * 0.48)])
+
+        self.tabs_principali.setCurrentIndex(0)
+        self._aggiorna_stili_fianco_e_schede()
+
+    def sgancia_documento_a_fianco(self):
+        """Chiude il pannello affiancato e riapre il documento in una finestra pop-up separata."""
+        info = self.doc_fianco_info
+        self.chiudi_documento_a_fianco()
+        if info:
+            self.mostra_documento_md(info["nome_file"], info["titolo"], percorso_diretto=info["percorso"], da_sgancio=True)
+
+    def chiudi_documento_a_fianco(self):
+        """Chiude il pannello affiancato e ripristina la visuale completa del campanile."""
+        self.widget_doc_fianco.setVisible(False)
+        if hasattr(self, 'viewer_doc_fianco') and self.viewer_doc_fianco is not None:
+            self.layout_viewer_fianco.removeWidget(self.viewer_doc_fianco)
+            self.viewer_doc_fianco.deleteLater()
+            self.viewer_doc_fianco = None
+        self.doc_fianco_info = None
+        self.splitter_campanile.setSizes([self.width(), 0])
+
+    def integra_documento_in_scheda(self, nome_file, titolo, contenuto, percorso):
+        """Inserisce il documento in una nuova scheda all'interno della finestra principale."""
+        if nome_file in self.schede_documenti_aperte:
+            widget_esistente = self.schede_documenti_aperte[nome_file]["widget"]
+            self.tabs_principali.setCurrentWidget(widget_esistente)
+            return
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+
+        widget_scheda = QWidget()
+        lay_scheda = QVBoxLayout(widget_scheda)
+        lay_scheda.setContentsMargins(6, 6, 6, 6)
+        lay_scheda.setSpacing(4)
+
+        header_scheda = QFrame()
+        header_scheda.setFixedHeight(34)
+        lay_h = QHBoxLayout(header_scheda)
+        lay_h.setContentsMargins(8, 2, 8, 2)
+        lay_h.setSpacing(6)
+
+        lbl_t = QLabel(f"📄 <b>{titolo}</b> ({nome_file})")
+        lbl_t.setStyleSheet("font-size: 9pt; font-weight: bold; color: #f8fafc;" if is_scuro else "font-size: 9pt; font-weight: bold; color: #0f172a;")
+        lay_h.addWidget(lbl_t)
+        lay_h.addStretch()
+
+        btn_sgancia = QPushButton("🗗 Sgancia")
+        btn_sgancia.setFixedHeight(24)
+        btn_sgancia.setToolTip("Riapri il documento in una finestra pop-up separata")
+        btn_sgancia.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_sgancia.clicked.connect(lambda: self.sgancia_documento_da_scheda(nome_file))
+        lay_h.addWidget(btn_sgancia)
+
+        btn_chiudi = QPushButton("✕")
+        btn_chiudi.setFixedSize(24, 24)
+        btn_chiudi.setToolTip("Chiudi scheda documento")
+        btn_chiudi.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_chiudi.clicked.connect(lambda: self.chiudi_scheda_documento(nome_file))
+        lay_h.addWidget(btn_chiudi)
+
+        lay_scheda.addWidget(header_scheda)
+
+        viewer = WidgetVisualizzatoreMarkdown(titolo, nome_file, contenuto, percorso, widget_scheda)
+        lay_scheda.addWidget(viewer, stretch=1)
+
+        new_idx = self.tabs_principali.addTab(widget_scheda, f"📄 {nome_file}")
+        self.schede_documenti_aperte[nome_file] = {
+            "widget": widget_scheda,
+            "viewer": viewer,
+            "header": header_scheda,
+            "lbl_titolo": lbl_t,
+            "btn_sgancia": btn_sgancia,
+            "btn_chiudi": btn_chiudi,
+            "titolo": titolo,
+            "percorso": percorso,
+            "contenuto": contenuto
+        }
+
+        self.tabs_principali.tabBar().setVisible(True)
+        self.tabs_principali.setCurrentIndex(new_idx)
+        self._aggiorna_stili_fianco_e_schede()
+
+    def sgancia_documento_da_scheda(self, nome_file):
+        """Rimuove la scheda e riapre il documento in una finestra pop-up separata."""
+        if nome_file in self.schede_documenti_aperte:
+            info = self.schede_documenti_aperte[nome_file]
+            self.chiudi_scheda_documento(nome_file)
+            self.mostra_documento_md(nome_file, info["titolo"], percorso_diretto=info["percorso"], da_sgancio=True)
+
+    def chiudi_scheda_documento(self, nome_file):
+        """Chiude la scheda del documento specificato."""
+        if nome_file in self.schede_documenti_aperte:
+            widget = self.schede_documenti_aperte[nome_file]["widget"]
+            idx = self.tabs_principali.indexOf(widget)
+            if idx >= 0:
+                self.tabs_principali.removeTab(idx)
+            del self.schede_documenti_aperte[nome_file]
+
+            if len(self.schede_documenti_aperte) == 0:
+                self.tabs_principali.tabBar().setVisible(False)
+                self.tabs_principali.setCurrentIndex(0)
+
+    def on_tab_close_requested(self, index):
+        """Gestisce il click sulla ✕ della linguetta scheda."""
+        if index == 0:
+            return  # La linguetta del Campanile non si chiude
+        widget = self.tabs_principali.widget(index)
+        for nome_file, data in list(self.schede_documenti_aperte.items()):
+            if data["widget"] == widget:
+                self.chiudi_scheda_documento(nome_file)
+                break
+
+    def _on_tab_principale_cambiata(self, index):
+        """Gestisce il cambio di scheda tra Campanile e Documenti disattivando o riattivando i pulsanti operativi."""
+        if index != 0:
+            self._disattiva_pulsanti_campanile_per_scheda_esterna()
+        else:
+            self._aggiorna_stato_pulsanti_audio()
+
+    def _disattiva_pulsanti_campanile_per_scheda_esterna(self):
+        """Disattiva i pulsanti operativi del campanile quando non si è nella scheda Campanile."""
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        stile_disabilitato = """
+            QPushButton {
+                background-color: #0f172a;
+                color: #475569;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #334155;
+                border-radius: 4px;
+                padding: 2px 10px;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #f8fafc;
+                color: #94a3b8;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #e2e8f0;
+                border-radius: 4px;
+                padding: 2px 10px;
+            }
+        """
+        for attr in ['btn_registra', 'btn_pausa_audio', 'btn_stop_audio', 'btn_play_audio', 'btn_salva']:
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                btn.setEnabled(False)
+                btn.setStyleSheet(stile_disabilitato)
+
+    def _aggiorna_stili_fianco_e_schede(self):
+        """Aggiorna lo stile del pannello affiancato e del QTabWidget per tema chiaro/scuro."""
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+
+        # Stile QSplitter
+        if hasattr(self, 'splitter_campanile'):
+            col_split = "#334155" if is_scuro else "#cbd5e1"
+            col_split_h = "#2563eb"
+            self.splitter_campanile.setStyleSheet(f"""
+                QSplitter::handle {{
+                    background-color: {col_split};
+                    width: 4px;
+                }}
+                QSplitter::handle:hover {{
+                    background-color: {col_split_h};
+                }}
+            """)
+
+        # Stile QTabWidget
+        if hasattr(self, 'tabs_principali'):
+            if is_scuro:
+                self.tabs_principali.setStyleSheet("""
+                    QTabWidget::pane {
+                        border: 1px solid #334155;
+                        background-color: #0f172a;
+                        border-radius: 4px;
+                    }
+                    QTabBar::tab {
+                        background-color: #1e293b;
+                        color: #94a3b8;
+                        padding: 6px 14px;
+                        border-top-left-radius: 5px;
+                        border-top-right-radius: 5px;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        margin-right: 3px;
+                    }
+                    QTabBar::tab:selected {
+                        background-color: #2563eb;
+                        color: #ffffff;
+                    }
+                    QTabBar::tab:hover:!selected {
+                        background-color: #334155;
+                        color: #f8fafc;
+                    }
+                """)
+            else:
+                self.tabs_principali.setStyleSheet("""
+                    QTabWidget::pane {
+                        border: 1px solid #cbd5e1;
+                        background-color: #f8fafc;
+                        border-radius: 4px;
+                    }
+                    QTabBar::tab {
+                        background-color: #e2e8f0;
+                        color: #475569;
+                        padding: 6px 14px;
+                        border-top-left-radius: 5px;
+                        border-top-right-radius: 5px;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        margin-right: 3px;
+                    }
+                    QTabBar::tab:selected {
+                        background-color: #2563eb;
+                        color: #ffffff;
+                    }
+                    QTabBar::tab:hover:!selected {
+                        background-color: #cbd5e1;
+                        color: #0f172a;
+                    }
+                """)
+
+        btn_header_style = """
+            QPushButton {
+                background-color: #1e3a5f;
+                color: #93c5fd;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #2563eb;
+                border-radius: 4px;
+                padding: 1px 8px;
+            }
+            QPushButton:hover {
+                background-color: #2563eb;
+                color: #ffffff;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #eff6ff;
+                color: #1d4ed8;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #bfdbfe;
+                border-radius: 4px;
+                padding: 1px 8px;
+            }
+            QPushButton:hover {
+                background-color: #dbeafe;
+            }
+        """
+
+        btn_close_style = """
+            QPushButton {
+                background-color: #334155;
+                color: #94a3b8;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #475569;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #dc2626;
+                color: #ffffff;
+                border-color: #ef4444;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #64748b;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #dc2626;
+                color: #ffffff;
+                border-color: #ef4444;
+            }
+        """
+
+        header_bg = "#1e293b" if is_scuro else "#f1f5f9"
+        header_border = "#334155" if is_scuro else "#cbd5e1"
+
+        if hasattr(self, 'header_doc_fianco'):
+            self.header_doc_fianco.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {header_bg};
+                    border: 1px solid {header_border};
+                    border-radius: 5px;
+                }}
+            """)
+            self.lbl_titolo_doc_fianco.setStyleSheet("font-weight: bold; font-size: 9pt; color: #f8fafc;" if is_scuro else "font-weight: bold; font-size: 9pt; color: #0f172a;")
+            self.btn_sgancia_doc_fianco.setStyleSheet(btn_header_style)
+            self.btn_chiudi_doc_fianco.setStyleSheet(btn_close_style)
+
+        if hasattr(self, 'viewer_doc_fianco') and self.viewer_doc_fianco is not None:
+            self.viewer_doc_fianco.applica_stile_tema(is_scuro)
+
+        if hasattr(self, 'schede_documenti_aperte'):
+            for data in self.schede_documenti_aperte.values():
+                data["header"].setStyleSheet(f"""
+                    QFrame {{
+                        background-color: {header_bg};
+                        border: 1px solid {header_border};
+                        border-radius: 5px;
+                    }}
+                """)
+                data["lbl_titolo"].setStyleSheet("font-size: 9pt; font-weight: bold; color: #f8fafc;" if is_scuro else "font-size: 9pt; font-weight: bold; color: #0f172a;")
+                data["btn_sgancia"].setStyleSheet(btn_header_style)
+                data["btn_chiudi"].setStyleSheet(btn_close_style)
+                data["viewer"].applica_stile_tema(is_scuro)
+
+    def apri_guida(self):
+        """Apre il file Guida.md nella finestra pop-up di lettura documentazione o focalizza se già aperto."""
+        self.mostra_documento_md("Guida.md", "Guida Pratica all'Uso")
+
+    def mostra_documento_md(self, nome_file, titolo, percorso_diretto=None, da_sgancio=False):
+        """Apre il documento o lo focalizza se già integrato a fianco o in una scheda."""
+        # Se il documento è già aperto nel pannello affiancato
+        if hasattr(self, 'doc_fianco_info') and self.doc_fianco_info and self.doc_fianco_info.get("nome_file") == nome_file:
+            self.tabs_principali.setCurrentIndex(0)
+            self.widget_doc_fianco.setVisible(True)
+            return
+
+        # Se il documento è già aperto in una scheda
+        if hasattr(self, 'schede_documenti_aperte') and nome_file in self.schede_documenti_aperte:
+            widget = self.schede_documenti_aperte[nome_file]["widget"]
+            self.tabs_principali.setCurrentWidget(widget)
+            return
         if percorso_diretto and os.path.isfile(percorso_diretto):
             percorso = percorso_diretto
         else:
@@ -2325,6 +2790,13 @@ class MainWindow(QMainWindow):
             return
 
         dialog = DialogVisualizzaMarkdown(titolo, nome_file, contenuto, percorso, parent=self)
+        if da_sgancio:
+            mw_geom = self.frameGeometry()
+            dialog.move(max(10, mw_geom.center().x() - dialog.width() // 2), mw_geom.top() + 90)
+            dialog._drag_manuale_iniziato = False
+            dialog._popup_snap_attivo = False
+            dialog._pos_ultimo_annulla = dialog.pos()
+
         self.dialogs_documentazione[nome_file] = dialog
         dialog.show()
 

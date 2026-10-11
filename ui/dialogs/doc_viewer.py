@@ -1,20 +1,22 @@
 """
-EBells26 - Visualizzatore Documentazione Markdown con Zoom e Formule LaTeX
+EBells26 - Visualizzatore Documentazione Markdown con Zoom, Formule LaTeX e Docking
 Contiene:
-- DialogVisualizzaMarkdown: Finestra pop-up per la lettura della documentazione tecnica
-  con slider zoom dinamico, rendering formule matematiche LaTeX e ricerca interattiva
-  avanzata con contatore chiaroscuro (es. 3/34) e navigazione tramite frecce ◀ e ▶.
+- SearchEventFilter: Gestione tasti Invio e Shift+Invio nella ricerca
+- WidgetVisualizzatoreMarkdown: Widget completo per rendering Markdown, zoom, ricerca e formule LaTeX
+- DialogSceltaPosizionamentoDoc: Pop-up di scelta (Metti a fianco, Metti in un'altra scheda, Annulla)
+- DialogVisualizzaMarkdown: Finestra pop-up con rilevamento dello spostamento/snap verso la MainWindow
 """
 
 import re
-from PyQt6.QtCore import Qt, QObject, QEvent
+from PyQt6.QtCore import Qt, QObject, QEvent, QTimer, QPoint, pyqtSignal
 from PyQt6.QtGui import (
     QTextCursor, QTextDocument, QFont,
     QTextCharFormat, QColor
 )
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QTextBrowser, QSlider, QTextEdit
+    QLineEdit, QTextBrowser, QSlider, QTextEdit, QWidget, QFrame,
+    QApplication
 )
 
 from core import config
@@ -40,15 +42,14 @@ class SearchEventFilter(QObject):
         return super().eventFilter(obj, event)
 
 
-class DialogVisualizzaMarkdown(QDialog):
-    """Finestra pop-up per la lettura della documentazione tecnica in formato Markdown (.md) con rendering formule LaTeX."""
+class WidgetVisualizzatoreMarkdown(QWidget):
+    """Widget autonomo per la visualizzazione di documentazione tecnica Markdown con formule LaTeX, zoom e ricerca."""
+    
     def __init__(self, titolo_sezione, nome_file, contenuto_md, percorso_file, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"EBells26 - Documentazione: {titolo_sezione} ({nome_file})")
-        self.resize(850, 680)
-        self.setMinimumSize(550, 420)
-        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
-
+        self.titolo_sezione = titolo_sezione
+        self.nome_file = nome_file
+        self.percorso_file = percorso_file
         self.contenuto_md_originale = contenuto_md
         self.contenuto_html_formule = converti_markdown_in_html_con_formule(contenuto_md)
 
@@ -57,24 +58,128 @@ class DialogVisualizzaMarkdown(QDialog):
         self.indice_occorrenza_attuale = -1
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
 
         # Intestazione con info documento, toggle formule e campo di ricerca rapida
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
         layout_header = QHBoxLayout()
-        lbl_info = QLabel(f"<b>Documento:</b> {nome_file} &nbsp;&nbsp;|&nbsp;&nbsp; <i>{percorso_file}</i>")
-        lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
-        layout_header.addWidget(lbl_info)
+        layout_header.setSpacing(6)
+
+        self.lbl_info = QLabel(f"<b>Doc:</b> {nome_file}")
+        self.lbl_info.setToolTip(f"Documento: {nome_file}\nPercorso: {percorso_file}")
+        self.lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        self.lbl_info.setMinimumWidth(0)
+        layout_header.addWidget(self.lbl_info)
         layout_header.addStretch()
 
         # Pulsante Toggle interpretazione formule LaTeX
-        self.btn_toggle_latex = QPushButton("📐 Formule: Attive")
+        self.btn_toggle_latex = QPushButton("📐 Formule")
         self.btn_toggle_latex.setCheckable(True)
         self.btn_toggle_latex.setChecked(True)
         self.btn_toggle_latex.setToolTip("Abilita o disabilita l'interpretazione grafica delle formule matematiche LaTeX ($...$ e $$...$$)")
         self.btn_toggle_latex.setFixedHeight(26)
+        self.btn_toggle_latex.setMinimumWidth(0)
+        self.btn_toggle_latex.clicked.connect(self.toggle_interpretazione_formule)
+        layout_header.addWidget(self.btn_toggle_latex)
+
+        # Riquadro di ricerca con contatore chiaroscuro sulla destra (es. 3/34)
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText("Cerca...")
+        self.search_edit.setMinimumWidth(80)
+        self.search_edit.setMaximumWidth(180)
+        self.search_edit.setFixedHeight(26)
+
+        lay_search_inner = QHBoxLayout(self.search_edit)
+        lay_search_inner.setContentsMargins(0, 0, 8, 0)
+        lay_search_inner.addStretch()
+
+        self.lbl_conteggio = QLabel("")
+        self.lbl_conteggio.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.lbl_conteggio.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        col_chiaroscuro = "#94a3b8" if is_scuro else "#64748b"
+        self.lbl_conteggio.setStyleSheet(
+            f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
+        )
+        lay_search_inner.addWidget(self.lbl_conteggio)
+        layout_header.addWidget(self.search_edit)
+
+        # 2 Freccette per muoversi tra le parole: Sinistra (Precedente) e Destra (Successiva)
+        self.btn_cerca_prev = QPushButton("◀")
+        self.btn_cerca_prev.setToolTip("Occorrenza precedente (Shift+Invio)")
+        self.btn_cerca_prev.setFixedSize(24, 24)
+        self.btn_cerca_prev.setEnabled(False)
+
+        self.btn_cerca_next = QPushButton("▶")
+        self.btn_cerca_next.setToolTip("Occorrenza successiva (Invio)")
+        self.btn_cerca_next.setFixedSize(24, 24)
+        self.btn_cerca_next.setEnabled(False)
+
+        layout_header.addWidget(self.btn_cerca_prev)
+        layout_header.addWidget(self.btn_cerca_next)
+
+        # Connessioni ed eventi di ricerca
+        self.search_edit.textChanged.connect(self._on_search_text_changed)
+        self.search_event_filter = SearchEventFilter(self.cerca_precedente, self.cerca_successivo, self)
+        self.search_edit.installEventFilter(self.search_event_filter)
+        self.btn_cerca_prev.clicked.connect(self.cerca_precedente)
+        self.btn_cerca_next.clicked.connect(self.cerca_successivo)
+
+        layout.addLayout(layout_header)
+
+        # Visualizzatore Markdown / HTML
+        self.browser = QTextBrowser()
+        self.browser.setReadOnly(True)
+        self.browser.setOpenExternalLinks(True)
+        self.browser.setMinimumWidth(60)
+        try:
+            self.browser.setHtml(self.contenuto_html_formule)
+        except Exception:
+            self.browser.setMarkdown(contenuto_md)
+
+        layout.addWidget(self.browser, stretch=1)
+
+        # Barra inferiore con controlli zoom
+        self.layout_footer = QHBoxLayout()
+        self.layout_footer.setContentsMargins(0, 0, 0, 0)
+        self.layout_footer.setSpacing(6)
+        self.layout_footer.addStretch()
+
+        self.lbl_zoom_icona = QLabel("🔍 Zoom:")
+        self.lbl_zoom_icona.setToolTip("Regola lo zoom del testo del documento")
+        self.layout_footer.addWidget(self.lbl_zoom_icona)
+
+        self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
+        self.slider_zoom.setRange(50, 150)
+        self.slider_zoom.setValue(100)
+        self.slider_zoom.setMinimumWidth(60)
+        self.slider_zoom.setMaximumWidth(120)
+        self.slider_zoom.setToolTip("Regola lo zoom del documento (50% - 150%)")
+        self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
+        self.layout_footer.addWidget(self.slider_zoom)
+
+        self.lbl_zoom_valore = QLabel("100%")
+        self.lbl_zoom_valore.setFixedWidth(36)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.layout_footer.addWidget(self.lbl_zoom_valore)
+
+        self.btn_reset_zoom = QPushButton("100%")
+        self.btn_reset_zoom.setToolTip("Ripristina lo zoom del documento al 100%")
+        self.btn_reset_zoom.setFixedHeight(22)
+        self.btn_reset_zoom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
+        self.layout_footer.addWidget(self.btn_reset_zoom)
+
+        layout.addLayout(self.layout_footer)
+
+        self.setMinimumWidth(180)
+        self.applica_stile_tema(is_scuro)
+
+    def applica_stile_tema(self, is_scuro):
+        """Applica gli stili visivi coerenti con il tema chiaro o scuro."""
         if is_scuro:
+            self.lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
             self.btn_toggle_latex.setStyleSheet("""
                 QPushButton {
                     background-color: #1e3a5f;
@@ -89,46 +194,20 @@ class DialogVisualizzaMarkdown(QDialog):
                     background-color: #1d4ed8;
                     color: #ffffff;
                 }
-            """)
-        else:
-            self.btn_toggle_latex.setStyleSheet("""
+            """ if self.btn_toggle_latex.isChecked() else """
                 QPushButton {
-                    background-color: #eff6ff;
-                    color: #1d4ed8;
+                    background-color: #334155;
+                    color: #94a3b8;
                     font-size: 8.5pt;
                     font-weight: bold;
-                    border: 1px solid #bfdbfe;
+                    border: 1px solid #475569;
                     border-radius: 4px;
                     padding: 2px 10px;
                 }
                 QPushButton:hover {
-                    background-color: #dbeafe;
+                    background-color: #475569;
                 }
             """)
-        self.btn_toggle_latex.clicked.connect(self.toggle_interpretazione_formule)
-        layout_header.addWidget(self.btn_toggle_latex)
-
-        # Riquadro di ricerca con contatore chiaroscuro sulla destra (es. 3/34)
-        self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Cerca nel documento...")
-        self.search_edit.setFixedWidth(220)
-        self.search_edit.setFixedHeight(26)
-
-        # Layout interno per alloggiare la label del conteggio sulla parte destra del riquadro
-        lay_search_inner = QHBoxLayout(self.search_edit)
-        lay_search_inner.setContentsMargins(0, 0, 8, 0)
-        lay_search_inner.addStretch()
-
-        self.lbl_conteggio = QLabel("")
-        self.lbl_conteggio.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.lbl_conteggio.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        col_chiaroscuro = "#94a3b8" if is_scuro else "#64748b"
-        self.lbl_conteggio.setStyleSheet(
-            f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
-        )
-        lay_search_inner.addWidget(self.lbl_conteggio)
-
-        if is_scuro:
             self.search_edit.setStyleSheet("""
                 QLineEdit {
                     border: 1px solid #475569;
@@ -142,34 +221,6 @@ class DialogVisualizzaMarkdown(QDialog):
                     border-color: #3b82f6;
                 }
             """)
-        else:
-            self.search_edit.setStyleSheet("""
-                QLineEdit {
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                    padding: 2px 55px 2px 8px;
-                    font-size: 8.5pt;
-                    background-color: #ffffff;
-                    color: #0f172a;
-                }
-                QLineEdit:focus {
-                    border-color: #2563eb;
-                }
-            """)
-        layout_header.addWidget(self.search_edit)
-
-        # 2 Freccette per muoversi tra le parole: Sinistra (Precedente) e Destra (Successiva)
-        self.btn_cerca_prev = QPushButton("◀")
-        self.btn_cerca_prev.setToolTip("Occorrenza precedente (Shift+Invio)")
-        self.btn_cerca_prev.setFixedSize(26, 26)
-        self.btn_cerca_prev.setEnabled(False)
-
-        self.btn_cerca_next = QPushButton("▶")
-        self.btn_cerca_next.setToolTip("Occorrenza successiva (Invio)")
-        self.btn_cerca_next.setFixedSize(26, 26)
-        self.btn_cerca_next.setEnabled(False)
-
-        if is_scuro:
             btn_freccia_style = """
                 QPushButton {
                     background-color: #334155;
@@ -189,7 +240,77 @@ class DialogVisualizzaMarkdown(QDialog):
                     border-color: #334155;
                 }
             """
+            self.browser.setStyleSheet("""
+                QTextBrowser {
+                    background-color: #1e293b;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: 6px;
+                    padding: 14px;
+                    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+                    line-height: 1.6;
+                }
+            """)
+            self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;")
+            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold;")
+            self.btn_reset_zoom.setStyleSheet("""
+                QPushButton {
+                    background-color: #334155;
+                    color: #93c5fd;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                }
+                QPushButton:hover {
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    border-color: #3b82f6;
+                }
+            """)
         else:
+            self.lbl_info.setStyleSheet("color: #475569; font-size: 8.5pt;")
+            self.btn_toggle_latex.setStyleSheet("""
+                QPushButton {
+                    background-color: #eff6ff;
+                    color: #1d4ed8;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    border: 1px solid #bfdbfe;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #dbeafe;
+                }
+            """ if self.btn_toggle_latex.isChecked() else """
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #64748b;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                }
+            """)
+            self.search_edit.setStyleSheet("""
+                QLineEdit {
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 2px 55px 2px 8px;
+                    font-size: 8.5pt;
+                    background-color: #ffffff;
+                    color: #0f172a;
+                }
+                QLineEdit:focus {
+                    border-color: #2563eb;
+                }
+            """)
             btn_freccia_style = """
                 QPushButton {
                     background-color: #e2e8f0;
@@ -209,43 +330,6 @@ class DialogVisualizzaMarkdown(QDialog):
                     border-color: #e2e8f0;
                 }
             """
-        self.btn_cerca_prev.setStyleSheet(btn_freccia_style)
-        self.btn_cerca_next.setStyleSheet(btn_freccia_style)
-
-        layout_header.addWidget(self.btn_cerca_prev)
-        layout_header.addWidget(self.btn_cerca_next)
-
-        # Connessioni ed eventi di ricerca
-        self.search_edit.textChanged.connect(self._on_search_text_changed)
-        self.search_event_filter = SearchEventFilter(self.cerca_precedente, self.cerca_successivo, self)
-        self.search_edit.installEventFilter(self.search_event_filter)
-        self.btn_cerca_prev.clicked.connect(self.cerca_precedente)
-        self.btn_cerca_next.clicked.connect(self.cerca_successivo)
-
-        layout.addLayout(layout_header)
-
-        # Visualizzatore Markdown / HTML
-        self.browser = QTextBrowser()
-        self.browser.setReadOnly(True)
-        self.browser.setOpenExternalLinks(True)
-        try:
-            self.browser.setHtml(self.contenuto_html_formule)
-        except Exception:
-            self.browser.setMarkdown(contenuto_md)
-
-        if is_scuro:
-            self.browser.setStyleSheet("""
-                QTextBrowser {
-                    background-color: #1e293b;
-                    color: #f8fafc;
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    padding: 14px;
-                    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-                    line-height: 1.6;
-                }
-            """)
-        else:
             self.browser.setStyleSheet("""
                 QTextBrowser {
                     background-color: #ffffff;
@@ -257,65 +341,8 @@ class DialogVisualizzaMarkdown(QDialog):
                     line-height: 1.6;
                 }
             """)
-        layout.addWidget(self.browser, stretch=1)
-
-        # Barra inferiore con slider zoom e pulsante di chiusura
-        layout_footer = QHBoxLayout()
-        layout_footer.setContentsMargins(0, 0, 0, 0)
-        layout_footer.setSpacing(8)
-        layout_footer.addStretch()
-
-        # Controlli Zoom a sinistra del pulsante "Chiudi"
-        self.lbl_zoom_icona = QLabel("🔍 Zoom:")
-        self.lbl_zoom_icona.setObjectName("lbl_zoom_icona")
-        if is_scuro:
-            self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;")
-        else:
             self.lbl_zoom_icona.setStyleSheet("color: #334155; font-size: 8.5pt; font-weight: bold;")
-        layout_footer.addWidget(self.lbl_zoom_icona)
-
-        self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
-        self.slider_zoom.setObjectName("slider_zoom")
-        self.slider_zoom.setRange(50, 150)
-        self.slider_zoom.setValue(100)
-        self.slider_zoom.setFixedWidth(130)
-        self.slider_zoom.setToolTip("Regola lo zoom del documento (50% - 150%)")
-        self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
-        layout_footer.addWidget(self.slider_zoom)
-
-        self.lbl_zoom_valore = QLabel("100%")
-        self.lbl_zoom_valore.setObjectName("lbl_zoom_valore")
-        self.lbl_zoom_valore.setFixedWidth(40)
-        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        if is_scuro:
-            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold;")
-        else:
             self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold;")
-        layout_footer.addWidget(self.lbl_zoom_valore)
-
-        self.btn_reset_zoom = QPushButton("100%")
-        self.btn_reset_zoom.setObjectName("btn_reset_zoom")
-        self.btn_reset_zoom.setToolTip("Ripristina lo zoom del documento al 100%")
-        self.btn_reset_zoom.setFixedHeight(24)
-        self.btn_reset_zoom.setCursor(Qt.CursorShape.PointingHandCursor)
-        if is_scuro:
-            self.btn_reset_zoom.setStyleSheet("""
-                QPushButton {
-                    background-color: #334155;
-                    color: #93c5fd;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                    padding: 1px 6px;
-                }
-                QPushButton:hover {
-                    background-color: #2563eb;
-                    color: #ffffff;
-                    border-color: #3b82f6;
-                }
-            """)
-        else:
             self.btn_reset_zoom.setStyleSheet("""
                 QPushButton {
                     background-color: #ffffff;
@@ -331,29 +358,9 @@ class DialogVisualizzaMarkdown(QDialog):
                     border-color: #94a3b8;
                 }
             """)
-        self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
-        layout_footer.addWidget(self.btn_reset_zoom)
 
-        layout_footer.addSpacing(10)
-
-        btn_chiudi = QPushButton("Chiudi")
-        btn_chiudi.setFixedSize(110, 32)
-        btn_chiudi.setStyleSheet("""
-            QPushButton {
-                background-color: #2563eb;
-                color: #ffffff;
-                font-size: 9pt;
-                font-weight: bold;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #1d4ed8;
-            }
-        """)
-        btn_chiudi.clicked.connect(self.accept)
-        layout_footer.addWidget(btn_chiudi)
-
-        layout.addLayout(layout_footer)
+        self.btn_cerca_prev.setStyleSheet(btn_freccia_style)
+        self.btn_cerca_next.setStyleSheet(btn_freccia_style)
 
     @staticmethod
     def scala_font_html(html_str, fattore_zoom):
@@ -371,7 +378,7 @@ class DialogVisualizzaMarkdown(QDialog):
 
     @staticmethod
     def inietta_stile_zoom(html_str, fattore_zoom):
-        """Inietta o aggiorna le dimensioni globali del testo (p, h1, h2, li, code, th, td) per lo zoom."""
+        """Inietta o aggiorna le dimensioni globali del testo per lo zoom."""
         p_pt = max(6.0, round(10.5 * fattore_zoom, 1))
         h1_pt = max(10.0, round(18.0 * fattore_zoom, 1))
         h2_pt = max(9.0, round(15.0 * fattore_zoom, 1))
@@ -391,18 +398,16 @@ class DialogVisualizzaMarkdown(QDialog):
         return css + html_str
 
     def on_zoom_cambiato(self, valore):
-        """Regola lo zoom del documento visualizzato modificando la grandezza del testo proporzionalmente."""
+        """Regola lo zoom del documento visualizzato."""
         if hasattr(self, 'lbl_zoom_valore'):
             self.lbl_zoom_valore.setText(f"{valore}%")
 
         fattore = valore / 100.0
 
-        # Mantiene la posizione di lettura (scroll) durante la modifica dello zoom
         scroll_bar = self.browser.verticalScrollBar()
         max_scroll = scroll_bar.maximum()
         ratio = scroll_bar.value() / max(1, max_scroll) if max_scroll > 0 else 0
 
-        # Aggiorna il font di default del documento
         font = self.browser.document().defaultFont()
         font.setPointSizeF(max(6.0, 10.5 * fattore))
         self.browser.document().setDefaultFont(font)
@@ -421,75 +426,26 @@ class DialogVisualizzaMarkdown(QDialog):
         if scroll_bar.maximum() > 0:
             scroll_bar.setValue(int(ratio * scroll_bar.maximum()))
 
-        # Ripristina l'evidenziazione e il conteggio di ricerca se attivo
         if self.search_edit.text().strip():
             self._esegui_ricerca(mantieni_indice=True)
 
     def toggle_interpretazione_formule(self):
-        """Alterna la visualizzazione tra formule matematiche interpretate graficamente e codice sorgente Markdown grezzo."""
+        """Alterna la visualizzazione tra formule interpretate e codice Markdown grezzo."""
         is_scuro = (config.TEMA_ATTUALE == "scuro")
         if self.btn_toggle_latex.isChecked():
             self.btn_toggle_latex.setText("📐 Formule: Attive")
-            self.btn_toggle_latex.setStyleSheet("""
-                QPushButton {
-                    background-color: #eff6ff;
-                    color: #1d4ed8;
-                    font-size: 8.5pt;
-                    font-weight: bold;
-                    border: 1px solid #bfdbfe;
-                    border-radius: 4px;
-                    padding: 2px 10px;
-                }
-                QPushButton:hover {
-                    background-color: #dbeafe;
-                }
-            """)
         else:
             self.btn_toggle_latex.setText("📐 Formule: Disattivate")
-            if is_scuro:
-                self.btn_toggle_latex.setStyleSheet("""
-                    QPushButton {
-                        background-color: #334155;
-                        color: #94a3b8;
-                        font-size: 8.5pt;
-                        font-weight: bold;
-                        border: 1px solid #475569;
-                        border-radius: 4px;
-                        padding: 2px 10px;
-                    }
-                    QPushButton:hover {
-                        background-color: #475569;
-                    }
-                """)
-            else:
-                self.btn_toggle_latex.setStyleSheet("""
-                    QPushButton {
-                        background-color: #f1f5f9;
-                        color: #64748b;
-                        font-size: 8.5pt;
-                        font-weight: bold;
-                        border: 1px solid #cbd5e1;
-                        border-radius: 4px;
-                        padding: 2px 10px;
-                    }
-                    QPushButton:hover {
-                        background-color: #e2e8f0;
-                    }
-                """)
+        self.applica_stile_tema(is_scuro)
 
-        # Riapplica lo zoom attualmente impostato sullo slider
         valore_zoom = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
         self.on_zoom_cambiato(valore_zoom)
 
-    # ------------------------------------------------------------------
-    # FUNZIONI DI RICERCA TESTUALE CON CONTEGGIO E NAVIGAZIONE AVANTI/INDIETRO
-    # ------------------------------------------------------------------
     def _on_search_text_changed(self, text):
-        """Esegue automaticamente la ricerca e aggiorna il conteggio mentre l'utente digita."""
         self._esegui_ricerca(mantieni_indice=False)
 
     def _esegui_ricerca(self, mantieni_indice=False):
-        """Scansiona l'intero documento per trovare tutte le occorrenze della query."""
+        """Scansiona il documento per trovare tutte le occorrenze della query."""
         query = self.search_edit.text().strip()
         if not query:
             self.posizioni_occorrenze = []
@@ -529,7 +485,6 @@ class DialogVisualizzaMarkdown(QDialog):
         self.btn_cerca_next.setEnabled(True)
 
         if not mantieni_indice or self.indice_occorrenza_attuale < 0 or self.indice_occorrenza_attuale >= totale:
-            # Trova la prima occorrenza successiva alla posizione corrente del cursore
             pos_cursore = self.browser.textCursor().position()
             idx_trovato = 0
             for i, (start, end) in enumerate(self.posizioni_occorrenze):
@@ -541,7 +496,7 @@ class DialogVisualizzaMarkdown(QDialog):
         self._aggiorna_evidenziazione_e_vista()
 
     def _aggiorna_evidenziazione_e_vista(self):
-        """Aggiorna il contatore (es. 3/34), l'evidenziazione grafica e scorre alla parola corrente."""
+        """Aggiorna il contatore, l'evidenziazione e scorre alla parola selezionata."""
         totale = len(self.posizioni_occorrenze)
         if totale == 0 or self.indice_occorrenza_attuale < 0:
             return
@@ -581,7 +536,6 @@ class DialogVisualizzaMarkdown(QDialog):
 
         self.browser.setExtraSelections(selections)
 
-        # Scorre la visualizzazione per mostrare la parola corrente
         start, end = self.posizioni_occorrenze[self.indice_occorrenza_attuale]
         c_view = QTextCursor(doc)
         c_view.setPosition(start)
@@ -590,7 +544,6 @@ class DialogVisualizzaMarkdown(QDialog):
         self.browser.ensureCursorVisible()
 
     def cerca_successivo(self):
-        """Passa all'occorrenza successiva della parola cercata (avanti ▶ o Invio)."""
         if not self.posizioni_occorrenze:
             self._esegui_ricerca(mantieni_indice=False)
             return
@@ -599,7 +552,6 @@ class DialogVisualizzaMarkdown(QDialog):
         self._aggiorna_evidenziazione_e_vista()
 
     def cerca_precedente(self):
-        """Passa all'occorrenza precedente della parola cercata (indietro ◀ o Shift+Invio)."""
         if not self.posizioni_occorrenze:
             self._esegui_ricerca(mantieni_indice=False)
             return
@@ -607,6 +559,304 @@ class DialogVisualizzaMarkdown(QDialog):
         self.indice_occorrenza_attuale = (self.indice_occorrenza_attuale - 1 + totale) % totale
         self._aggiorna_evidenziazione_e_vista()
 
-    def cerca_nel_testo(self):
-        """Metodo mantenuto per retrocompatibilità: passa alla parola successiva."""
-        self.cerca_successivo()
+
+class DialogSceltaPosizionamentoDoc(QDialog):
+    """Pop-up con le 3 opzioni richieste: 'Metti a fianco', 'Metti in un'altra scheda', 'Annulla'."""
+
+    def __init__(self, nome_file, parent=None):
+        super().__init__(parent)
+        self.nome_file = nome_file
+        self.scelta = "annulla"
+
+        self.setWindowTitle("EBells26 - Posizionamento Documento")
+        self.setFixedSize(480, 290)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowTitleHint | Qt.WindowType.CustomizeWindowHint)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(14)
+
+        # Intestazione grafica
+        lbl_titolo = QLabel(f"<b>📌 Integra '{nome_file}' nella finestra principale</b>")
+        lbl_titolo.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(lbl_titolo)
+
+        lbl_desc = QLabel(
+            "Hai trascinato la barra del documento vicino alla barra superiore della finestra principale.<br>"
+            "Come desideri posizionarlo?"
+        )
+        lbl_desc.setWordWrap(True)
+        lbl_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl_desc.setStyleSheet("font-size: 8.5pt; color: #94a3b8;" if is_scuro else "font-size: 8.5pt; color: #475569;")
+        layout.addWidget(lbl_desc)
+
+        # 1. Pulsante "Metti a fianco"
+        self.btn_fianco = QPushButton("◫  Metti a fianco\n(Divide la schermata in 2: campane a sinistra, documento a destra)")
+        self.btn_fianco.setMinimumHeight(44)
+        self.btn_fianco.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fianco.setStyleSheet("""
+            QPushButton {
+                background-color: #2563eb;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 6px;
+                padding: 4px 10px;
+                text-align: center;
+            }
+            QPushButton:hover {
+                background-color: #1d4ed8;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #2563eb;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 6px;
+                padding: 4px 10px;
+                text-align: center;
+            }
+            QPushButton:hover {
+                background-color: #1d4ed8;
+            }
+        """)
+        self.btn_fianco.clicked.connect(self._seleziona_fianco)
+        layout.addWidget(self.btn_fianco)
+
+        # 2. Pulsante "Metti in un'altra scheda"
+        self.btn_scheda = QPushButton("📑  Metti in un'altra scheda\n(Inserisce il documento in una nuova scheda della finestra)")
+        self.btn_scheda.setMinimumHeight(44)
+        self.btn_scheda.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_scheda.setStyleSheet("""
+            QPushButton {
+                background-color: #0284c7;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 6px;
+                padding: 4px 10px;
+                text-align: center;
+            }
+            QPushButton:hover {
+                background-color: #0369a1;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #0284c7;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 9pt;
+                border-radius: 6px;
+                padding: 4px 10px;
+                text-align: center;
+            }
+            QPushButton:hover {
+                background-color: #0369a1;
+            }
+        """)
+        self.btn_scheda.clicked.connect(self._seleziona_scheda)
+        layout.addWidget(self.btn_scheda)
+
+        # 3. Pulsante "Annulla"
+        self.btn_annulla = QPushButton("✕  Annulla (rimane finestra separata)")
+        self.btn_annulla.setMinimumHeight(32)
+        self.btn_annulla.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #334155;
+                color: #94a3b8;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #475569;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+                color: #f8fafc;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #f1f5f9;
+                color: #475569;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+                color: #0f172a;
+            }
+        """)
+        self.btn_annulla.clicked.connect(self._seleziona_annulla)
+        layout.addWidget(self.btn_annulla)
+
+    def _seleziona_fianco(self):
+        self.scelta = "a_fianco"
+        self.accept()
+
+    def _seleziona_scheda(self):
+        self.scelta = "in_scheda"
+        self.accept()
+
+    def _seleziona_annulla(self):
+        self.scelta = "annulla"
+        self.reject()
+
+    def esegui_scelta(self):
+        """Esegue la modale e restituisce la stringa scelta."""
+        self.exec()
+        return self.scelta
+
+
+class DialogVisualizzaMarkdown(QDialog):
+    """Finestra pop-up per la lettura della documentazione tecnica con rilevamento dello snap verso la MainWindow."""
+
+    def __init__(self, titolo_sezione, nome_file, contenuto_md, percorso_file, parent=None):
+        super().__init__(parent)
+        self.titolo_sezione = titolo_sezione
+        self.nome_file = nome_file
+        self.contenuto_md_originale = contenuto_md
+        self.percorso_file = percorso_file
+        self.main_window = parent
+
+        self.setWindowTitle(f"EBells26 - Documentazione: {titolo_sezione} ({nome_file})")
+        self.resize(860, 680)
+        self.setMinimumSize(560, 420)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
+
+        # Gestione rilevamento trascinamento verso la barra superiore della MainWindow
+        self._timer_snap = QTimer(self)
+        self._timer_snap.setSingleShot(True)
+        self._timer_snap.timeout.connect(self._verifica_snap_mainwindow)
+        self._popup_snap_attivo = False
+        self._drag_manuale_iniziato = False
+        self._pos_ultimo_annulla = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(6)
+
+        # Istanza del visualizzatore autonomo
+        self.viewer = WidgetVisualizzatoreMarkdown(titolo_sezione, nome_file, contenuto_md, percorso_file, self)
+        layout.addWidget(self.viewer, stretch=1)
+
+        # Pulsante di chiusura pop-up nel footer del viewer
+        self.btn_chiudi = QPushButton("Chiudi")
+        self.btn_chiudi.setFixedSize(110, 30)
+        self.btn_chiudi.setStyleSheet("""
+            QPushButton {
+                background-color: #2563eb;
+                color: #ffffff;
+                font-size: 9pt;
+                font-weight: bold;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #1d4ed8;
+            }
+        """)
+        self.btn_chiudi.clicked.connect(self.accept)
+        self.viewer.layout_footer.addSpacing(10)
+        self.viewer.layout_footer.addWidget(self.btn_chiudi)
+
+    # Proprietà e metodi delegati per retrocompatibilità
+    @property
+    def browser(self):
+        return self.viewer.browser
+
+    @property
+    def slider_zoom(self):
+        return self.viewer.slider_zoom
+
+    @property
+    def btn_toggle_latex(self):
+        return self.viewer.btn_toggle_latex
+
+    def on_zoom_cambiato(self, val):
+        self.viewer.on_zoom_cambiato(val)
+
+    def moveEvent(self, event):
+        """Intercetta il movimento della finestra SOLO se l'utente sta premendo e trascinando con il mouse."""
+        super().moveEvent(event)
+        # Lo snap deve attivarsi SOLO se l'utente sta trascinando attivamente con il tasto sinistro del mouse
+        if QApplication.mouseButtons() == Qt.MouseButton.LeftButton:
+            self._drag_manuale_iniziato = True
+            if not getattr(self, '_popup_snap_attivo', False) and getattr(self, 'main_window', None):
+                self._timer_snap.start(180)
+
+    def _verifica_snap_mainwindow(self):
+        """Verifica se la barra superiore coincide quasi con la barra superiore della MainWindow solo dopo rilascio di un drag manuale."""
+        if getattr(self, '_popup_snap_attivo', False):
+            return
+
+        # Se non c'è stato un trascinamento manuale iniziato con il mouse, ignora (es. apertura/sgancio/spostamento da codice)
+        if not getattr(self, '_drag_manuale_iniziato', False):
+            return
+
+        # Se il pulsante del mouse è ancora premuto, riattende che l'utente rilasci il drag
+        if QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+            self._timer_snap.start(120)
+            return
+
+        # Resetta il flag di drag manuale
+        self._drag_manuale_iniziato = False
+
+        if not self.main_window or not self.main_window.isVisible() or self.main_window.isMinimized():
+            return
+
+        mw_frame = self.main_window.frameGeometry()
+        dlg_frame = self.frameGeometry()
+
+        mw_top = mw_frame.top()
+        dlg_top = dlg_frame.top()
+        diff_y = abs(dlg_top - mw_top)
+
+        client_top = self.main_window.mapToGlobal(QPoint(0, 0)).y()
+        diff_client_y = abs(dlg_top - client_top)
+
+        # La barra superiore del dialog coincide quasi con la barra superiore della MainWindow
+        is_near_top = (diff_y <= 55 or diff_client_y <= 55)
+        # Sovrapposizione orizzontale
+        is_within_x = (dlg_frame.right() >= mw_frame.left() + 80 and dlg_frame.left() <= mw_frame.right() - 80)
+
+        if is_near_top and is_within_x:
+            if self._pos_ultimo_annulla is not None:
+                cur_pos = self.pos()
+                dist = ((cur_pos.x() - self._pos_ultimo_annulla.x())**2 + (cur_pos.y() - self._pos_ultimo_annulla.y())**2)**0.5
+                if dist < 65:
+                    return
+
+            self._apri_dialog_scelta_snap()
+        else:
+            if self._pos_ultimo_annulla is not None:
+                if diff_y > 100:
+                    self._pos_ultimo_annulla = None
+
+    def _apri_dialog_scelta_snap(self):
+        """Apre il pop-up di scelta con le 3 opzioni."""
+        self._popup_snap_attivo = True
+        try:
+            dialog_scelta = DialogSceltaPosizionamentoDoc(self.nome_file, parent=self)
+            scelta = dialog_scelta.esegui_scelta()
+
+            if scelta == "a_fianco":
+                self.close()
+                if self.main_window and hasattr(self.main_window, 'integra_documento_a_fianco'):
+                    self.main_window.integra_documento_a_fianco(
+                        self.nome_file, self.titolo_sezione, self.contenuto_md_originale, self.percorso_file
+                    )
+            elif scelta == "in_scheda":
+                self.close()
+                if self.main_window and hasattr(self.main_window, 'integra_documento_in_scheda'):
+                    self.main_window.integra_documento_in_scheda(
+                        self.nome_file, self.titolo_sezione, self.contenuto_md_originale, self.percorso_file
+                    )
+            elif scelta == "annulla":
+                self._pos_ultimo_annulla = self.pos()
+        finally:
+            self._popup_snap_attivo = False
