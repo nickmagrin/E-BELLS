@@ -8,10 +8,12 @@ Permette di:
 """
 
 import os
+import io
 import math
 import struct
 import wave
 import json
+import tempfile
 import pygame
 from datetime import datetime
 
@@ -184,12 +186,18 @@ def crea_suono_pygame_per_frequenza(freq_hz, durata_sec=2.8, sample_rate=44100):
 
     try:
         if not pygame.mixer.get_init():
-            try:
-                pygame.mixer.init(frequency=sample_rate, size=-16, channels=2, buffer=512)
-            except Exception:
-                pass
+            for buf in [1024, 2048, 512]:
+                try:
+                    pygame.mixer.init(frequency=sample_rate, size=-16, channels=2, buffer=buf)
+                    pygame.mixer.set_num_channels(32)
+                    break
+                except Exception:
+                    pass
 
         if not pygame.mixer.get_init():
+            from core import config
+            if getattr(config, 'suono_battacchio', None):
+                return config.suono_battacchio
             snd = DummySound()
             _CACHE_SUONI_PYGAME[key] = snd
             return snd
@@ -213,10 +221,40 @@ def crea_suono_pygame_per_frequenza(freq_hz, durata_sec=2.8, sample_rate=44100):
                 wf.writeframes(raw)
 
         wav_io.seek(0)
-        snd = pygame.mixer.Sound(wav_io)
+        snd = None
+        try:
+            snd = pygame.mixer.Sound(wav_io)
+        except Exception:
+            # Fallback per versioni di SDL_mixer che richiedono un percorso file fisico su disco
+            try:
+                wav_bytes = wav_io.getvalue()
+                tmp_path = os.path.join(tempfile.gettempdir(), f"ebells_campana_{int(f0)}.wav")
+                with open(tmp_path, "wb") as f_tmp:
+                    f_tmp.write(wav_bytes)
+                snd = pygame.mixer.Sound(tmp_path)
+            except Exception:
+                snd = None
+
+        if snd is not None:
+            try:
+                snd.set_volume(1.0)
+            except Exception:
+                pass
+            _CACHE_SUONI_PYGAME[key] = snd
+            return snd
+
+        from core import config
+        if getattr(config, 'suono_battacchio', None):
+            return config.suono_battacchio
+
+        snd = DummySound()
         _CACHE_SUONI_PYGAME[key] = snd
         return snd
     except Exception as e:
+        print(f"[AUDIO WARN] Errore sintesi suono per freq {freq_hz} Hz: {e}")
+        from core import config
+        if getattr(config, 'suono_battacchio', None):
+            return config.suono_battacchio
         snd = DummySound()
         _CACHE_SUONI_PYGAME[key] = snd
         return snd

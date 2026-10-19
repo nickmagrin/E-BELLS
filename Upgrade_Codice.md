@@ -201,10 +201,18 @@ Accessibile dal menu *Info* (*Introduzione*, *Cablaggio*, *Codice*, oppure *Altr
 ### E. Compilazione ed Estrazione Eseguibile Standalone (`BuildExeThread`)
 Accessibile dal menu *Impostazioni ➔ Estrai .exe*:
 - Automatizza l'esecuzione di **PyInstaller** direttamente dall'applicazione.
-- Include automaticamente tutti gli asset necessari: file audio `.wav`, documenti `.md`, file `.json` di configurazione e icone.
-- Genera il pacchetto distribuibile standalone nella cartella `dist/`.
+- Include automaticamente tutti gli asset necessari: file audio `.mp3`, documenti `.md` (inclusa `Guida.md`, `README.md`, `CABLAGGIO.md`, `Upgrade_Codice.md`), file `.json` di configurazione e icone (.ico).
+- Rileva automaticamente icone personalizzate (`app_icon.ico`) iniettandole nelle risorse PE dell'eseguibile e nella barra delle applicazioni.
+- Genera il pacchetto distribuibile standalone nella cartella `dist/` con relative `ISTRUZIONI.txt`.
 
 ### F. Simulatore Fisico Offline a 50 Hz
 - Quando la porta seriale hardware non è connessa, la GUI attiva automaticamente il motore di simulazione fisica interna (`CampanaSimulata`).
 - Simula l'equazione del pendolo a passi temporali di 20 ms con calcolo dell'attrito naturale e forzato.
 - Integra il feedback acustico del tocco del battacchio mediante **Pygame Mixer**, consentendo l'ascolto realistico dei rintocchi anche in assenza di hardware fisico.
+
+### G. Architettura Dual-Stack PyQt6 / PyQt5 (`core/qt_compat.py`)
+Per garantire la compatibilità sia con i moderni sistemi operativi (**Windows 10 / 11** con Python 3.10–3.13) sia con i sistemi operativi legacy (**Windows 7 SP1 / 8 / 8.1** con Python 3.8 nativo):
+- Il modulo centrale `core/qt_compat.py` rileva dinamicamente quale versione di Qt è presente nell'ambiente di esecuzione.
+- Fornisce un layer proxy di aliasing bidirezionale in `sys.modules`: il codice può importare indifferentemente `PyQt6` o `PyQt5`.
+- Gestisce in modo trasparente lo scoping delle enumerazioni (`Qt.AlignmentFlag.AlignCenter` $\leftrightarrow$ `Qt.AlignCenter`), la posizione di `QAction`/`QActionGroup` (tra `QtGui` e `QtWidgets`), il metodo `.exec()` e la lettura delle coordinate negli eventi mouse (`event.position()`).
+- Consente di compilare un unico repository di codice sorgente per qualsiasi piattaforma di destinazione.

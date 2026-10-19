@@ -211,7 +211,7 @@ class SchedaArduinoMegaWidget(QWidget):
                 painter.drawText(QRectF(lx + 2, ly - 6, 26, 12), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, p["label"])
 
     def mouseMoveEvent(self, event):
-        pos = event.position()
+        pos = event.position() if hasattr(event, "position") else event.pos()
         hovered = None
         for p in self.pin_defs:
             dist_sq = (pos.x() - p["cx"])**2 + (pos.y() - p["cy"])**2

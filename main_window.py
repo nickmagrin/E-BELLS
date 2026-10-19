@@ -963,7 +963,14 @@ class MainWindow(QMainWindow):
             cfg_i = config.CAMPANE_CONFIG[i] if i < len(config.CAMPANE_CONFIG) else {}
             nome_i = cfg_i.get("nome", f"Campana {i + 1}")
             freq_i = int(cfg_i.get("freq_hz", NOTE_FREQUENZE_DEFAULT[i] if i < len(NOTE_FREQUENZE_DEFAULT) else 659))
-            pw = PannelloCampanaWidget(i, self.dispatch_comando, scala=scala_effettiva, nome_campana=nome_i, freq_hz=freq_i, on_rinomina_callback=self.rinomina_campana)
+            pw = PannelloCampanaWidget(
+                i, self.dispatch_comando,
+                scala=scala_effettiva,
+                nome_campana=nome_i,
+                freq_hz=freq_i,
+                on_rinomina_callback=self.rinomina_campana,
+                on_suona_tocco_callback=self.suona_tocco_campana
+            )
             self.campane_widgets[i] = pw
             
             if self.is_offline:
@@ -1151,9 +1158,12 @@ class MainWindow(QMainWindow):
             snd = self.ottieni_suono_campana(id_campana)
             if snd:
                 try:
-                    snd.play()
-                except Exception:
-                    pass
+                    snd.set_volume(1.0)
+                    ch = snd.play()
+                    if ch:
+                        ch.set_volume(1.0)
+                except Exception as e:
+                    print(f"Errore riproduzione tocco campana {id_campana}: {e}")
         if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
             t_rel = self._tempo_registrazione_attuale()
             self.eventi_audio_registrati.append((t_rel, id_campana))
@@ -1286,7 +1296,10 @@ class MainWindow(QMainWindow):
                 snd = self.ottieni_suono_campana(id_c)
                 if snd:
                     try:
-                        snd.play()
+                        snd.set_volume(1.0)
+                        ch = snd.play()
+                        if ch:
+                            ch.set_volume(1.0)
                     except Exception:
                         pass
             self.indice_prossimo_evento_play += 1

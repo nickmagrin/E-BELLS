@@ -296,6 +296,15 @@ class BuildExeThread(QThread):
 
             self.log_output.emit("\nAvvio compilazione dell'eseguibile standalone (.exe)...\n" + "=" * 60 + "\n")
 
+            py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            from core.qt_compat import QT_VERSION
+            self.log_output.emit(f"Ambiente di build: Python {py_ver} | Backend grafico: PyQt{QT_VERSION}\n")
+            if sys.version_info < (3, 9):
+                self.log_output.emit("✔ Profilo compatibilità: Universale (Windows 7 SP1, 8, 8.1, 10, 11)\n\n")
+            else:
+                self.log_output.emit(f"ℹ Profilo compatibilità: Windows 10 e 11 nativo\n")
+                self.log_output.emit("  (Per creare il file .exe per Windows 7, compilare avviando l'app con l'interprete Python 3.8)\n\n")
+
             cmd = [
                 sys.executable, "-m", "PyInstaller",
                 "--noconsole",
@@ -304,9 +313,47 @@ class BuildExeThread(QThread):
                 "--clean"
             ]
 
-            suono_path = os.path.join(self.project_dir, "bell_sound.mp3")
-            if os.path.isfile(suono_path):
-                cmd.extend(["--add-data", f"bell_sound.mp3;."])
+            # Inclusione dei dati e della documentazione nel pacchetto eseguibile (--add-data)
+            sep = ";" if sys.platform == "win32" else ":"
+            asset_bundle = [
+                "bell_sound.mp3",
+                "Guida.md",
+                "README.md",
+                "CABLAGGIO.md",
+                "Upgrade_Codice.md",
+                "colori_led.json",
+                "tema_config.json",
+                "parametri_campane.json"
+            ]
+            for asset in asset_bundle:
+                p_asset = os.path.join(self.project_dir, asset)
+                if os.path.isfile(p_asset):
+                    cmd.extend(["--add-data", f"{asset}{sep}."])
+
+            # Rilevamento automatico icona personalizzata (.ico) per l'eseguibile Windows
+            nomi_icona = ["app_icon.ico", "ebells.ico", "icon.ico", "campana.ico"]
+            icona_trovata = None
+            for nome_ico in nomi_icona:
+                p_ico = os.path.join(self.project_dir, nome_ico)
+                if os.path.isfile(p_ico):
+                    icona_trovata = p_ico
+                    break
+
+            if icona_trovata:
+                nome_ico_file = os.path.basename(icona_trovata)
+                cmd.extend(["--icon", icona_trovata])
+                cmd.extend(["--add-data", f"{nome_ico_file}{sep}."])
+                self.log_output.emit(f"✔ Icona personalizzata trovata ed inclusa: {nome_ico_file}\n")
+            else:
+                self.log_output.emit("ℹ Nessun file icona (.ico) rilevato nella cartella del progetto (es. app_icon.ico). L'eseguibile userà l'icona predefinita.\n")
+
+            # Rilevamento automatico DLL di retrocompatibilità Windows 7/8 (api-ms-win-core-path-l1-1-0.dll)
+            compat_dll = "api-ms-win-core-path-l1-1-0.dll"
+            p_compat = os.path.join(self.project_dir, compat_dll)
+            compat_trovata = os.path.isfile(p_compat)
+            if compat_trovata:
+                cmd.extend(["--add-binary", f"{compat_dll}{sep}."])
+                self.log_output.emit(f"✔ Rilevata DLL di retrocompatibilità Windows 7/8: {compat_dll} (inclusa nel build)\n")
 
             cmd.append(self.script_path)
             self.log_output.emit(f"Comando di build: {' '.join(cmd)}\n\n")
@@ -341,9 +388,17 @@ class BuildExeThread(QThread):
 
                 file_da_copiare = [
                     "bell_sound.mp3", "parametri_campane.json", "diagram.json", 
-                    "CABLAGGIO.md", "cablaggio.md", "README.md", "Upgrade_Codice.md",
+                    "Guida.md", "CABLAGGIO.md", "cablaggio.md", "README.md", "Upgrade_Codice.md",
                     "colori_led.json", "tema_config.json"
                 ]
+                if icona_trovata:
+                    nome_ico_file = os.path.basename(icona_trovata)
+                    if nome_ico_file not in file_da_copiare:
+                        file_da_copiare.append(nome_ico_file)
+
+                if compat_trovata and compat_dll not in file_da_copiare:
+                    file_da_copiare.append(compat_dll)
+
                 for nome in file_da_copiare:
                     src = os.path.join(self.project_dir, nome)
                     dst = os.path.join(dist_dir, nome)
@@ -357,14 +412,29 @@ class BuildExeThread(QThread):
                 try:
                     leggimi_path = os.path.join(dist_dir, "ISTRUZIONI.txt")
                     with open(leggimi_path, "w", encoding="utf-8") as f:
+                        if sys.version_info < (3, 9):
+                            nota_compatibilita = (
+                                "Compatibilità Sistema Operativo:\n"
+                                "Questo eseguibile è compilato con stack nativo Python 3.8 + PyQt5 ed è\n"
+                                "pienamente compatibile con Windows 7 SP1, Windows 8, Windows 8.1, Windows 10 e Windows 11.\n"
+                            )
+                        else:
+                            nota_compatibilita = (
+                                "Compatibilità Sistema Operativo:\n"
+                                f"Questo eseguibile è compilato con Python {py_ver} + PyQt{QT_VERSION} ed è ottimizzato\n"
+                                "per Windows 10 e Windows 11.\n"
+                                "Per generare la versione compatibile con Windows 7, compilare l'app avviandola con Python 3.8.\n"
+                            )
+
                         f.write(
                             "EBells26 - Istruzioni Eseguibile Standalone\n"
                             "===========================================\n\n"
                             "Per utilizzare l'eseguibile su un qualsiasi computer Windows:\n"
                             "1. Copia l'intera cartella 'dist' (o mantieni EBells26.exe assieme ai file .json, .mp3 e .md).\n"
                             "2. Il file parametri_campane.json contiene le caratteristiche fisiche personalizzate.\n"
-                            "3. I file README.md, CABLAGGIO.md e Upgrade_Codice.md contengono la documentazione e i pin.\n"
-                            "4. Avvia EBells26.exe facendo doppio click.\n"
+                            "3. I file Guida.md, README.md, CABLAGGIO.md e Upgrade_Codice.md contengono la guida d'uso, i pin e la documentazione.\n"
+                            "4. Avvia EBells26.exe facendo doppio click.\n\n"
+                            f"{nota_compatibilita}"
                         )
                 except Exception:
                     pass

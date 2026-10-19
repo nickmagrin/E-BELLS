@@ -7,6 +7,7 @@ Permette di:
 """
 
 import os
+import io
 import time
 import math
 import wave

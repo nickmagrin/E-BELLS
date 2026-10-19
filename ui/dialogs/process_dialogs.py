@@ -46,8 +46,8 @@ class DialogEstraiExe(BaseProcessDialog):
 
         self.lbl_avviso = QLabel(
             "📌 <b>IMPORTANTE:</b> Per eseguire l'applicazione su qualsiasi computer, "
-            "i file di configurazione <code>.json</code> (es. <code>parametri_campane.json</code>) "
-            "e <code>bell_sound.mp3</code> devono trovarsi <b>nella stessa cartella del file .exe</b>.<br>"
+            "i file di configurazione <code>.json</code> (es. <code>parametri_campane.json</code>), "
+            "la guida pratica (<code>Guida.md</code>) e <code>bell_sound.mp3</code> devono trovarsi <b>nella stessa cartella del file .exe</b>.<br>"
             "<i>(I file sono stati copiati automaticamente nella cartella 'dist' insieme all'eseguibile).</i>"
         )
         self.lbl_avviso.setWordWrap(True)

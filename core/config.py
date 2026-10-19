@@ -43,10 +43,19 @@ def cerca_file_documento(nome_file):
 # Inizializzazione audio protetta
 suono_battacchio = None
 try:
-    pygame.mixer.init()
+    if not pygame.mixer.get_init():
+        for buf in [1024, 2048, 512]:
+            try:
+                pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=buf)
+                pygame.mixer.set_num_channels(32)
+                break
+            except Exception:
+                pass
     _audio_file = trova_file_risorsa("bell_sound.mp3")
-    if os.path.isfile(_audio_file):
+    if _audio_file and os.path.isfile(_audio_file):
         suono_battacchio = pygame.mixer.Sound(_audio_file)
+        if suono_battacchio:
+            suono_battacchio.set_volume(1.0)
 except Exception:
     suono_battacchio = None
 

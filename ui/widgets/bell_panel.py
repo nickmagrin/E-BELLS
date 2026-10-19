@@ -8,13 +8,14 @@ from ui.widgets.bell_canvas import WidgetCampana
 
 class PannelloCampanaWidget(QFrame):
     """Riquadro modulare per la visualizzazione e il controllo di una singola campana nel quadro principale."""
-    def __init__(self, id_gruppo, dispatch_comando_callback, scala=1.0, nome_campana=None, freq_hz=None, on_rinomina_callback=None):
+    def __init__(self, id_gruppo, dispatch_comando_callback, scala=1.0, nome_campana=None, freq_hz=None, on_rinomina_callback=None, on_suona_tocco_callback=None):
         super().__init__()
         self.id_gruppo = id_gruppo
         self.scala = scala
         self.tema = config.TEMA_ATTUALE
         self.nome_campana = nome_campana if nome_campana else f"Campana {id_gruppo + 1}"
         self.on_rinomina_callback = on_rinomina_callback
+        self.on_suona_tocco_callback = on_suona_tocco_callback
         self.on_selezione_rimozione_callback = None
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setObjectName("riquadro_campana")
@@ -64,6 +65,9 @@ class PannelloCampanaWidget(QFrame):
         freq_val = f"{freq_hz} Hz" if freq_hz else "--- Hz"
         self.lbl_frequenza = QLabel(freq_val)
         self.lbl_frequenza.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_frequenza.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lbl_frequenza.setToolTip(f"Frequenza {freq_val} — Clicca per ascoltare il tocco di prova")
+        self.lbl_frequenza.mousePressEvent = lambda ev: self._suona_prova()
         layout_titolo_v.addWidget(self.lbl_frequenza, alignment=Qt.AlignmentFlag.AlignCenter)
 
         layout_top_header.addLayout(layout_titolo_v, stretch=1)
@@ -412,3 +416,8 @@ class PannelloCampanaWidget(QFrame):
         self.led_concerto.set_state(stato == 3)
         self.led_calata.set_state(stato == 4)
         self.led_distesa.set_state(stato in [5, 6, 7])
+
+    def _suona_prova(self):
+        """Riproduce il suono del tocco della campana (per prova/collaudo audio immediato)."""
+        if hasattr(self, 'on_suona_tocco_callback') and self.on_suona_tocco_callback:
+            self.on_suona_tocco_callback(self.id_gruppo)
