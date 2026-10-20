@@ -64,9 +64,15 @@ Fornisce l'accesso a tutte le configurazioni tecniche ed elettroniche:
 ---
 
 ### 📁 Menu "File"
-* **Apri**: apre una finestra di dialogo per scegliere un file salvato in precedenza sul computer.
-  * Se selezioni un **file audio** (`.mp3`, `.wav`, `.mp4`, `.ogg`, `.flac`, `.m4a`), si apre la finestra del Player sonoro.
-  * Se selezioni un **file sequenza** (`.ebells` o `.json`), si apre la finestra del Player di esecuzione che muove fisicamente le campane sul campanile rispettando la sequenza memorizzata.
+* **Apri**: sottomenu a tendina con le opzioni:
+  * **Audio**: apre direttamente la cartella `Registrazioni` con filtro preimpostato per file audio (`.mp3`, `.wav`, `.mp4`, `.ogg`, `.flac`, `.m4a`, `.aac`) e avvia il Player dedicato.
+  * **Sonata**: apre esclusivamente file di sequenza per il movimento fisico delle campane (`.ebells`) e avvia il Player di esecuzione.
+  * **Parametri**: permette di aprire qualsiasi file di configurazione `.json` (`colori_led`, `parametri_campane.json` o `tema_config.json`). Il programma riconosce automaticamente la tipologia dal contenuto del file e la applica in **modalità provvisoria** in memoria. Nel quadro di comando, sotto al pulsante *Sgancio / Riaggancio*, compare l'avviso `⚠️ Warning: Attenzione, configurazione provvisoria` e il pulsante `Salva come predefinita` per sovrascrivere definitivamente i file originali, rigenerare il firmware C++ (`include/campane.h`) e aggiornare la documentazione tecnica (`CABLAGGIO.md`).
+* **Esporta**: sottomenu a tendina per salvare una copia delle configurazioni correnti in qualsiasi cartella scelta dall'utente:
+  * **Luci Led**: esporta i colori correnti dei LED e dei pulsanti in un file `.json` (`colori_led.json`).
+  * **Campane**: esporta i parametri correnti delle campane in un file `.json` (`parametri_campane.json`).
+  * **Tema**: esporta la preferenza del tema grafico in un file `.json` (`tema_config.json`).
+  * **Configurazione completa**: seleziona una cartella di destinazione e crea una copia simultanea di tutti e tre i file `.json`.
 
 ---
 

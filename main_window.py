@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 from core import config
 from core.config import (
     BASE_DIR, PI, PARAMETRI_JSON_FILE, NOTE_FREQUENZE_DEFAULT,
-    salva_tema_salvato, carica_parametri_salvati, carica_colori_led,
+    salva_tema_salvato, carica_tema_salvato, carica_parametri_salvati, carica_colori_led,
     calcola_parametri_campana, salva_file_parametri_json,
     applica_parametri_campana, crea_config_base_campana,
     cerca_file_documento, ottieni_pin_proposti_campana,
@@ -91,6 +91,7 @@ class MainWindow(QMainWindow):
         # Stato per registrazione sequenza comandi
         self.sequenza_comandi_registrati = []
         self.traccia_sequenza_registrata = []
+        self.configurazione_provvisoria = None
 
         carica_parametri_salvati()
         carica_colori_led()
@@ -244,9 +245,47 @@ class MainWindow(QMainWindow):
             }
         """)
 
-        self.azione_file_apri = self.menu_file.addAction("Apri")
-        self.azione_file_apri.setToolTip("Apri un file di registrazione audio (.wav, .mp3) o di sequenza (.ebells, .json)")
-        self.azione_file_apri.triggered.connect(self.apri_file_registrazione)
+        # Sottomenu "Apri" con opzioni "Audio", "Sonata", "Parametri"
+        self.menu_file_apri = self.menu_file.addMenu("Apri")
+        self.menu_file_apri.setStyleSheet(self.menu_file.styleSheet())
+        self.menu_file_apri.setToolTip("Apri una registrazione audio, una sonata o i parametri di configurazione")
+        self.azione_file_apri = self.menu_file_apri.menuAction()
+
+        self.azione_apri_audio = self.menu_file_apri.addAction("Audio")
+        self.azione_apri_audio.setToolTip("Apri una registrazione audio (.mp3, .wav, .mp4, ecc.)")
+        self.azione_apri_audio.triggered.connect(self.apri_file_audio)
+
+        self.azione_apri_sonata = self.menu_file_apri.addAction("Sonata")
+        self.azione_apri_sonata.setToolTip("Apri una sonata con sequenza di comandi campane (.ebells)")
+        self.azione_apri_sonata.triggered.connect(self.apri_file_sonata)
+
+        self.azione_apri_parametri = self.menu_file_apri.addAction("Parametri")
+        self.azione_apri_parametri.setToolTip("Apri configurazione parametri")
+        self.azione_apri_parametri.triggered.connect(self.apri_file_parametri)
+
+        # Sottomenu "Esporta" sotto al sottomenu "Apri"
+        self.menu_file_esporta = self.menu_file.addMenu("Esporta")
+        self.menu_file_esporta.setStyleSheet(self.menu_file.styleSheet())
+        self.menu_file_esporta.setToolTip("Esporta la configurazione corrente in file .json")
+        self.azione_file_esporta = self.menu_file_esporta.menuAction()
+
+        self.azione_esporta_luci_led = self.menu_file_esporta.addAction("Luci Led")
+        self.azione_esporta_luci_led.setToolTip("Esporta la configurazione dei colori LED (colori_led.json)")
+        self.azione_esporta_luci_led.triggered.connect(self.esporta_config_luci_led)
+
+        self.azione_esporta_campane = self.menu_file_esporta.addAction("Campane")
+        self.azione_esporta_campane.setToolTip("Esporta i parametri correnti delle campane (parametri_campane.json)")
+        self.azione_esporta_campane.triggered.connect(self.esporta_config_campane)
+
+        self.azione_esporta_tema = self.menu_file_esporta.addAction("Tema")
+        self.azione_esporta_tema.setToolTip("Esporta la configurazione del tema (tema_config.json)")
+        self.azione_esporta_tema.triggered.connect(self.esporta_config_tema)
+
+        self.menu_file_esporta.addSeparator()
+
+        self.azione_esporta_completa = self.menu_file_esporta.addAction("Configurazione completa")
+        self.azione_esporta_completa.setToolTip("Esporta tutti e 3 i file .json (Luci LED, Parametri Campane, Tema) in una cartella a scelta")
+        self.azione_esporta_completa.triggered.connect(self.esporta_configurazione_completa)
 
         self.btn_file.setMenu(self.menu_file)
         layout_top.addWidget(self.btn_file)
@@ -480,6 +519,74 @@ class MainWindow(QMainWindow):
         self.btn_sgancio.clicked.connect(self.premi_pulsante_sgancio)
         layout_destro.addWidget(self.btn_sgancio)
 
+        # Contenitore Avviso Configurazione Provvisoria (sotto Sgancio/Riaggancio)
+        self.frame_config_provvisoria = QFrame()
+        self.frame_config_provvisoria.setStyleSheet("""
+            QFrame {
+                border: 2px dashed #f59e0b;
+                border-radius: 6px;
+                background-color: #fffbeb;
+                padding: 6px;
+            }
+        """)
+        layout_provvisoria = QVBoxLayout(self.frame_config_provvisoria)
+        layout_provvisoria.setContentsMargins(6, 6, 6, 6)
+        layout_provvisoria.setSpacing(6)
+
+        self.lbl_warning_provvisoria = QLabel("<b>⚠️ Warning:</b><br>Attenzione, configurazione provvisoria")
+        self.lbl_warning_provvisoria.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_warning_provvisoria.setWordWrap(True)
+        self.lbl_warning_provvisoria.setStyleSheet("color: #b45309; font-size: 8.5pt;")
+        layout_provvisoria.addWidget(self.lbl_warning_provvisoria)
+
+        self.lbl_dettaglio_provvisoria = QLabel("")
+        self.lbl_dettaglio_provvisoria.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_dettaglio_provvisoria.setWordWrap(True)
+        self.lbl_dettaglio_provvisoria.setStyleSheet("color: #92400e; font-size: 7.5pt;")
+        layout_provvisoria.addWidget(self.lbl_dettaglio_provvisoria)
+
+        self.btn_salva_predefinita = QPushButton("Salva come predefinita")
+        self.btn_salva_predefinita.setMinimumHeight(32)
+        self.btn_salva_predefinita.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_salva_predefinita.setStyleSheet("""
+            QPushButton {
+                background-color: #2563eb;
+                color: #ffffff;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                padding: 4px;
+            }
+            QPushButton:hover {
+                background-color: #1d4ed8;
+            }
+        """)
+        self.btn_salva_predefinita.clicked.connect(self.conferma_salvataggio_config_predefinita)
+        layout_provvisoria.addWidget(self.btn_salva_predefinita)
+
+        self.btn_ripristina_provvisoria = QPushButton("Ripristina originale")
+        self.btn_ripristina_provvisoria.setMinimumHeight(24)
+        self.btn_ripristina_provvisoria.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ripristina_provvisoria.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
+        self.btn_ripristina_provvisoria.clicked.connect(self.ripristina_configurazione_originale)
+        layout_provvisoria.addWidget(self.btn_ripristina_provvisoria)
+
+        self.frame_config_provvisoria.setVisible(False)
+        layout_destro.addSpacing(6)
+        layout_destro.addWidget(self.frame_config_provvisoria)
+
         # Contenitore per la modalità Rimozione Campane
         self.frame_rimozione = QFrame()
         self.frame_rimozione.setStyleSheet("""
@@ -699,11 +806,12 @@ class MainWindow(QMainWindow):
                 return p.device
         return None
 
-    def imposta_tema(self, tema="chiaro"):
+    def imposta_tema(self, tema="chiaro", salva_su_file=True):
         """Imposta il tema 'chiaro' o 'scuro' per l'intera interfaccia grafica."""
         tema_norm = "scuro" if str(tema).strip().lower() == "scuro" else "chiaro"
         config.TEMA_ATTUALE = tema_norm
-        salva_tema_salvato(tema_norm)
+        if salva_su_file:
+            salva_tema_salvato(tema_norm)
 
         if hasattr(self, 'azione_tema_chiaro'):
             self.azione_tema_chiaro.setChecked(tema_norm == "chiaro")
@@ -801,6 +909,10 @@ class MainWindow(QMainWindow):
                 self.btn_guida.setStyleSheet(stile_btn_top)
             if hasattr(self, 'menu_file'):
                 self.menu_file.setStyleSheet(stile_menu)
+            if hasattr(self, 'menu_file_apri'):
+                self.menu_file_apri.setStyleSheet(stile_menu)
+            if hasattr(self, 'menu_file_esporta'):
+                self.menu_file_esporta.setStyleSheet(stile_menu)
             self.menu_impostazioni.setStyleSheet(stile_menu)
             self.menu_info.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_carica_codice'):
@@ -809,6 +921,8 @@ class MainWindow(QMainWindow):
                 self.menu_tema.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_salva'):
                 self.menu_salva.setStyleSheet(stile_menu)
+            if hasattr(self, 'menu_audio'):
+                self.menu_audio.setStyleSheet(stile_menu)
 
         self._aggiorna_stato_pulsanti_audio()
 
@@ -842,6 +956,62 @@ class MainWindow(QMainWindow):
                         padding: 4px;
                     }
                 """)
+
+        if hasattr(self, 'frame_config_provvisoria'):
+            if tema_norm == "scuro":
+                self.frame_config_provvisoria.setStyleSheet("""
+                    QFrame {
+                        border: 2px dashed #f59e0b;
+                        border-radius: 6px;
+                        background-color: #451a03;
+                        padding: 6px;
+                    }
+                """)
+                if hasattr(self, 'lbl_warning_provvisoria'):
+                    self.lbl_warning_provvisoria.setStyleSheet("color: #fbbf24; font-size: 8.5pt;")
+                if hasattr(self, 'lbl_dettaglio_provvisoria'):
+                    self.lbl_dettaglio_provvisoria.setStyleSheet("color: #fde68a; font-size: 7.5pt;")
+                if hasattr(self, 'btn_ripristina_provvisoria'):
+                    self.btn_ripristina_provvisoria.setStyleSheet("""
+                        QPushButton {
+                            background-color: #334155;
+                            color: #f8fafc;
+                            font-weight: bold;
+                            font-size: 8pt;
+                            border: 1px solid #475569;
+                            border-radius: 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #475569;
+                        }
+                    """)
+            else:
+                self.frame_config_provvisoria.setStyleSheet("""
+                    QFrame {
+                        border: 2px dashed #f59e0b;
+                        border-radius: 6px;
+                        background-color: #fffbeb;
+                        padding: 6px;
+                    }
+                """)
+                if hasattr(self, 'lbl_warning_provvisoria'):
+                    self.lbl_warning_provvisoria.setStyleSheet("color: #b45309; font-size: 8.5pt;")
+                if hasattr(self, 'lbl_dettaglio_provvisoria'):
+                    self.lbl_dettaglio_provvisoria.setStyleSheet("color: #92400e; font-size: 7.5pt;")
+                if hasattr(self, 'btn_ripristina_provvisoria'):
+                    self.btn_ripristina_provvisoria.setStyleSheet("""
+                        QPushButton {
+                            background-color: #e2e8f0;
+                            color: #334155;
+                            font-weight: bold;
+                            font-size: 8pt;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #cbd5e1;
+                        }
+                    """)
 
         if hasattr(self, 'barra_inferiore'):
             if tema_norm == "scuro":
@@ -2920,15 +3090,8 @@ class MainWindow(QMainWindow):
             titolo = os.path.splitext(nome_file)[0]
             self.mostra_documento_md(nome_file, titolo, percorso_diretto=percorso)
 
-    def apri_file_registrazione(self):
-        """Apre un file di registrazione (.wav, .mp3, .ebells, .json) e avvia la finestra di riproduzione/esecuzione."""
-        cartella_default = ottieni_cartella_registrazioni()
-        percorso, _ = QFileDialog.getOpenFileName(
-            self,
-            "Apri Registrazione o Sequenza",
-            cartella_default,
-            "Tutti i file supportati (*.ebells *.json *.wav *.mp3 *.mp4 *.m4a *.ogg *.flac);;File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac);;File Sequenza EBells (*.ebells *.json);;Tutti i file (*.*)"
-        )
+    def _avvia_dialog_player(self, percorso):
+        """Avvia la finestra del Player per il file specificato (audio o sequenza)."""
         if not percorso or not os.path.isfile(percorso):
             return
 
@@ -2943,6 +3106,379 @@ class MainWindow(QMainWindow):
             parent=self
         )
         self.dialog_player.show()
+
+    def apri_file_registrazione(self):
+        """Apre un file di registrazione (.wav, .mp3, .ebells, .json) e avvia la finestra di riproduzione/esecuzione."""
+        cartella_default = ottieni_cartella_registrazioni()
+        percorso, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri Registrazione o Sequenza",
+            cartella_default,
+            "Tutti i file supportati (*.ebells *.json *.wav *.mp3 *.mp4 *.m4a *.ogg *.flac);;File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac);;File Sequenza EBells (*.ebells *.json);;Tutti i file (*.*)"
+        )
+        if percorso:
+            self._avvia_dialog_player(percorso)
+
+    def apri_file_audio(self):
+        """Apre una registrazione audio (.mp3, .wav, ecc.) dalla cartella Registrazioni e avvia il player."""
+        cartella_default = ottieni_cartella_registrazioni()
+        filtri = (
+            "File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac *.aac);;"
+            "File MP3 (*.mp3);;"
+            "File WAV (*.wav);;"
+            "Tutti i file (*.*)"
+        )
+        percorso, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri Registrazione Audio",
+            cartella_default,
+            filtri,
+            "File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac *.aac)"
+        )
+        if percorso:
+            self._avvia_dialog_player(percorso)
+
+    def apri_file_sonata(self):
+        """Apre una sonata / sequenza comandi campane (.ebells) dalla cartella Registrazioni e avvia il player."""
+        cartella_default = ottieni_cartella_registrazioni()
+        filtri = "File Sonata EBells (*.ebells);;Tutti i file (*.*)"
+        percorso, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri Sonata (File .ebells)",
+            cartella_default,
+            filtri,
+            "File Sonata EBells (*.ebells)"
+        )
+        if not percorso or not os.path.isfile(percorso):
+            return
+
+        if not percorso.lower().endswith(".ebells"):
+            QMessageBox.warning(
+                self,
+                "Formato Non Valido",
+                "Il pulsante 'Sonata' supporta esclusivamente file con estensione .ebells.\n\n"
+                "Se desideri aprire configurazioni in formato .json, utilizza il menu File ➔ Apri ➔ Parametri."
+            )
+            return
+
+        self._avvia_dialog_player(percorso)
+
+    def apri_file_parametri(self):
+        """Apre un file di configurazione JSON (.json) e lo applica in modalità provvisoria."""
+        cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else ottieni_cartella_registrazioni()
+        filtri = "File Configurazione JSON (*.json);;Tutti i file (*.*)"
+        percorso, _ = QFileDialog.getOpenFileName(
+            self,
+            "Apri File Parametri / Configurazione (.json)",
+            cartella_default,
+            filtri,
+            "File Configurazione JSON (*.json)"
+        )
+        if not percorso or not os.path.isfile(percorso):
+            return
+
+        self._rileva_e_applica_json_provvisorio(percorso)
+
+    def _rileva_e_applica_json_provvisorio(self, percorso):
+        """Rileva automaticamente il tipo di configurazione JSON e la applica in modalità provvisoria."""
+        try:
+            with open(percorso, "r", encoding="utf-8") as f:
+                dati = json.load(f)
+        except Exception as e:
+            QMessageBox.critical(self, "Errore File", f"Impossibile leggere il file JSON selezionato:\n{e}")
+            return
+
+        tipo, dettagli = self._analizza_tipo_json(dati)
+        if tipo is None:
+            QMessageBox.warning(
+                self,
+                "Formato Non Riconosciuto",
+                "Il file JSON selezionato non corrisponde a nessuno dei formati supportati:\n\n"
+                "• Parametri campane (parametri fisici, rintocchi, angoli)\n"
+                "• Colori LED (colori pulsanti e stati salita/distesa/concerto/calata)\n"
+                "• Tema (chiaro / scuro)\n\n"
+                "Nessuna modifica è stata applicata."
+            )
+            return
+
+        self._applica_configurazione_provvisoria(tipo, dati, percorso, dettagli)
+
+    def _analizza_tipo_json(self, dati):
+        """Riconosce la tipologia del JSON in base alla sua struttura interna."""
+        # 1. Parametri Campane: lista di dizionari con chiavi fisiche/cinematiche
+        chiavi_parametri = {
+            "a_distesa_deg", "periodo_t", "rintocchi_salita", "rintocchi_calata",
+            "a_bicchiere_deg", "riduzione", "motore", "freq_hz"
+        }
+        if isinstance(dati, list) and len(dati) > 0 and isinstance(dati[0], dict):
+            if any(len(set(item.keys()) & chiavi_parametri) >= 2 for item in dati):
+                return "parametri_campane", f"{len(dati)} campane"
+
+        if isinstance(dati, dict):
+            # Se ha una chiave campane/parametri che è lista
+            for k in ("campane", "parametri", "bells"):
+                if k in dati and isinstance(dati[k], list) and len(dati[k]) > 0 and isinstance(dati[k][0], dict):
+                    if any(len(set(item.keys()) & chiavi_parametri) >= 2 for item in dati[k]):
+                        return "parametri_campane", f"{len(dati[k])} campane"
+
+            # 2. Configurazione Tema
+            for k in ("tema", "theme"):
+                if k in dati:
+                    val = str(dati[k]).strip().lower()
+                    if val in ("chiaro", "scuro", "light", "dark"):
+                        return "tema_config", f"Tema: {val.capitalize()}"
+
+            # 3. Colori LED
+            chiavi_led = {"salita", "distesa", "concerto", "calata"}
+            presenti = set(dati.keys()) & chiavi_led
+            if len(presenti) >= 2 or (len(presenti) >= 1 and "applica_a_pulsanti" in dati):
+                return "colori_led", f"Palette LED ({', '.join(presenti)})"
+
+        return None, ""
+
+    def _applica_configurazione_provvisoria(self, tipo, dati, percorso, dettagli):
+        """Attiva la configurazione in memoria e mostra il riquadro di Warning sotto a Sgancio."""
+        nome_file = os.path.basename(percorso)
+
+        if tipo == "colori_led":
+            config.COLORI_LED_ATTUALI.update(dati)
+            self.aggiorna_colori_tutte_campane(config.COLORI_LED_ATTUALI)
+            desc_testo = f"Colori LED caricati da: <b>{nome_file}</b>"
+
+        elif tipo == "tema_config":
+            val_tema = dati.get("tema") or dati.get("theme") or "chiaro"
+            val_tema = "scuro" if str(val_tema).strip().lower() in ("scuro", "dark") else "chiaro"
+            self.imposta_tema(val_tema, salva_su_file=False)
+            desc_testo = f"Tema {val_tema.capitalize()} caricato da: <b>{nome_file}</b>"
+
+        elif tipo == "parametri_campane":
+            lista_params = dati if isinstance(dati, list) else (dati.get("campane") or dati.get("parametri") or [])
+            # Adatta dimensioni CAMPANE_CONFIG in memoria
+            while len(config.CAMPANE_CONFIG) < len(lista_params):
+                config.CAMPANE_CONFIG.append(crea_config_base_campana(len(config.CAMPANE_CONFIG)))
+            while len(config.CAMPANE_CONFIG) > len(lista_params):
+                config.CAMPANE_CONFIG.pop()
+
+            for i, p in enumerate(lista_params):
+                if i < len(config.CAMPANE_CONFIG):
+                    if "nome" not in p:
+                        p["nome"] = f"Campana {i + 1}"
+                    if "freq_hz" not in p:
+                        p["freq_hz"] = NOTE_FREQUENZE_DEFAULT[i] if i < len(NOTE_FREQUENZE_DEFAULT) else 659
+                    if "motore" not in p:
+                        rid_p = float(p.get("riduzione", 4.0))
+                        p["motore"] = "NEMA 17" if rid_p > 3.0 else "NEMA 23"
+                    applica_parametri_campana(config.CAMPANE_CONFIG[i], p)
+                    if i in self.campane_simulate:
+                        campana = self.campane_simulate[i]
+                        campana.cfg = config.CAMPANE_CONFIG[i]
+                        campana.passi_per_rad = (campana.cfg["passiGiroMotore"] * campana.microstepping * campana.cfg["rapportoRiduzione"]) / (2.0 * PI)
+                        campana.intervallo_min_step_us = max(campana.cfg["intervalloMinStepUs"] / campana.microstepping, 40.0)
+                        campana.max_step_rate = min(1e6 / campana.intervallo_min_step_us, 20000.0)
+
+            # Ricrea o aggiorna i widget campane se il numero o le identità sono cambiate
+            if len(self.campane_widgets) != len(config.CAMPANE_CONFIG):
+                self.crea_campane_dinamicamente(len(config.CAMPANE_CONFIG), forza=True)
+            else:
+                for i, pw in self.campane_widgets.items():
+                    if i < len(config.CAMPANE_CONFIG):
+                        pw.imposta_identita(config.CAMPANE_CONFIG[i].get("nome"), config.CAMPANE_CONFIG[i].get("freq_hz"))
+            self._aggiorna_tutti_suoni_campane()
+            desc_testo = f"Parametri ({len(lista_params)} campane) da: <b>{nome_file}</b>"
+
+        self.configurazione_provvisoria = {
+            "tipo": tipo,
+            "dati": dati,
+            "percorso": percorso,
+            "dettagli": dettagli
+        }
+
+        self.lbl_dettaglio_provvisoria.setText(desc_testo)
+        self.frame_config_provvisoria.setVisible(True)
+
+    def conferma_salvataggio_config_predefinita(self):
+        """Salva definitivamente la configurazione provvisoria attiva sui file originali."""
+        if not getattr(self, 'configurazione_provvisoria', None):
+            return
+
+        cfg_info = self.configurazione_provvisoria
+        tipo = cfg_info.get("tipo")
+        dati = cfg_info.get("dati")
+        nome_file_orig = os.path.basename(cfg_info.get("percorso", "file.json"))
+
+        try:
+            if tipo == "colori_led":
+                config.salva_colori_led(dati)
+                msg = f"I colori LED da '{nome_file_orig}' sono stati salvati come predefiniti in config/colori_led.json."
+            elif tipo == "tema_config":
+                val_tema = dati.get("tema") or dati.get("theme") or "chiaro"
+                val_tema = "scuro" if str(val_tema).strip().lower() in ("scuro", "dark") else "chiaro"
+                salva_tema_salvato(val_tema)
+                msg = f"Il tema '{val_tema}' da '{nome_file_orig}' è stato salvato come predefinito in config/tema_config.json."
+            elif tipo == "parametri_campane":
+                tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
+                salva_file_parametri_json(tutti_params)
+                aggiorna_file_campane_h(tutti_params)
+                aggiorna_analisi_potenza_cablaggio(tutti_params)
+                msg = (
+                    f"I parametri campane da '{nome_file_orig}' sono stati salvati come predefiniti.\n\n"
+                    "• config/parametri_campane.json aggiornato\n"
+                    "• include/campane.h rigenerato\n"
+                    "• CABLAGGIO.md aggiornato con bilancio di potenza e distinta materiali"
+                )
+            else:
+                return
+
+            self.frame_config_provvisoria.setVisible(False)
+            self.configurazione_provvisoria = None
+            QMessageBox.information(self, "Configurazione Salvata", msg)
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare la configurazione predefinita:\n{e}")
+
+    def ripristina_configurazione_originale(self):
+        """Ripristina la configurazione predefinita salvata su disco, annullando lo stato provvisorio."""
+        if not getattr(self, 'configurazione_provvisoria', None):
+            return
+
+        tipo = self.configurazione_provvisoria.get("tipo")
+        try:
+            if tipo == "colori_led":
+                config.carica_colori_led()
+                self.aggiorna_colori_tutte_campane(config.COLORI_LED_ATTUALI)
+            elif tipo == "tema_config":
+                tema_disco = config.carica_tema_salvato()
+                self.imposta_tema(tema_disco, salva_su_file=False)
+            elif tipo == "parametri_campane":
+                carica_parametri_salvati()
+                self.crea_campane_dinamicamente(len(config.CAMPANE_CONFIG), forza=True)
+                self._aggiorna_tutti_suoni_campane()
+
+            self.frame_config_provvisoria.setVisible(False)
+            self.configurazione_provvisoria = None
+            QMessageBox.information(self, "Ripristino Completato", "La configurazione originale su disco è stata ripristinata con successo.")
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Ripristino", f"Impossibile ripristinare la configurazione:\n{e}")
+
+    def esporta_config_luci_led(self):
+        """Esporta la configurazione corrente dei colori LED in un file .json a scelta dell'utente."""
+        cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else BASE_DIR
+        nome_default = os.path.join(cartella_default, "colori_led.json")
+        percorso, _ = QFileDialog.getSaveFileName(
+            self,
+            "Esporta Configurazione Luci LED (.json)",
+            nome_default,
+            "File JSON (*.json);;Tutti i file (*.*)"
+        )
+        if not percorso:
+            return
+        if not percorso.lower().endswith(".json"):
+            percorso += ".json"
+
+        try:
+            with open(percorso, "w", encoding="utf-8") as f:
+                json.dump(config.COLORI_LED_ATTUALI, f, indent=2)
+            QMessageBox.information(
+                self,
+                "Esportazione Completata",
+                f"Configurazione Luci LED esportata con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+
+    def esporta_config_campane(self):
+        """Esporta i parametri correnti delle campane in un file .json a scelta dell'utente."""
+        cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else BASE_DIR
+        nome_default = os.path.join(cartella_default, "parametri_campane.json")
+        percorso, _ = QFileDialog.getSaveFileName(
+            self,
+            "Esporta Parametri Campane (.json)",
+            nome_default,
+            "File JSON (*.json);;Tutti i file (*.*)"
+        )
+        if not percorso:
+            return
+        if not percorso.lower().endswith(".json"):
+            percorso += ".json"
+
+        try:
+            tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
+            with open(percorso, "w", encoding="utf-8") as f:
+                json.dump(tutti_params, f, indent=2)
+            QMessageBox.information(
+                self,
+                "Esportazione Completata",
+                f"Parametri delle {len(tutti_params)} campane esportati con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+
+    def esporta_config_tema(self):
+        """Esporta la configurazione corrente del tema in un file .json a scelta dell'utente."""
+        cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else BASE_DIR
+        nome_default = os.path.join(cartella_default, "tema_config.json")
+        percorso, _ = QFileDialog.getSaveFileName(
+            self,
+            "Esporta Configurazione Tema (.json)",
+            nome_default,
+            "File JSON (*.json);;Tutti i file (*.*)"
+        )
+        if not percorso:
+            return
+        if not percorso.lower().endswith(".json"):
+            percorso += ".json"
+
+        try:
+            dati = {"tema": config.TEMA_ATTUALE}
+            with open(percorso, "w", encoding="utf-8") as f:
+                json.dump(dati, f, indent=2)
+            QMessageBox.information(
+                self,
+                "Esportazione Completata",
+                f"Configurazione Tema ({config.TEMA_ATTUALE}) esportata con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+
+    def esporta_configurazione_completa(self):
+        """Esporta l'intera configurazione corrente (Luci LED, Parametri Campane, Tema) in una cartella a scelta dell'utente."""
+        cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else BASE_DIR
+        cartella_scelta = QFileDialog.getExistingDirectory(
+            self,
+            "Seleziona la cartella di destinazione per la Configurazione Completa",
+            cartella_default
+        )
+        if not cartella_scelta or not os.path.isdir(cartella_scelta):
+            return
+
+        try:
+            # 1. Colori LED
+            p_led = os.path.join(cartella_scelta, "colori_led.json")
+            with open(p_led, "w", encoding="utf-8") as f:
+                json.dump(config.COLORI_LED_ATTUALI, f, indent=2)
+
+            # 2. Parametri Campane
+            tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
+            p_campane = os.path.join(cartella_scelta, "parametri_campane.json")
+            with open(p_campane, "w", encoding="utf-8") as f:
+                json.dump(tutti_params, f, indent=2)
+
+            # 3. Tema
+            p_tema = os.path.join(cartella_scelta, "tema_config.json")
+            with open(p_tema, "w", encoding="utf-8") as f:
+                json.dump({"tema": config.TEMA_ATTUALE}, f, indent=2)
+
+            QMessageBox.information(
+                self,
+                "Esportazione Completa Riuscita",
+                "Tutti e 3 i file di configurazione sono stati esportati con successo nella cartella selezionata:\n\n"
+                f"📁 Cartella: {cartella_scelta}\n"
+                "• colori_led.json\n"
+                f"• parametri_campane.json ({len(tutti_params)} campane)\n"
+                f"• tema_config.json ({config.TEMA_ATTUALE})\n\n"
+                "Questi file potranno essere reimportati in qualsiasi momento tramite File ➔ Apri ➔ Parametri."
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare tutti i file:\n{e}")
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
