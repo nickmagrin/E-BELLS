@@ -147,7 +147,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         self.layout_footer.addStretch()
 
         self.lbl_zoom_icona = QLabel("🔍 Zoom:")
-        self.lbl_zoom_icona.setToolTip("Regola lo zoom del testo del documento")
+        self.lbl_zoom_icona.setToolTip("Regola lo zoom del testo del documento — Ctrl + Rotella per regolare")
         self.layout_footer.addWidget(self.lbl_zoom_icona)
 
         self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
@@ -155,14 +155,18 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         self.slider_zoom.setValue(100)
         self.slider_zoom.setMinimumWidth(60)
         self.slider_zoom.setMaximumWidth(120)
-        self.slider_zoom.setToolTip("Regola lo zoom del documento (50% - 150%)")
+        self.slider_zoom.setToolTip("Regola lo zoom del documento (50% - 150%) — Ctrl + Rotella per regolare")
         self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
         self.layout_footer.addWidget(self.slider_zoom)
 
+        self.layout_footer.addSpacing(12)
+
         self.lbl_zoom_valore = QLabel("100%")
-        self.lbl_zoom_valore.setFixedWidth(36)
-        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.lbl_zoom_valore.setFixedWidth(46)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.layout_footer.addWidget(self.lbl_zoom_valore)
+
+        self.layout_footer.addSpacing(4)
 
         self.btn_reset_zoom = QPushButton("100%")
         self.btn_reset_zoom.setToolTip("Ripristina lo zoom del documento al 100%")
@@ -252,7 +256,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
                 }
             """)
             self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;")
-            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold;")
+            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
             self.btn_reset_zoom.setStyleSheet("""
                 QPushButton {
                     background-color: #334155;
@@ -342,7 +346,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
                 }
             """)
             self.lbl_zoom_icona.setStyleSheet("color: #334155; font-size: 8.5pt; font-weight: bold;")
-            self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold;")
+            self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
             self.btn_reset_zoom.setStyleSheet("""
                 QPushButton {
                     background-color: #ffffff;

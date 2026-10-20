@@ -25,6 +25,7 @@ from core.config import (
     calcola_parametri_campana, salva_file_parametri_json,
     applica_parametri_campana, crea_config_base_campana,
     cerca_file_documento, ottieni_pin_proposti_campana,
+    ottieni_cartella_registrazioni,
     SPINTA, RIPOSO
 )
 from core.physics import CampanaSimulata
@@ -643,15 +644,19 @@ class MainWindow(QMainWindow):
         self.slider_zoom.setRange(50, 150)
         self.slider_zoom.setValue(100)
         self.slider_zoom.setFixedWidth(130)
-        self.slider_zoom.setToolTip("Regola lo zoom dei riquadri delle campane (50% - 150%)")
+        self.slider_zoom.setToolTip("Regola lo zoom dei riquadri delle campane (50% - 150%) — Ctrl + Rotella per regolare")
         self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
         layout_barra_inf.addWidget(self.slider_zoom)
 
+        layout_barra_inf.addSpacing(12)
+
         self.lbl_zoom_valore = QLabel("100%")
         self.lbl_zoom_valore.setObjectName("lbl_zoom_valore")
-        self.lbl_zoom_valore.setFixedWidth(40)
-        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.lbl_zoom_valore.setFixedWidth(46)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout_barra_inf.addWidget(self.lbl_zoom_valore)
+
+        layout_barra_inf.addSpacing(4)
 
         self.btn_reset_zoom = QPushButton("100%")
         self.btn_reset_zoom.setObjectName("btn_reset_zoom")
@@ -677,6 +682,11 @@ class MainWindow(QMainWindow):
 
         if not connesso:
             self.attiva_modalita_offline()
+
+        # Registra il filtro eventi globale per lo zoom con combinazione Ctrl + Rotella del mouse
+        app_inst = QApplication.instance()
+        if app_inst:
+            app_inst.installEventFilter(self)
 
     def trova_arduino_port(self):
         """Scansiona le porte COM disponibili cercando Arduino o chip seriali compatibili."""
@@ -845,7 +855,7 @@ class MainWindow(QMainWindow):
                 if hasattr(self, 'lbl_zoom_icona'):
                     self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;")
                 if hasattr(self, 'lbl_zoom_valore'):
-                    self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold;")
+                    self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
                 if hasattr(self, 'btn_reset_zoom'):
                     self.btn_reset_zoom.setStyleSheet("""
                         QPushButton {
@@ -874,7 +884,7 @@ class MainWindow(QMainWindow):
                 if hasattr(self, 'lbl_zoom_icona'):
                     self.lbl_zoom_icona.setStyleSheet("color: #334155; font-size: 8.5pt; font-weight: bold;")
                 if hasattr(self, 'lbl_zoom_valore'):
-                    self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold;")
+                    self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
                 if hasattr(self, 'btn_reset_zoom'):
                     self.btn_reset_zoom.setStyleSheet("""
                         QPushButton {
@@ -1340,10 +1350,11 @@ class MainWindow(QMainWindow):
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         nome_default = f"campane_audio_{timestamp}{ext_default}"
 
+        cartella_default = ottieni_cartella_registrazioni()
         percorso, filtro_selezionato = QFileDialog.getSaveFileName(
             self,
             "Salva Registrazione Audio (Scegli formato: MP3, MP4, WAV, ecc.)",
-            os.path.join(BASE_DIR, nome_default),
+            os.path.join(cartella_default, nome_default),
             stringa_filtri,
             filtro_iniziale
         )
@@ -1402,10 +1413,11 @@ class MainWindow(QMainWindow):
         durata = getattr(self, 'durata_traccia_registrata', 5.0)
 
         nome_default = f"sequenza_campane_{datetime.now().strftime('%Y%m%d_%H%M%S')}.ebells"
+        cartella_default = ottieni_cartella_registrazioni()
         percorso, _ = QFileDialog.getSaveFileName(
             self,
             "Salva Sequenza Movimento Campane (.ebells o .json)",
-            os.path.join(BASE_DIR, nome_default),
+            os.path.join(cartella_default, nome_default),
             "File Sequenza EBells (*.ebells);;File JSON (*.json);;Tutti i file (*.*)"
         )
         if not percorso:
@@ -1460,10 +1472,11 @@ class MainWindow(QMainWindow):
             "Tutti i file (*.*)"
         )
 
+        cartella_default = ottieni_cartella_registrazioni()
         percorso_scelto, filtro_sel = QFileDialog.getSaveFileName(
             self,
             "Salva Audio e Sequenza (Scegli formato audio)",
-            os.path.join(BASE_DIR, nome_base + ".mp3"),
+            os.path.join(cartella_default, nome_base + ".mp3"),
             filtri_entrambi,
             "Registrazione Completa con Audio MP3 (*.mp3)"
         )
@@ -2859,7 +2872,7 @@ class MainWindow(QMainWindow):
                 self,
                 "File non trovato",
                 f"Il file di documentazione '{nome_file}' non è stato trovato nella cartella dell'applicazione.\n\n"
-                f"Percorso di ricerca principale:\n{os.path.join(BASE_DIR, nome_file)}"
+                f"Percorso di ricerca principale:\n{os.path.join(BASE_DIR, 'docs', nome_file)}"
             )
             return
 
@@ -2909,10 +2922,11 @@ class MainWindow(QMainWindow):
 
     def apri_file_registrazione(self):
         """Apre un file di registrazione (.wav, .mp3, .ebells, .json) e avvia la finestra di riproduzione/esecuzione."""
+        cartella_default = ottieni_cartella_registrazioni()
         percorso, _ = QFileDialog.getOpenFileName(
             self,
             "Apri Registrazione o Sequenza",
-            BASE_DIR,
+            cartella_default,
             "Tutti i file supportati (*.ebells *.json *.wav *.mp3 *.mp4 *.m4a *.ogg *.flac);;File Audio (*.mp3 *.wav *.mp4 *.m4a *.ogg *.flac);;File Sequenza EBells (*.ebells *.json);;Tutti i file (*.*)"
         )
         if not percorso or not os.path.isfile(percorso):
@@ -2967,4 +2981,63 @@ class MainWindow(QMainWindow):
             self.upload_thread.wait(1000)
         if hasattr(self, 'serial_thread') and self.serial_thread is not None and self.serial_thread.isRunning():
             self.serial_thread.stop()
+
+        app_inst = QApplication.instance()
+        if app_inst:
+            try:
+                app_inst.removeEventFilter(self)
+            except Exception:
+                pass
+
         event.accept()
+
+    def eventFilter(self, watched, event):
+        """Intercetta Ctrl + Rotella del mouse per regolare lo slider di zoom in qualsiasi punto dell'interfaccia."""
+        if event.type() == QEvent.Type.Wheel:
+            mods = event.modifiers()
+            if mods & Qt.KeyboardModifier.ControlModifier:
+                delta = 0
+                if hasattr(event, 'angleDelta'):
+                    delta = event.angleDelta().y()
+                if delta == 0 and hasattr(event, 'delta'):
+                    delta = event.delta()
+
+                if delta != 0:
+                    # Individua lo slider appropriato (se il mouse si trova sopra un visualizzatore doc o sul campanile)
+                    target_slider = None
+                    curr = watched
+                    while curr is not None:
+                        if hasattr(curr, 'slider_zoom') and curr is not self:
+                            target_slider = curr.slider_zoom
+                            break
+                        curr = curr.parentWidget() if hasattr(curr, 'parentWidget') else None
+
+                    if target_slider is None and hasattr(self, 'tabs_principali'):
+                        cur_tab = self.tabs_principali.currentWidget()
+                        if cur_tab is not getattr(self, 'widget_campanile', None) and hasattr(cur_tab, 'slider_zoom'):
+                            target_slider = cur_tab.slider_zoom
+
+                    if target_slider is None:
+                        target_slider = getattr(self, 'slider_zoom', None)
+
+                    if target_slider is not None:
+                        if callable(target_slider):
+                            target_slider = target_slider()
+                        step = 5 if delta > 0 else -5
+                        nuovo_val = max(target_slider.minimum(), min(target_slider.maximum(), target_slider.value() + step))
+                        target_slider.setValue(nuovo_val)
+                        return True
+
+        return super().eventFilter(watched, event)
+
+    def wheelEvent(self, event):
+        """Gestisce lo zoom con Ctrl + Rotella quando l'evento arriva direttamente a MainWindow."""
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y() if hasattr(event, 'angleDelta') else (event.delta() if hasattr(event, 'delta') else 0)
+            if delta != 0 and hasattr(self, 'slider_zoom') and self.slider_zoom is not None:
+                step = 5 if delta > 0 else -5
+                nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                self.slider_zoom.setValue(nuovo_val)
+                event.accept()
+                return
+        super().wheelEvent(event)

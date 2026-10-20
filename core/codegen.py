@@ -190,8 +190,8 @@ def aggiorna_file_cablaggio_md(nuova_campana_idx, params, pins):
         with open(c_path, "w", encoding="utf-8") as f:
             f.write(contenuto)
 
-        # Salva copia in dist/ se presente
-        dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+        # Salva copia in dist/docs/ se presente
+        dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
         if os.path.isfile(dist_path):
             with open(dist_path, "w", encoding="utf-8") as f:
                 f.write(contenuto)
@@ -238,7 +238,7 @@ def rimuovi_campane_da_cablaggio_md(indici_rimossi):
         with open(c_path, "w", encoding="utf-8") as f:
             f.write(contenuto)
 
-        dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+        dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
         if os.path.isfile(dist_path):
             with open(dist_path, "w", encoding="utf-8") as f:
                 f.write(contenuto)
@@ -253,7 +253,7 @@ def aggiorna_nome_campana_in_cablaggio_md(id_campana, vecchio_nome, nuovo_nome):
         return
 
     percorsi = [c_path]
-    dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+    dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
     if os.path.isfile(dist_path) and os.path.abspath(dist_path) != os.path.abspath(c_path):
         percorsi.append(dist_path)
 
@@ -388,7 +388,7 @@ def aggiorna_sezione_materiali_cablaggio_md(tutti_params):
     blocco_materiali = genera_sezione_materiali_md(tutti_params)
 
     percorsi = [c_path]
-    dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+    dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
     if os.path.isfile(dist_path) and os.path.abspath(dist_path) != os.path.abspath(c_path):
         percorsi.append(dist_path)
 
@@ -625,7 +625,7 @@ def aggiorna_analisi_potenza_cablaggio(tutti_params):
             with open(c_path, "w", encoding="utf-8") as f:
                 f.write(contenuto)
 
-            dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+            dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
             if os.path.isfile(dist_path):
                 with open(dist_path, "w", encoding="utf-8") as f:
                     f.write(contenuto)
@@ -723,7 +723,7 @@ def aggiorna_tutti_pin_in_cablaggio_md(lista_pins_campane):
         with open(c_path, "w", encoding="utf-8") as f:
             f.write(contenuto)
 
-        dist_path = os.path.join(BASE_DIR, "dist", os.path.basename(c_path))
+        dist_path = os.path.join(BASE_DIR, "dist", "docs", os.path.basename(c_path))
         if os.path.isfile(dist_path):
             with open(dist_path, "w", encoding="utf-8") as f:
                 f.write(contenuto)

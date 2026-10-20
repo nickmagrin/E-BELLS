@@ -93,6 +93,15 @@ NOTE_FREQUENZE_DEFAULT = [880, 440, 523, 587, 784, 988]
 CONFIG_DIR = os.path.join(BASE_DIR, "config")
 DOCS_DIR   = os.path.join(BASE_DIR, "docs")
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+REGISTRAZIONI_DIR = os.path.join(BASE_DIR, "Registrazioni")
+
+def ottieni_cartella_registrazioni():
+    """Restituisce il percorso assoluto della cartella 'Registrazioni', creandola se non esiste."""
+    try:
+        os.makedirs(REGISTRAZIONI_DIR, exist_ok=True)
+    except Exception:
+        pass
+    return REGISTRAZIONI_DIR
 
 def _risolvi_file_config(nome_file):
     """Restituisce il percorso in config/ se presente o come destinazione, con fallback a BASE_DIR se il file esiste solo lì."""
@@ -144,7 +153,6 @@ def salva_colori_led(nuovi_colori):
         dist_cfg_dir = os.path.join(dist_dir, "config")
         os.makedirs(dist_cfg_dir, exist_ok=True)
         percorsi.append(os.path.join(dist_cfg_dir, "colori_led.json"))
-        percorsi.append(os.path.join(dist_dir, "colori_led.json"))
 
     for p in set(percorsi):
         try:
@@ -186,7 +194,6 @@ def salva_tema_salvato(tema):
         dist_cfg_dir = os.path.join(dist_dir, "config")
         os.makedirs(dist_cfg_dir, exist_ok=True)
         percorsi.append(os.path.join(dist_cfg_dir, "tema_config.json"))
-        percorsi.append(os.path.join(dist_dir, "tema_config.json"))
 
     for p in set(percorsi):
         try:
@@ -478,7 +485,6 @@ def salva_file_parametri_json(tutti_params):
         dist_cfg_dir = os.path.join(dist_dir, "config")
         os.makedirs(dist_cfg_dir, exist_ok=True)
         percorsi.append(os.path.join(dist_cfg_dir, "parametri_campane.json"))
-        percorsi.append(os.path.join(dist_dir, "parametri_campane.json"))
 
     for p in set(percorsi):
         try:

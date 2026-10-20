@@ -317,21 +317,13 @@ class BuildExeThread(QThread):
             sep = ";" if sys.platform == "win32" else ":"
             asset_bundle = [
                 ("assets/bell_sound.mp3", "assets"),
-                ("bell_sound.mp3", "."),
                 ("docs/Guida.md", "docs"),
-                ("Guida.md", "."),
                 ("docs/CABLAGGIO.md", "docs"),
-                ("CABLAGGIO.md", "."),
                 ("docs/Upgrade_Codice.md", "docs"),
-                ("Upgrade_Codice.md", "."),
-                ("README.md", "."),
+                ("README.md", "docs"),
                 ("config/colori_led.json", "config"),
-                ("colori_led.json", "."),
                 ("config/tema_config.json", "config"),
-                ("tema_config.json", "."),
                 ("config/parametri_campane.json", "config"),
-                ("parametri_campane.json", "."),
-                ("diagram.json", ".")
             ]
             for src_rel, dest_rel in asset_bundle:
                 p_asset = os.path.join(self.project_dir, src_rel)
@@ -351,7 +343,6 @@ class BuildExeThread(QThread):
                 rel_ico = os.path.relpath(icona_trovata, self.project_dir)
                 cmd.extend(["--icon", icona_trovata])
                 cmd.extend(["--add-data", f"{icona_trovata}{sep}assets"])
-                cmd.extend(["--add-data", f"{icona_trovata}{sep}."])
                 self.log_output.emit(f"✔ Icona personalizzata trovata ed inclusa: {rel_ico}\n")
             else:
                 self.log_output.emit("ℹ Nessun file icona (.ico) rilevato nella cartella del progetto (es. assets/app_icon.ico). L'eseguibile userà l'icona predefinita.\n")
@@ -397,29 +388,41 @@ class BuildExeThread(QThread):
 
             if ret == 0:
                 dist_dir = os.path.join(self.project_dir, "dist")
-                self.log_output.emit("\nCopia dei file ausiliari (.json, .mp3, .md) nella cartella 'dist'...\n")
+                self.log_output.emit("\nCopia dei file ausiliari (.json, .mp3, .md) nelle rispettive cartelle in 'dist'...\n")
+
+                # Pulizia di eventuali vecchi file duplicati lasciati nella cartella principale di dist
+                file_sciolti_da_rimuovere = [
+                    "bell_sound.mp3",
+                    "parametri_campane.json",
+                    "colori_led.json",
+                    "tema_config.json",
+                    "Guida.md",
+                    "CABLAGGIO.md",
+                    "Upgrade_Codice.md",
+                    "app_icon.ico",
+                    "diagram.json",
+                    "README.md"
+                ]
+                for f_vecchio in file_sciolti_da_rimuovere:
+                    p_vecchio = os.path.join(dist_dir, f_vecchio)
+                    if os.path.isfile(p_vecchio):
+                        try:
+                            os.remove(p_vecchio)
+                        except Exception:
+                            pass
 
                 mappa_copia = [
                     ("assets/bell_sound.mp3", "assets/bell_sound.mp3"),
-                    ("assets/bell_sound.mp3", "bell_sound.mp3"),
                     ("config/parametri_campane.json", "config/parametri_campane.json"),
-                    ("config/parametri_campane.json", "parametri_campane.json"),
                     ("config/colori_led.json", "config/colori_led.json"),
-                    ("config/colori_led.json", "colori_led.json"),
                     ("config/tema_config.json", "config/tema_config.json"),
-                    ("config/tema_config.json", "tema_config.json"),
                     ("docs/Guida.md", "docs/Guida.md"),
-                    ("docs/Guida.md", "Guida.md"),
                     ("docs/CABLAGGIO.md", "docs/CABLAGGIO.md"),
-                    ("docs/CABLAGGIO.md", "CABLAGGIO.md"),
                     ("docs/Upgrade_Codice.md", "docs/Upgrade_Codice.md"),
-                    ("docs/Upgrade_Codice.md", "Upgrade_Codice.md"),
-                    ("README.md", "README.md"),
-                    ("diagram.json", "diagram.json")
+                    ("README.md", "docs/README.md")
                 ]
                 if icona_trovata:
                     mappa_copia.append((os.path.relpath(icona_trovata, self.project_dir), "assets/app_icon.ico"))
-                    mappa_copia.append((os.path.relpath(icona_trovata, self.project_dir), "app_icon.ico"))
 
                 if compat_trovata:
                     mappa_copia.append((os.path.relpath(compat_trovata, self.project_dir), compat_dll))
@@ -431,9 +434,17 @@ class BuildExeThread(QThread):
                         try:
                             os.makedirs(os.path.dirname(dst), exist_ok=True)
                             shutil.copy2(src, dst)
-                            self.log_output.emit(f"✔ Copiato nella cartella di output: {dst_rel}\n")
+                            self.log_output.emit(f"✔ Copiato nella cartella di destinazione: {dst_rel}\n")
                         except Exception as e:
                             self.log_output.emit(f"Avviso copia {dst_rel}: {e}\n")
+
+                # Creazione cartella vuota predefinita per le registrazioni audio e sequenze
+                try:
+                    cartella_registrazioni = os.path.join(dist_dir, "Registrazioni")
+                    os.makedirs(cartella_registrazioni, exist_ok=True)
+                    self.log_output.emit("✔ Creata cartella vuota predefinita: Registrazioni/\n")
+                except Exception as e:
+                    self.log_output.emit(f"Avviso creazione cartella Registrazioni: {e}\n")
 
                 try:
                     leggimi_path = os.path.join(dist_dir, "ISTRUZIONI.txt")
@@ -457,9 +468,11 @@ class BuildExeThread(QThread):
                             "===========================================\n\n"
                             "Per utilizzare l'eseguibile su un qualsiasi computer Windows:\n"
                             "1. Copia l'intera cartella 'dist'.\n"
-                            "2. La cartella 'config/' contiene i parametri fisici e le preferenze (parametri_campane.json).\n"
-                            "3. La cartella 'docs/' contiene la documentazione tecnica e schemi di cablaggio (Guida.md, CABLAGGIO.md).\n"
-                            "4. Avvia EBells26.exe facendo doppio click.\n\n"
+                            "2. La cartella 'config/' contiene i parametri fisici e le preferenze (parametri_campane.json, tema_config.json, colori_led.json).\n"
+                            "3. La cartella 'docs/' contiene la documentazione tecnica e schemi di cablaggio (Guida.md, CABLAGGIO.md, Upgrade_Codice.md, README.md).\n"
+                            "4. La cartella 'assets/' contiene il campione audio e le risorse grafiche (bell_sound.mp3, app_icon.ico).\n"
+                            "5. La cartella 'Registrazioni/' è la cartella predefinita per l'apertura e il salvataggio dei file audio e sequenze.\n"
+                            "6. Avvia EBells26.exe facendo doppio click.\n\n"
                             f"{nota_compatibilita}"
                         )
                 except Exception:
