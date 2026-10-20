@@ -146,6 +146,46 @@ def genera_foglio_stile_globale(tema="chiaro"):
             QMessageBox QLabel {
                 color: #f8fafc;
             }
+            QMessageBox QPushButton,
+            QColorDialog QPushButton,
+            QFileDialog QPushButton,
+            QInputDialog QPushButton,
+            QDialogButtonBox QPushButton {
+                background-color: #f8fafc;
+                color: #0f172a;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 5px 18px;
+                min-width: 65px;
+                min-height: 22px;
+            }
+            QMessageBox QPushButton:hover,
+            QColorDialog QPushButton:hover,
+            QFileDialog QPushButton:hover,
+            QInputDialog QPushButton:hover,
+            QDialogButtonBox QPushButton:hover {
+                background-color: #e2e8f0;
+                color: #0f172a;
+                border-color: #94a3b8;
+            }
+            QMessageBox QPushButton:pressed,
+            QColorDialog QPushButton:pressed,
+            QFileDialog QPushButton:pressed,
+            QInputDialog QPushButton:pressed,
+            QDialogButtonBox QPushButton:pressed {
+                background-color: #cbd5e1;
+                color: #0f172a;
+            }
+            QMessageBox QPushButton:focus,
+            QColorDialog QPushButton:focus,
+            QFileDialog QPushButton:focus,
+            QInputDialog QPushButton:focus,
+            QDialogButtonBox QPushButton:focus {
+                border: 2px solid #2563eb;
+                color: #0f172a;
+            }
             QSlider::groove:horizontal {
                 border: 1px solid #334155;
                 height: 6px;
@@ -311,6 +351,46 @@ def genera_foglio_stile_globale(tema="chiaro"):
                 color: #0f172a;
             }
             QMessageBox QLabel {
+                color: #0f172a;
+            }
+            QMessageBox QPushButton,
+            QColorDialog QPushButton,
+            QFileDialog QPushButton,
+            QInputDialog QPushButton,
+            QDialogButtonBox QPushButton {
+                background-color: #ffffff;
+                color: #0f172a;
+                font-weight: bold;
+                font-size: 8.5pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 5px 18px;
+                min-width: 65px;
+                min-height: 22px;
+            }
+            QMessageBox QPushButton:hover,
+            QColorDialog QPushButton:hover,
+            QFileDialog QPushButton:hover,
+            QInputDialog QPushButton:hover,
+            QDialogButtonBox QPushButton:hover {
+                background-color: #f1f5f9;
+                color: #0f172a;
+                border-color: #94a3b8;
+            }
+            QMessageBox QPushButton:pressed,
+            QColorDialog QPushButton:pressed,
+            QFileDialog QPushButton:pressed,
+            QInputDialog QPushButton:pressed,
+            QDialogButtonBox QPushButton:pressed {
+                background-color: #e2e8f0;
+                color: #0f172a;
+            }
+            QMessageBox QPushButton:focus,
+            QColorDialog QPushButton:focus,
+            QFileDialog QPushButton:focus,
+            QInputDialog QPushButton:focus,
+            QDialogButtonBox QPushButton:focus {
+                border: 2px solid #2563eb;
                 color: #0f172a;
             }
             QSlider::groove:horizontal {

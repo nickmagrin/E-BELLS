@@ -20,43 +20,7 @@ struct ConfigCampana {
 };
 
 static const ConfigCampana campane[] = {
-    // [0] CamPana 1 — Motore: NEMA 17, pendolo T=1.80 s
-    {
-        200.0f,                      // passiGiroMotore (NEMA 17)
-        2.0f,                        // rapportoRiduzione
-        2.0f * PI / 1.80f,           // omega0
-        3.0f  * PI / 180.0f,         // aIniziale
-        PI,                          // aMax
-        0.5f  * PI / 180.0f,         // aMin
-        150.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
-        12.0f * PI / 180.0f,         // angoloSpinta
-        10.12f * PI / 180.0f,          // incrementoA (~16 rintocchi salita)
-        0.015f,                      // kSmorzamentoNaturale
-        0.101f,                      // kSmorzamentoForzato (~64 rintocchi calata)
-        500UL,                       // intervalloMinStepUs
-        30.0f * PI / 180.0f,         // aTocco
-        523                          // freqToccoHz
-    },
-    // [1] Campana 2 — Motore: NEMA 23, pendolo T=1.40 s
-    {
-        200.0f,                      // passiGiroMotore (NEMA 23)
-        4.0f,                        // rapportoRiduzione
-        1.5f * PI / 1.40f,           // omega0
-        3.0f  * PI / 180.0f,         // aIniziale
-        PI,                          // aMax
-        0.5f  * PI / 180.0f,         // aMin
-        70.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
-        12.0f * PI / 180.0f,         // angoloSpinta
-        20.25f * PI / 180.0f,          // incrementoA (~8 rintocchi salita)
-        0.010f,                      // kSmorzamentoNaturale
-        0.395f,                      // kSmorzamentoForzato (~21 rintocchi calata)
-        500UL,                       // intervalloMinStepUs
-        30.0f * PI / 180.0f,         // aTocco
-        880                          // freqToccoHz
-    },
-    // [2] Campana 3 — Motore: NEMA 23, pendolo T=2.00 s
+    // [0] Campana 1 — Motore: NEMA 23, pendolo T=2.00 s
     {
         200.0f,                      // passiGiroMotore (NEMA 23)
         2.0f,                        // rapportoRiduzione
@@ -73,6 +37,42 @@ static const ConfigCampana campane[] = {
         500UL,                       // intervalloMinStepUs
         30.0f * PI / 180.0f,         // aTocco
         440                          // freqToccoHz
+    },
+    // [1] Campana 2 — Motore: NEMA 17, pendolo T=1.40 s
+    {
+        200.0f,                      // passiGiroMotore (NEMA 17)
+        4.0f,                        // rapportoRiduzione
+        1.5f * PI / 1.40f,           // omega0
+        3.0f  * PI / 180.0f,         // aIniziale
+        PI,                          // aMax
+        0.5f  * PI / 180.0f,         // aMin
+        70.0f * PI / 180.0f,         // aMaxDistesa
+        165.0f * PI / 180.0f,        // aMinBicchiere
+        12.0f * PI / 180.0f,         // angoloSpinta
+        20.25f * PI / 180.0f,          // incrementoA (~8 rintocchi salita)
+        0.010f,                      // kSmorzamentoNaturale
+        0.395f,                      // kSmorzamentoForzato (~21 rintocchi calata)
+        500UL,                       // intervalloMinStepUs
+        30.0f * PI / 180.0f,         // aTocco
+        880                          // freqToccoHz
+    },
+    // [2] Campana 3 — Motore: NEMA 23, pendolo T=1.80 s
+    {
+        200.0f,                      // passiGiroMotore (NEMA 23)
+        2.0f,                        // rapportoRiduzione
+        2.0f * PI / 1.80f,           // omega0
+        3.0f  * PI / 180.0f,         // aIniziale
+        PI,                          // aMax
+        0.5f  * PI / 180.0f,         // aMin
+        150.0f * PI / 180.0f,         // aMaxDistesa
+        165.0f * PI / 180.0f,        // aMinBicchiere
+        12.0f * PI / 180.0f,         // angoloSpinta
+        10.12f * PI / 180.0f,          // incrementoA (~16 rintocchi salita)
+        0.015f,                      // kSmorzamentoNaturale
+        0.101f,                      // kSmorzamentoForzato (~64 rintocchi calata)
+        500UL,                       // intervalloMinStepUs
+        30.0f * PI / 180.0f,         // aTocco
+        523                          // freqToccoHz
     },
     // [3] Campana 4 — Motore: NEMA 23, pendolo T=1.60 s
     {
@@ -121,7 +121,7 @@ static const ConfigCampana campane[] = {
         70.0f * PI / 180.0f,         // aMaxDistesa
         165.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
-        20.25f * PI / 180.0f,          // incrementoA (~8 rintocchi salita)
+        23.14f * PI / 180.0f,          // incrementoA (~7 rintocchi salita)
         0.010f,                      // kSmorzamentoNaturale
         0.446f,                      // kSmorzamentoForzato (~26 rintocchi calata)
         500UL,                       // intervalloMinStepUs

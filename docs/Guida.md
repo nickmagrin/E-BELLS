@@ -256,49 +256,84 @@ Quando apri un file dal menu **📁 File → Apri**, compare la finestra del Pla
 
 ## 5. Pannello di Controllo: Parametri da Cambiare
 
-Aperto dal menu `⚙ Impostazioni → Pannello di controllo parametri`, consente di calibrare con precisione il comportamento di ogni singola campana:
+Aperto dal menu `⚙ Impostazioni → Pannello di controllo parametri` (o premendo il pulsante dedicato), consente di calibrare con precisione il comportamento fisico e dinamico di ogni singola campana:
 
 ```
 +-----------------------------------------------------------------------------------+
-|                      PANNELLO DI CONTROLLO PARAMETRI                              |
+|               EBells26 - PANNELLO DI CONTROLLO CARATTERISTICHE                     |
 +-----------------------------------------------------------------------------------+
-| Seleziona Campana: [ Campana 1 (Fa3) v ]                                          |
+|  [ Campana 1 ]          [ Campana 2 ]          [ Campana 3 ]  ...                 |
+|   880 Hz                440 Hz                 523 Hz                             |
+|    (Grafico)             (Grafico)              (Grafico)                         |
 |                                                                                   |
-| PARAMETRI MECCANICI:                                                              |
-| * Massa stimata (kg):             [ 120.0 ]  <-- Peso del bronzo                  |
-| * Raggio equivalente (m):         [   0.45]  <-- Distanza dal perno al baricentro |
-| * Attrito viscoso (aria/perni):   [   0.08]  <-- Quanto velocemente rallenta      |
+|  Rintocchi salita: [ 10 ]                     Rintocchi salita: [ 10 ]            |
+|  Angolo distesa:   [ 70.0° ]                  Angolo distesa:   [ 150.0°]         |
+|  Rintocchi calata: [ 64 ]   <-- Fino a 999    Rintocchi calata: [ 21 ]            |
+|  Angolo bicchiere: [ 165.0°]                  Angolo bicchiere: [ 170.0°]         |
+|  Periodo T:        [ 1.40 s]                  Periodo T:        [ 2.00 s]         |
+|  Riduzione:        [ 4:1 v ]                  Riduzione:        [ 2:1 v ]         |
+|  Freq. tocco:      [ 880 Hz]                  Freq. tocco:      [ 440 Hz]         |
 |                                                                                   |
-| PARAMETRI DI DISTESA E SPINTA:                                                    |
-| * Ampiezza bersaglio Distesa (°): [  65.0 ]  <-- Angolo di oscillazione normale   |
-| * Potenza / Coppia motore (Nm):   [  45.0 ]  <-- Forza con cui spinge il motore   |
-| * Durata impulso di spinta (ms):  [ 350   ]  <-- Durata in ms della spinta        |
-|                                                                                   |
-| PARAMETRI CONCERTO E CALATA:                                                      |
-| * Angolo di Salita/Bicchiere (°): [ 140.0 ]  <-- Angolo massimo per il concerto   |
-| * Tolleranza sosta in cima (°):   [   4.0 ]  <-- Precisione di aggancio in vetta  |
-| * Forza frenante calata:          [  30.0 ]  <-- Intensità freno in discesa       |
-|                                                                                   |
-|  [ Ripristina Valori Predefiniti ]                        [ 💾 Salva ed Applica ] |
+|  [ 🎨 Colori Led ]      [ ↺ Ripristina Default ]      [ 💾 Salva ed Applica ]     |
 +-----------------------------------------------------------------------------------+
 ```
 
 ### Significato pratico dei parametri:
-1. **Massa (kg)** e **Raggio (m)**:
-   * Indicano la grandezza della campana. Campane più pesanti hanno una rotazione più lenta e maestosa; campane più piccole oscillano più rapidamente.
-2. **Attrito viscoso**:
-   * Se aumenti questo valore, la campana perde velocità più in fretta quando il motore è spento.
-3. **Ampiezza bersaglio Distesa (°)**:
-   * È l'inclinazione che la campana deve raggiungere durante la suonata classica (in genere tra 50° e 80°).
-4. **Potenza motore (Nm)** e **Durata impulso (ms)**:
-   * Determinano quanto energicamente il relè/motore spinge la campana a ogni oscillazione. Se la campana fa fatica a raggiungere l'altezza voluta, si aumentano leggermente questi valori.
-5. **Angolo di Salita (°)**:
-   * L'inclinazione elevata necessaria per predisporre la campana a bicchiere (da 120° a 150°).
-6. **Forza frenante calata**:
-   * Regola la dolcezza con cui la campana viene accompagnata verso il basso al termine della suonata per evitare oscillazioni violente.
-7. **Pulsanti**:
-   * **💾 Salva ed Applica**: memorizza immediatamente le modifiche nel file di configurazione e le rende subito attive.
-   * **Ripristina Valori Predefiniti**: ricarica i parametri di fabbrica raccomandati.
+1. **Rintocchi salita** (1 – 100):
+   * Numero di oscillazioni per raggiungere la posizione verticale a bicchiere partendo dal riposo.
+2. **Angolo distesa** (10.0° – 180.0°):
+   * Ampiezza massima di oscillazione a regime durante la classica suonata a distesa (P1).
+3. **Rintocchi calata** (1 – 999 con controllo di risoluzione motore):
+   * Numero di oscillazioni/rintocchi per frenare dolcemente la campana dal punto a bicchiere fino al completo riposo (P4).
+4. **Angolo bicchiere** (90.0° – 180.0°):
+   * Angolo al punto morto superiore in cui la campana si aggancia verticalmente a bocca in su (a bicchiere per concerto o discesa).
+5. **Periodo T** (0.40 s – 5.00 s):
+   * Periodo naturale proprio del pendolo per piccole oscillazioni. Campane più grandi hanno periodi più lunghi.
+6. **Riduzione meccanica** (4:1, 2:1, 1:1):
+   * Rapporto di trasmissione delle pulegge GT2 (es. 4:1 con motori NEMA 17 per campane medio-piccole, 2:1 con motori NEMA 23 per campane grandi).
+7. **Freq. tocco** (100 Hz – 3000 Hz):
+   * Frequenza audio della nota generata al tocco del battacchio (buzzer/sintesi audio).
+8. **Pulsanti di comando**:
+   * **💾 Salva ed Applica**: memorizza le impostazioni in `config/parametri_campane.json`, aggiorna la simulazione in tempo reale e riscrive il file firmware C++ `include/campane.h`.
+   * **🎨 Colori Led**: apre il selettore cromatico visivo per personalizzare i LED di stato.
+   * **↺ Ripristina Default**: ricarica i parametri di fabbrica consigliati.
+
+---
+
+### ⚙️ Rintocchi di Calata e Limite Fisico della Risoluzione del Motore
+
+Nel pannello di controllo è possibile impostare fino a **999 rintocchi di calata**, permettendo discese prolungate ed estremamente dolci. Tuttavia, il moto reale è vincolato dalla **risoluzione angolare meccanica del motore passo-passo**:
+
+#### 1. Come viene calcolata la risoluzione del motore
+I motori passo-passo impiegati (NEMA 17 e NEMA 23) compiono $200$ passi per ogni giro completo di $360^\circ$, con un passo meccanico elementare di:
+$$\theta_{\text{passo}} = \frac{360^\circ}{200} = 1.8^\circ$$
+
+Poiché il motore è collegato alla campana tramite una riduzione meccanica a cinghia con rapporto $R$, la risoluzione angolare effettiva sull'asse della campana risulta:
+$$\Delta \theta_{\text{motore}} = \frac{360^\circ}{200 \times R} = \frac{1.8^\circ}{R}$$
+
+* **Riduzione 4:1** (NEMA 17, campane piccole): $\Delta \theta_{\text{motore}} = \frac{1.8^\circ}{4} = \mathbf{0.45^\circ}$ per passo.
+* **Riduzione 2:1** (NEMA 23, campane grandi): $\Delta \theta_{\text{motore}} = \frac{1.8^\circ}{2} = \mathbf{0.90^\circ}$ per passo.
+* **Riduzione 1:1** (Presa diretta): $\Delta \theta_{\text{motore}} = \frac{1.8^\circ}{1} = \mathbf{1.80^\circ}$ per passo.
+
+#### 2. Differenza di angolo tra un rintocco e l'altro
+Durante la fase di calata, la campana scende dall'inclinazione a bicchiere $\theta_{\text{bicchiere}}$ (tipicamente $165^\circ$) fino alla quiete verticale ($0^\circ$). Distribuendo la discesa su $N$ rintocchi, la variazione angolare media di ampiezza tra un rintocco e il successivo è:
+$$\Delta \theta = \frac{\theta_{\text{bicchiere}}}{N}$$
+
+#### 3. Controllo automatico e Pop-up Warning
+Se l'utente imposta un numero di rintocchi $N$ così elevato da rendere la differenza di angolo tra due rintocchi successivi più piccola della minima risoluzione che il motore può attuare:
+$$\Delta \theta < \Delta \theta_{\text{motore}} \iff N > \frac{\theta_{\text{bicchiere}}}{\Delta \theta_{\text{motore}}}$$
+
+il motore non avrebbe la granularità meccanica necessaria per eseguire una variazione d'ampiezza così fine ad ogni oscillazione. In questo caso il software interviene tempestivamente:
+1. Mostra all'utente una finestra di **Pop-up Warning** intitolata *"Limite Risoluzione Motore - Calata"*, che spiega in dettaglio i valori fisici in gioco (l'angolo a bicchiere, il rapporto di riduzione, la risoluzione del motore in gradi e la differenza d'angolo richiesta).
+2. **Limita automaticamente il valore di rintocchi di calata** al limite massimo consentito dalla risoluzione del motore:
+$$N_{\max} = \left\lfloor \frac{\theta_{\text{bicchiere}}}{\Delta \theta_{\text{motore}}} \right\rfloor = \left\lfloor \frac{\theta_{\text{bicchiere}} \times 200 \times R}{360^\circ} \right\rfloor$$
+
+#### Esempi pratici (con $\theta_{\text{bicchiere}} = 165.0^\circ$):
+* **Con riduzione 4:1**: risoluzione $0.45^\circ \to$ limite massimo consentito = $\lfloor 165.0 / 0.45 \rfloor = \mathbf{366}$ rintocchi.
+* **Con riduzione 2:1**: risoluzione $0.90^\circ \to$ limite massimo consentito = $\lfloor 165.0 / 0.90 \rfloor = \mathbf{183}$ rintocchi.
+* **Con riduzione 1:1**: risoluzione $1.80^\circ \to$ limite massimo consentito = $\lfloor 165.0 / 1.80 \rfloor = \mathbf{91}$ rintocchi.
+
+Se l'utente prova ad inserire ad esempio `500` o `999` rintocchi, il pop-up avviserà che la differenza d'angolo tra i rintocchi risulterebbe inferiore alla risoluzione del motore e riporterà automaticamente il campo al valore limite massimo (es. 366 su 4:1 o 183 su 2:1).
 
 ---
 

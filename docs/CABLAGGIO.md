@@ -22,14 +22,14 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 |---|---|:---:|---|
 | **Controllo** | **Arduino Mega 2560 R3** (ATmega2560 @ 16 MHz) | **1** | Microcontrollore centrale (54 pin digitali, 16 analogici) |
 | **Interfaccia PC** | **Cavo USB 2.0 Tipo A – Tipo B** | **1** | Telemetria seriale a 115200 baud e caricamento firmware |
-| **Motori Stepper** | **Motore Passo-Passo NEMA 17** (1.8°, 200 passi/giro) | **3** | Campane: CamPana 1 (rid. 2:1), Campana 5 (rid. 4:1), Campana 6 (rid. 4:1) |
-| **Motori Stepper** | **Motore Passo-Passo NEMA 23** (coppia 1.9 – 3.0 Nm) | **3** | Campane: Campana 2 (rid. 4:1), Campana 3 (rid. 2:1), Campana 4 (rid. 2:1) |
+| **Motori Stepper** | **Motore Passo-Passo NEMA 17** (1.8°, 200 passi/giro) | **3** | Campane: Campana 2 (rid. 4:1), Campana 5 (rid. 4:1), Campana 6 (rid. 4:1) |
+| **Motori Stepper** | **Motore Passo-Passo NEMA 23** (coppia 1.9 – 3.0 Nm) | **3** | Campane: Campana 1 (rid. 2:1), Campana 3 (rid. 2:1), Campana 4 (rid. 2:1) |
 | **Driver Motori** | **Driver TB6600** (fino a 4.0A peak, optoisolato) | **3** | 1 driver dedicato per ogni motore NEMA 17 |
 | **Driver Motori** | **Driver Digitale DM556T** (DSP fino a 5.6A peak) | **3** | 1 driver dedicato per ogni motore NEMA 23 |
 | **Input Comandi** | **Pulsanti da pannello NA (Normalmente Aperti)** | **24** | 4 pulsanti per ciascuna delle 6 campane (P1..P4) |
 | **Sicurezza** | **Pulsante di arresto a fungo di emergenza** | **1** | Sgancio immediato di emergenza |
 | **Segnalatore LED** | **LED rosso 5 mm con resistenza 220–330 Ω** | **1** | Indicatore hardware di Sgancio Emergenza (pin A5) |
-| **Alimentazione** | **Alimentatore Switching 24V DC 10A (240W)** | **1** | Assorbimento totale a pieno regime: ~180 W (~7.50 A @ 24V) |
+| **Alimentazione** | **Alimentatore Switching 24V DC 10A (240W)** | **1** | Assorbimento totale a pieno regime: ~195 W (~8.12 A @ 24V) |
 | **Cavi Potenza 24V** | **Cavo flessibile unipolare sez. 2.5 mm²** | ~3–5 m | Collegamento alimentatore – morsettiere di distribuzione |
 | **Cavi Fasi Motori** | **Cavo 4 poli sez. 0.75 – 1.0 mm²** | **6 tratte** | Collegamento uscite driver (A+, A-, B+, B-) verso i motori |
 | **Cavi Segnali Logici**| **Cavetti flessibili sez. 0.22 – 0.35 mm² (AWG 22–24)** | **18 linee** | Segnali STEP, DIR, EN da Arduino Mega ai driver |
@@ -42,7 +42,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 * **Motori (6 totali)**: 3× NEMA 17 e 3× NEMA 23.
 * **Driver (6 totali)**: 3× TB6600 e 3× DM556T alimentati a 24V DC.
 * **Pulsanti (24 totali)**: 4 pulsanti fisici per ciascuna campana (P1..P4) + 1 fungo di emergenza.
-* **Alimentazione**: 1 alimentatore switching da 24V 10A (240W) per una potenza stimata a pieno regime di **~180 W** (~7.50 A @ 24V).
+* **Alimentazione**: 1 alimentatore switching da 24V 10A (240W) per una potenza stimata a pieno regime di **~195 W** (~8.12 A @ 24V).
 
 ---
 
@@ -255,14 +255,15 @@ I driver moderni (TB6600 e DM556T) sono regolatori switching di tipo **Step-Down
 #### Bilancio di Potenza a Pieno Regime:
 | Driver / Motore | Corrente Fase (DIP) | Potenza Asse (Elettrica + Meccanica) | Quantità | Potenza Totale | Corrente a 24V |
 |---|---|---|---|---|---|
-| **TB6600 / NEMA 17** (Camp. 1, 5, 6) | 1.5 A RMS | ~18 – 20 W | 3 | **~60 W** | 2.50 A |
+| **TB6600 / NEMA 17** (Camp. 5, 6) | 1.5 A RMS | ~18 – 20 W | 2 | **~40 W** | 1.67 A |
 | **DM556T / NEMA 23 3Nm** (Camp. 2, 3) | 2.7 A RMS | ~40 – 45 W | 2 | **~90 W** | 3.75 A |
 | **DM556T / NEMA 23 1.9Nm** (Camp. 4) | 2.1 A RMS | ~30 W | 1 | **~30 W** | 1.25 A |
-| **TOTALE (6 campane attive)** | — | — | **6** | **~180 W** | **~7.50 A** |
+| **DM556T / NEMA 23** (Camp. 1) | 2.5 A RMS | ~40 W | 1 | **~40 W** | 1.67 A |
+| **TOTALE (6 campane attive)** | — | — | **6** | **~200 W** | **~8.33 A** |
 
 * **Potenza disponibile (1 alimentatore 24V 10A)**: 24V × 10A = **240 W**
-* **Potenza massima assorbita**: **~180 W**
-* **Margine di sicurezza**: **25%** (l'alimentatore lavora al 75% del suo carico nominale, garantendo bassa temperatura d'esercizio e assenza di trip termici).
+* **Potenza massima assorbita**: **~200 W**
+* **Margine di sicurezza**: **17%** (l'alimentatore lavora al 83% del suo carico nominale, garantendo bassa temperatura d'esercizio e assenza di trip termici).
 
 ---
 

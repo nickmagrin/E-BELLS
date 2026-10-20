@@ -24,6 +24,7 @@ class PannelloParametriCampanaWidget(QFrame):
 
         self.nome_campana = params.get("nome", f"Campana {id_campana + 1}")
         self.motore = params.get("motore", "NEMA 17")
+        self.passi_giro = float(params.get("passiGiroMotore", 200.0))
         self.lbl_titolo = QLabel(f"<b>{self.nome_campana}</b>")
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lbl_titolo)
@@ -60,11 +61,10 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_angolo_distesa.setToolTip("Ampiezza massima di oscillazione a regime nella sonata a distesa")
         form.addRow("Angolo distesa:", self.spin_angolo_distesa)
 
-        # 3. Rintocchi Calata
+        # 3. Rintocchi Calata (fino a 999 con controllo risoluzione motore)
         self.spin_rintocchi_calata = QSpinBox()
-        self.spin_rintocchi_calata.setRange(1, 200)
+        self.spin_rintocchi_calata.setRange(1, 999)
         self.spin_rintocchi_calata.setValue(params.get("rintocchi_calata", 15))
-        self.spin_rintocchi_calata.setToolTip("Numero di oscillazioni per l'arresto completo durante la calata")
         form.addRow("Rintocchi calata:", self.spin_rintocchi_calata)
 
         # 4. Angolo Bicchiere
@@ -109,6 +109,11 @@ class PannelloParametriCampanaWidget(QFrame):
         layout.addLayout(form)
 
         self.spin_angolo_distesa.valueChanged.connect(self._aggiorna_anteprima)
+        self.spin_rintocchi_calata.editingFinished.connect(lambda: self.verifica_rintocchi_calata(mostra_popup=True))
+        self.spin_rintocchi_calata.valueChanged.connect(self._on_rintocchi_calata_changed)
+        self.spin_angolo_bicchiere.editingFinished.connect(lambda: self.verifica_rintocchi_calata(mostra_popup=True))
+        self.combo_riduzione.currentIndexChanged.connect(lambda: self.verifica_rintocchi_calata(mostra_popup=True))
+        self._aggiorna_tooltip_calata()
         self._aggiorna_anteprima(self.spin_angolo_distesa.value())
         self.imposta_tema(config.TEMA_ATTUALE)
 
@@ -170,8 +175,83 @@ class PannelloParametriCampanaWidget(QFrame):
         rad = math.radians(gradi)
         self.widget_grafico.set_theta(rad, rad)
 
+    def _on_rintocchi_calata_changed(self, val):
+        if getattr(self, '_mostrando_warning_calata', False):
+            return
+        _, _, _, max_consentito = self.calcola_limite_rintocchi_calata()
+        if val > max_consentito:
+            self.verifica_rintocchi_calata(mostra_popup=True)
+        else:
+            self._aggiorna_tooltip_calata()
+
+    def calcola_limite_rintocchi_calata(self):
+        """
+        Calcola la minima risoluzione angolare del motore e il limite massimo di rintocchi consentiti.
+        - Risoluzione minima del motore: 360° / (passiGiroMotore * rapportoRiduzione).
+        - La differenza media di angolo tra un rintocco e l'altro durante la calata
+          (da angolo a bicchiere fino all'arresto a 0°) è: diff_angolo = a_bicchiere / N.
+        - Se diff_angolo < risoluzione_motore, il motore non ha la granularità di passo
+          necessaria per attuare una variazione d'ampiezza così ridotta tra due rintocchi successivi.
+        - Il limite massimo consentito di rintocchi è:
+          max_rintocchi = int(a_bicchiere / risoluzione_motore).
+        """
+        rid_val = 4.0 if "4" in self.combo_riduzione.currentText() else (2.0 if "2" in self.combo_riduzione.currentText() else 1.0)
+        passi_giro = float(getattr(self, 'passi_giro', 200.0))
+        risoluzione_motore_deg = 360.0 / (passi_giro * rid_val)
+        a_bicchiere = self.spin_angolo_bicchiere.value()
+        max_consentito = max(1, min(999, int(a_bicchiere / risoluzione_motore_deg)))
+        return risoluzione_motore_deg, rid_val, a_bicchiere, max_consentito
+
+    def _aggiorna_tooltip_calata(self):
+        risoluzione_motore_deg, rid_val, a_bicchiere, max_consentito = self.calcola_limite_rintocchi_calata()
+        self.spin_rintocchi_calata.setToolTip(
+            f"Numero di oscillazioni per l'arresto completo durante la calata (fino a 999).\n"
+            f"Risoluzione motore: {risoluzione_motore_deg:.2f}° per passo (riduzione {int(rid_val)}:1).\n"
+            f"Limite consentito per angolo a bicchiere ({a_bicchiere:.1f}°): {max_consentito} rintocchi."
+        )
+
+    def verifica_rintocchi_calata(self, mostra_popup=True):
+        """
+        Verifica se la differenza di angolo tra un rintocco e l'altro è inferiore alla risoluzione del motore.
+        In caso affermativo, mostra un pop-up di warning all'utente e limita il valore al massimo consentito.
+        """
+        if getattr(self, '_mostrando_warning_calata', False):
+            return True
+
+        risoluzione_motore_deg, rid_val, a_bicchiere, max_consentito = self.calcola_limite_rintocchi_calata()
+        val_impostato = self.spin_rintocchi_calata.value()
+        diff_angolo_deg = (a_bicchiere / float(val_impostato)) if val_impostato > 0 else 0.0
+
+        if val_impostato > max_consentito or (diff_angolo_deg < (risoluzione_motore_deg - 1e-5) and val_impostato > 1):
+            self._mostrando_warning_calata = True
+            try:
+                self.spin_rintocchi_calata.blockSignals(True)
+                self.spin_rintocchi_calata.setValue(max_consentito)
+                self.spin_rintocchi_calata.blockSignals(False)
+                self._aggiorna_tooltip_calata()
+
+                if mostra_popup:
+                    QMessageBox.warning(
+                        self,
+                        "Limite Risoluzione Motore - Calata",
+                        f"Per la <b>{self.nome_campana}</b>, con angolo a bicchiere di <b>{a_bicchiere:.1f}°</b> "
+                        f"e rapporto di riduzione <b>{int(rid_val)}:1</b>, la risoluzione minima attuabile dal motore "
+                        f"è di <b>{risoluzione_motore_deg:.2f}°</b> per passo.<br><br>"
+                        f"Impostando <b>{val_impostato}</b> rintocchi, la differenza media di angolo tra un rintocco e l'altro "
+                        f"sarebbe di <b>{diff_angolo_deg:.3f}°</b>, valore inferiore alla risoluzione che può attuare il motore.<br><br>"
+                        f"Il numero di rintocchi di calata viene pertanto limitato al limite consentito dalla risoluzione del motore: "
+                        f"<b>{max_consentito}</b> rintocchi."
+                    )
+            finally:
+                self._mostrando_warning_calata = False
+            return False
+
+        self._aggiorna_tooltip_calata()
+        return True
+
     def ottieni_parametri(self):
         """Raccoglie i valori correnti impostati nei controlli della campana."""
+        self.verifica_rintocchi_calata(mostra_popup=False)
         rid_val = 4.0 if "4" in self.combo_riduzione.currentText() else (2.0 if "2" in self.combo_riduzione.currentText() else 1.0)
         p = {
             "nome": self.nome_campana,
@@ -186,6 +266,8 @@ class PannelloParametriCampanaWidget(QFrame):
             p["freq_hz"] = self.spin_frequenza.value()
         if hasattr(self, 'motore'):
             p["motore"] = self.motore
+        if hasattr(self, 'passi_giro'):
+            p["passiGiroMotore"] = self.passi_giro
         return p
 
     def imposta_parametri(self, params):
@@ -195,6 +277,8 @@ class PannelloParametriCampanaWidget(QFrame):
             self.lbl_titolo.setText(f"<b>{self.nome_campana}</b>")
         if "motore" in params:
             self.motore = params["motore"]
+        if "passiGiroMotore" in params:
+            self.passi_giro = float(params["passiGiroMotore"])
         self.spin_rintocchi_salita.setValue(params.get("rintocchi_salita", 10))
         self.spin_angolo_distesa.setValue(params.get("a_distesa_deg", 70.0))
         self.spin_rintocchi_calata.setValue(params.get("rintocchi_calata", 15))
@@ -209,6 +293,7 @@ class PannelloParametriCampanaWidget(QFrame):
             freq_v = int(params.get("freq_hz", def_freq))
             self.spin_frequenza.setValue(freq_v)
             self.lbl_freq_header.setText(f"{freq_v} Hz")
+        self._aggiorna_tooltip_calata()
         self._aggiorna_anteprima(self.spin_angolo_distesa.value())
 
 class FinestraPannelloControllo(QDialog):
@@ -350,6 +435,9 @@ class FinestraPannelloControllo(QDialog):
 
     def salva_ed_applica(self):
         """Raccoglie i parametri da ciascun riquadro e invoca la callback di salvataggio."""
+        for w in self.widgets_parametri:
+            if not w.verifica_rintocchi_calata(mostra_popup=True):
+                return
         tutti_params = [w.ottieni_parametri() for w in self.widgets_parametri]
         if self.on_salva_callback:
             self.on_salva_callback(tutti_params)

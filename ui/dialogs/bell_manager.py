@@ -100,36 +100,20 @@ class DialogModificaNomeCampana(QDialog):
         self.btn_annulla = QPushButton("Annulla")
         self.btn_annulla.setMinimumHeight(32)
         self.btn_annulla.clicked.connect(self.reject)
-        if is_scuro:
-            self.btn_annulla.setStyleSheet("""
-                QPushButton {
-                    background-color: #334155;
-                    color: #f8fafc;
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                    font-weight: bold;
-                    font-size: 9pt;
-                    padding: 4px 14px;
-                }
-                QPushButton:hover {
-                    background-color: #475569;
-                }
-            """)
-        else:
-            self.btn_annulla.setStyleSheet("""
-                QPushButton {
-                    background-color: #e2e8f0;
-                    color: #334155;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                    font-weight: bold;
-                    font-size: 9pt;
-                    padding: 4px 14px;
-                }
-                QPushButton:hover {
-                    background-color: #cbd5e1;
-                }
-            """)
+        self.btn_annulla.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                font-weight: bold;
+                font-size: 9pt;
+                padding: 4px 14px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
         layout_btn.addWidget(self.btn_annulla)
 
         self.btn_salva = QPushButton("💾 Salva")
@@ -919,6 +903,8 @@ class DialogAggiungiCampana(QDialog):
         layout_master.addLayout(layout_destro)
 
     def salva_campana(self):
+        if not self.widget_campana.verifica_rintocchi_calata(mostra_popup=True):
+            return
         nuovi_params = self.widget_campana.ottieni_parametri()
         sel_motore = self.combo_motore.currentText()
         if sel_motore == "Altro":

@@ -1,14 +1,14 @@
 [
   {
-    "rintocchi_salita": 16,
+    "rintocchi_salita": 24,
     "a_distesa_deg": 150.0,
-    "rintocchi_calata": 64,
-    "a_bicchiere_deg": 165.0,
-    "periodo_t": 1.8,
+    "rintocchi_calata": 72,
+    "a_bicchiere_deg": 170.0,
+    "periodo_t": 2.0,
     "riduzione": 2.0,
-    "nome": "CamPana 1",
-    "freq_hz": 523,
-    "motore": "NEMA 17"
+    "nome": "Campana 1",
+    "freq_hz": 440,
+    "motore": "NEMA 23"
   },
   {
     "rintocchi_salita": 8,
@@ -19,17 +19,17 @@
     "riduzione": 4.0,
     "nome": "Campana 2",
     "freq_hz": 880,
-    "motore": "NEMA 23"
+    "motore": "NEMA 17"
   },
   {
-    "rintocchi_salita": 24,
+    "rintocchi_salita": 16,
     "a_distesa_deg": 150.0,
-    "rintocchi_calata": 72,
-    "a_bicchiere_deg": 170.0,
-    "periodo_t": 2.0,
+    "rintocchi_calata": 64,
+    "a_bicchiere_deg": 165.0,
+    "periodo_t": 1.8,
     "riduzione": 2.0,
     "nome": "Campana 3",
-    "freq_hz": 440,
+    "freq_hz": 523,
     "motore": "NEMA 23"
   },
   {
@@ -55,7 +55,7 @@
     "motore": "NEMA 17"
   },
   {
-    "rintocchi_salita": 8,
+    "rintocchi_salita": 7,
     "a_distesa_deg": 70.0,
     "rintocchi_calata": 26,
     "a_bicchiere_deg": 165.0,

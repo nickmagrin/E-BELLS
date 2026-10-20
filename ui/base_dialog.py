@@ -33,7 +33,19 @@ class BaseProcessDialog(QDialog):
         self.btn_layout = QHBoxLayout()
         self.btn_layout.addStretch()
         self.btn_azione = QPushButton("Annulla")
-        self.btn_azione.setStyleSheet("font-weight: bold; padding: 5px 15px;")
+        self.btn_azione.setStyleSheet("""
+            QPushButton {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                font-weight: bold;
+                padding: 5px 15px;
+            }
+            QPushButton:hover {
+                background-color: #cbd5e1;
+            }
+        """)
         self.btn_azione.clicked.connect(self.azione_cliccata)
         self.btn_layout.addWidget(self.btn_azione)
         self.layout_principale.addLayout(self.btn_layout)

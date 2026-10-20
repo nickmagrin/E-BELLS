@@ -41,7 +41,7 @@ L'applicazione desktop (`gui_campanile.py`) mette a disposizione un ambiente di 
 - Consente di tarare per ciascuna campana:
   - Periodo del pendolo $T$ (secondi).
   - Ampiezza massima a distesa e angolo di fermata a bicchiere (gradi).
-  - Numero di rintocchi di salita e calata.
+  - Numero di rintocchi di salita e calata (fino a 999 con controllo e protezione per risoluzione del motore).
   - Rapporto di riduzione meccanica (es. 4:1 per NEMA 17, 2:1 per NEMA 23).
   - Frequenza di risonanza / tono del battacchio (Hz).
 - I parametri vengono salvati su `parametri_campane.json` e riscritti istantaneamente nel codice C++ `include/campane.h`.
