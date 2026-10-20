@@ -12,11 +12,8 @@ import core.qt_compat
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QIcon
 
-from core import config
 from core.config import (
     carica_tema_salvato,
-    CAMPANE_CONFIG,
-    TEMA_ATTUALE,
     trova_file_risorsa
 )
 from ui.styles import genera_foglio_stile_globale

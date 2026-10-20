@@ -22,12 +22,13 @@ def formatta_pin_per_cpp(p_str):
     return s
 
 def trova_file_cablaggio():
-    """Trova il percorso di CABLAGGIO.md verificando le varianti di maiuscole/minuscole."""
-    for nome in ["CABLAGGIO.md", "cablaggio.md", "Cablaggio.md"]:
-        p = os.path.join(BASE_DIR, nome)
-        if os.path.isfile(p):
-            return p
-    return os.path.join(BASE_DIR, "CABLAGGIO.md")
+    """Trova il percorso di CABLAGGIO.md verificando la cartella docs/ e la cartella base."""
+    for cartella in [os.path.join(BASE_DIR, "docs"), BASE_DIR]:
+        for nome in ["CABLAGGIO.md", "cablaggio.md", "Cablaggio.md"]:
+            p = os.path.join(cartella, nome)
+            if os.path.isfile(p):
+                return p
+    return os.path.join(BASE_DIR, "docs", "CABLAGGIO.md")
 
 def aggiorna_file_campane_h(tutti_params):
     """Riscrive include/campane.h con i parametri aggiornati per consentire il flashing con PlatformIO."""

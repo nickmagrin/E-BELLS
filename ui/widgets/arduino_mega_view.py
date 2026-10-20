@@ -233,7 +233,14 @@ class SchedaArduinoMegaWidget(QWidget):
                 txt = f"📍 Pin {name} (Occupato)\n  • {usi[0]}"
             else:
                 txt = f"⚪ Pin {name} (Libero / Disponibile)"
-            QToolTip.showText(event.globalPosition().toPoint(), txt, self)
+
+            if hasattr(event, "globalPosition"):
+                pos_tt = event.globalPosition().toPoint()
+            elif hasattr(event, "globalPos"):
+                pos_tt = event.globalPos()
+            else:
+                pos_tt = self.mapToGlobal(event.pos())
+            QToolTip.showText(pos_tt, txt, self)
         else:
             QToolTip.hideText()
 

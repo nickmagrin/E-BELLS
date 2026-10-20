@@ -9,17 +9,15 @@ Permette di:
 import os
 import io
 import time
-import math
 import wave
 import pygame
-from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor, QFont
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QProgressBar, QTableWidget, QTableWidgetItem, QHeaderView,
-    QMessageBox, QFrame, QWidget
+    QMessageBox, QFrame
 )
 
 from core import config
@@ -156,7 +154,6 @@ class DialogPlayerRegistrazione(QDialog):
                 if self.estensione in [".mp4", ".m4a", ".aac"]:
                     try:
                         from core.audio_export import trova_eseguibile_ffmpeg
-                        import io
                         import subprocess
                         exe = trova_eseguibile_ffmpeg()
                         if exe:

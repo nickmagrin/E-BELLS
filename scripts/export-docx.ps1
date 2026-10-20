@@ -1,5 +1,5 @@
 <#
-Rigenera i file .docx dai file .md nella root del progetto (via pandoc).
+Rigenera i file .docx dai file .md nella cartella docs/ e nella root del progetto (via pandoc).
 Ogni .docx preesistente con lo stesso nome viene eliminato prima di rigenerarlo.
 I .docx generati sono ignorati da git (.gitignore) - vanno rigenerati a mano dopo
 ogni modifica ai .md, eseguendo questo script.
@@ -13,6 +13,7 @@ Uso (cmd / prompt DOS):
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+$docsDir = Join-Path $root "docs"
 
 $pandocCmd = Get-Command pandoc -ErrorAction SilentlyContinue
 if (-not $pandocCmd) {
@@ -20,15 +21,16 @@ if (-not $pandocCmd) {
     exit 1
 }
 
-$excluded = @("CLAUDE.md")  # file di configurazione per Claude Code, non documentazione da condividere
-$mdFiles = Get-ChildItem -Path $root -Filter "*.md" -File | Where-Object { $excluded -notcontains $_.Name }
+$searchDirs = @($docsDir, $root) | Where-Object { Test-Path $_ }
+$mdFiles = Get-ChildItem -Path $searchDirs -Filter "*.md" -File
 if ($mdFiles.Count -eq 0) {
-    Write-Host "Nessun file .md trovato in $root."
+    Write-Host "Nessun file .md trovato in $docsDir o $root."
     exit 0
 }
 
 foreach ($md in $mdFiles) {
-    $docx = Join-Path $root ($md.BaseName + ".docx")
+    $targetDir = $md.DirectoryName
+    $docx = Join-Path $targetDir ($md.BaseName + ".docx")
 
     if (Test-Path $docx) {
         Remove-Item $docx -Force
@@ -43,4 +45,4 @@ foreach ($md in $mdFiles) {
     }
 }
 
-Write-Host "Fatto: $($mdFiles.Count) file .docx generati in $root."
+Write-Host "Fatto: $($mdFiles.Count) file .docx generati con successo."

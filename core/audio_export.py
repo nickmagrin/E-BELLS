@@ -18,61 +18,6 @@ import pygame
 from datetime import datetime
 
 
-def estrai_campioni_campana_reale():
-    """
-    Estrae i campioni PCM reali dal suono del battacchio (bell_sound.mp3)
-    utilizzato internamente dall'applicazione per garantire che il file WAV
-    abbia lo stesso identico timbro reale ascoltato dal vivo.
-    """
-    try:
-        from core import config
-        snd = config.suono_battacchio
-        if snd is None:
-            p = config.trova_file_risorsa("bell_sound.mp3")
-            if os.path.isfile(p):
-                if not pygame.mixer.get_init():
-                    pygame.mixer.init()
-                snd = pygame.mixer.Sound(p)
-        if snd is None:
-            return None
-
-        init_info = pygame.mixer.get_init()
-        if not init_info:
-            return None
-
-        freq, fmt, channels = init_info
-        raw = snd.get_raw()
-        if not raw:
-            return None
-
-        campioni_l = []
-        campioni_r = []
-
-        if fmt == -16:
-            max_val = 32768.0
-            if channels == 2:
-                num_frames = len(raw) // 4
-                for i in range(num_frames):
-                    idx = i * 4
-                    sl = int.from_bytes(raw[idx:idx+2], byteorder='little', signed=True) / max_val
-                    sr = int.from_bytes(raw[idx+2:idx+4], byteorder='little', signed=True) / max_val
-                    campioni_l.append(sl)
-                    campioni_r.append(sr)
-            else:
-                num_frames = len(raw) // 2
-                for i in range(num_frames):
-                    idx = i * 2
-                    s = int.from_bytes(raw[idx:idx+2], byteorder='little', signed=True) / max_val
-                    campioni_l.append(s)
-                    campioni_r.append(s)
-            return (freq, campioni_l, campioni_r)
-    except Exception:
-        pass
-    return None
-
-
-import io
-
 # Cache globale in memoria per campioni float e oggetti pygame Sound
 _CACHE_CAMPIONI_CAMPANA = {}
 _CACHE_SUONI_PYGAME = {}

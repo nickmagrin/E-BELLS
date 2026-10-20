@@ -8,14 +8,14 @@ Contiene:
 """
 
 import re
-from PyQt6.QtCore import Qt, QObject, QEvent, QTimer, QPoint, pyqtSignal
+from PyQt6.QtCore import Qt, QObject, QEvent, QTimer, QPoint
 from PyQt6.QtGui import (
     QTextCursor, QTextDocument, QFont,
     QTextCharFormat, QColor
 )
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QTextBrowser, QSlider, QTextEdit, QWidget, QFrame,
+    QLineEdit, QTextBrowser, QSlider, QTextEdit, QWidget,
     QApplication
 )
 

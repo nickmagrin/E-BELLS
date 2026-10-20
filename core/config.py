@@ -14,23 +14,35 @@ def get_base_dir():
 BASE_DIR = get_base_dir()
 
 def trova_file_risorsa(nome_file):
-    """Trova un file di risorsa (audio, config) verificando la cartella base e l'eventuale bundle PyInstaller."""
-    p = os.path.join(BASE_DIR, nome_file)
-    if os.path.isfile(p):
-        return p
+    """Trova un file di risorsa (audio, icone, config) verificando sottocartelle, cartella base e bundle PyInstaller."""
+    if os.path.isabs(nome_file) and os.path.isfile(nome_file):
+        return nome_file
+
+    basi = [BASE_DIR, os.getcwd()]
     if hasattr(sys, '_MEIPASS'):
-        p_mei = os.path.join(sys._MEIPASS, nome_file)
-        if os.path.isfile(p_mei):
-            return p_mei
+        basi.append(sys._MEIPASS)
+
+    sottocartelle = ["", "assets", "config", "docs"]
+    for b in basi:
+        for sub in sottocartelle:
+            p = os.path.join(b, sub, nome_file) if sub else os.path.join(b, nome_file)
+            if os.path.isfile(p):
+                return p
     return nome_file
 
 def cerca_file_documento(nome_file):
-    """Cerca un file di documentazione (.md o testo) nella cartella base o corrente con controllo di sicurezza."""
+    """Cerca un file di documentazione (.md o testo) nella cartella docs, base o corrente con controllo di sicurezza."""
     if os.path.isabs(nome_file) and os.path.isfile(nome_file):
         return nome_file
     nomi_da_cercare = [nome_file, nome_file.lower(), nome_file.upper()]
-    cartelle = [BASE_DIR, os.getcwd()]
+    cartelle = [
+        os.path.join(BASE_DIR, "docs"),
+        BASE_DIR,
+        os.path.join(os.getcwd(), "docs"),
+        os.getcwd()
+    ]
     if hasattr(sys, '_MEIPASS'):
+        cartelle.append(os.path.join(sys._MEIPASS, "docs"))
         cartelle.append(sys._MEIPASS)
 
     for c in cartelle:
@@ -77,11 +89,26 @@ MSG_CONFIG = 0x03
 
 NOTE_FREQUENZE_DEFAULT = [880, 440, 523, 587, 784, 988]
 
-# Percorsi file di configurazione
-PARAMETRI_JSON_FILE  = os.path.join(BASE_DIR, "parametri_campane.json")
-COLORI_LED_FILE      = os.path.join(BASE_DIR, "colori_led.json")
-TEMA_FILE            = os.path.join(BASE_DIR, "tema_config.json")
-CONFIG_PIO_PATH_FILE = os.path.join(BASE_DIR, ".pio_config")
+# Percorsi cartelle organizzate
+CONFIG_DIR = os.path.join(BASE_DIR, "config")
+DOCS_DIR   = os.path.join(BASE_DIR, "docs")
+ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+
+def _risolvi_file_config(nome_file):
+    """Restituisce il percorso in config/ se presente o come destinazione, con fallback a BASE_DIR se il file esiste solo lì."""
+    p_config = os.path.join(CONFIG_DIR, nome_file)
+    p_root = os.path.join(BASE_DIR, nome_file)
+    if os.path.isfile(p_config):
+        return p_config
+    if os.path.isfile(p_root):
+        return p_root
+    return p_config
+
+# Percorsi file di configurazione con risoluzione automatica
+PARAMETRI_JSON_FILE  = _risolvi_file_config("parametri_campane.json")
+COLORI_LED_FILE      = _risolvi_file_config("colori_led.json")
+TEMA_FILE            = _risolvi_file_config("tema_config.json")
+CONFIG_PIO_PATH_FILE = _risolvi_file_config(".pio_config")
 
 COLORI_LED_DEFAULT = {
     "salita": "orange",
@@ -95,9 +122,10 @@ COLORI_LED_ATTUALI = dict(COLORI_LED_DEFAULT)
 def carica_colori_led():
     """Carica la configurazione dei colori LED da file JSON, se esistente."""
     global COLORI_LED_ATTUALI
-    if os.path.isfile(COLORI_LED_FILE):
+    f_path = _risolvi_file_config("colori_led.json")
+    if os.path.isfile(f_path):
         try:
-            with open(COLORI_LED_FILE, "r", encoding="utf-8") as f:
+            with open(f_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict):
                     COLORI_LED_ATTUALI.update(data)
@@ -105,15 +133,20 @@ def carica_colori_led():
             print(f"Avviso caricamento colori LED: {e}")
 
 def salva_colori_led(nuovi_colori):
-    """Salva i colori personalizzati dei LED nel file JSON (e nella cartella dist se presente)."""
+    """Salva i colori personalizzati dei LED nel file JSON (in config/ e nella cartella dist se presente)."""
     global COLORI_LED_ATTUALI
     COLORI_LED_ATTUALI.update(nuovi_colori)
-    percorsi = [COLORI_LED_FILE]
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    dest_file = os.path.join(CONFIG_DIR, "colori_led.json")
+    percorsi = [dest_file]
     dist_dir = os.path.join(BASE_DIR, "dist")
     if os.path.isdir(dist_dir):
+        dist_cfg_dir = os.path.join(dist_dir, "config")
+        os.makedirs(dist_cfg_dir, exist_ok=True)
+        percorsi.append(os.path.join(dist_cfg_dir, "colori_led.json"))
         percorsi.append(os.path.join(dist_dir, "colori_led.json"))
 
-    for p in percorsi:
+    for p in set(percorsi):
         try:
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(COLORI_LED_ATTUALI, f, indent=2)
@@ -126,9 +159,10 @@ TEMA_ATTUALE = "chiaro"
 def carica_tema_salvato():
     """Carica l'impostazione del tema da file JSON, restituendo 'chiaro' o 'scuro'."""
     global TEMA_ATTUALE
-    if os.path.isfile(TEMA_FILE):
+    f_path = _risolvi_file_config("tema_config.json")
+    if os.path.isfile(f_path):
         try:
-            with open(TEMA_FILE, "r", encoding="utf-8") as f:
+            with open(f_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict) and "tema" in data:
                     t = str(data["tema"]).strip().lower()
@@ -144,12 +178,17 @@ def salva_tema_salvato(tema):
     """Salva il tema scelto nel file JSON per conservarlo ai successivi riavvii."""
     global TEMA_ATTUALE
     TEMA_ATTUALE = str(tema).strip().lower()
-    percorsi = [TEMA_FILE]
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    dest_file = os.path.join(CONFIG_DIR, "tema_config.json")
+    percorsi = [dest_file]
     dist_dir = os.path.join(BASE_DIR, "dist")
     if os.path.isdir(dist_dir):
+        dist_cfg_dir = os.path.join(dist_dir, "config")
+        os.makedirs(dist_cfg_dir, exist_ok=True)
+        percorsi.append(os.path.join(dist_cfg_dir, "tema_config.json"))
         percorsi.append(os.path.join(dist_dir, "tema_config.json"))
 
-    for p in percorsi:
+    for p in set(percorsi):
         try:
             with open(p, "w", encoding="utf-8") as f:
                 json.dump({"tema": TEMA_ATTUALE}, f, indent=2)
@@ -406,9 +445,10 @@ def crea_config_base_campana(id_campana=0):
 
 def carica_parametri_salvati():
     """Carica i parametri precedentemente salvati in parametri_campane.json, se presenti."""
-    if os.path.isfile(PARAMETRI_JSON_FILE):
+    f_path = _risolvi_file_config("parametri_campane.json")
+    if os.path.isfile(f_path):
         try:
-            with open(PARAMETRI_JSON_FILE, "r", encoding="utf-8") as f:
+            with open(f_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, list):
                     while len(CAMPANE_CONFIG) < len(data):
@@ -429,13 +469,18 @@ def carica_parametri_salvati():
             print(f"Avviso caricamento parametri: {e}")
 
 def salva_file_parametri_json(tutti_params):
-    """Salva la lista dei parametri nel file parametri_campane.json (principale e dist se presente)."""
-    percorsi = [PARAMETRI_JSON_FILE]
-    dist_json = os.path.join(BASE_DIR, "dist", "parametri_campane.json")
-    if os.path.isfile(dist_json) and os.path.abspath(dist_json) != os.path.abspath(PARAMETRI_JSON_FILE):
-        percorsi.append(dist_json)
+    """Salva la lista dei parametri nel file parametri_campane.json (in config/ e in dist se presente)."""
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    dest_file = os.path.join(CONFIG_DIR, "parametri_campane.json")
+    percorsi = [dest_file]
+    dist_dir = os.path.join(BASE_DIR, "dist")
+    if os.path.isdir(dist_dir):
+        dist_cfg_dir = os.path.join(dist_dir, "config")
+        os.makedirs(dist_cfg_dir, exist_ok=True)
+        percorsi.append(os.path.join(dist_cfg_dir, "parametri_campane.json"))
+        percorsi.append(os.path.join(dist_dir, "parametri_campane.json"))
 
-    for p in percorsi:
+    for p in set(percorsi):
         try:
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(tutti_params, f, indent=2)

@@ -5,7 +5,6 @@ telemetria seriale, simulazione offline, gestione impostazioni e documentazione.
 """
 
 import os
-import sys
 import time
 import json
 import math
@@ -43,10 +42,8 @@ from core.process_runners import (
     verifica_compatibilita_scheda, rileva_scheda_selezionata
 )
 from core.audio_export import (
-    genera_traccia_wav,
     esporta_traccia_audio,
     esporta_file_sequenza,
-    carica_file_sequenza,
     crea_suono_pygame_per_frequenza
 )
 from datetime import datetime
@@ -90,12 +87,9 @@ class MainWindow(QMainWindow):
         self.indice_prossimo_evento_play = 0
         self.audio_muto = False
 
-        # Stato per registrazione e riproduzione sequenza di comandi movimento
+        # Stato per registrazione sequenza comandi
         self.sequenza_comandi_registrati = []
         self.traccia_sequenza_registrata = []
-        self.is_riproduzione_sequenza_attiva = False
-        self.timer_riproduzione_sequenza = None
-        self.indice_prossimo_comando_play = 0
 
         carica_parametri_salvati()
         carica_colori_led()
@@ -906,10 +900,6 @@ class MainWindow(QMainWindow):
         if hasattr(self, '_aggiorna_stili_fianco_e_schede'):
             self._aggiorna_stili_fianco_e_schede()
 
-    def aggiungi_pulsante_barra_inferiore(self, pulsante):
-        """Aggiunge un pulsante nell'area sinistra della barra inferiore."""
-        if hasattr(self, 'layout_pulsanti_inferiori'):
-            self.layout_pulsanti_inferiori.addWidget(pulsante)
 
     def on_zoom_cambiato(self, valore):
         """Aggiorna la percentuale di zoom e applica la scala a tutti i riquadri delle campane."""
@@ -1196,8 +1186,6 @@ class MainWindow(QMainWindow):
 
         if getattr(self, 'is_riproduzione_audio_attiva', False):
             self.ferma_riproduzione_audio()
-        if getattr(self, 'is_riproduzione_sequenza_attiva', False):
-            self.ferma_riproduzione_sequenza()
 
         self.is_registrazione_audio_attiva = True
         self.is_registrazione_in_pausa = False
@@ -1236,9 +1224,7 @@ class MainWindow(QMainWindow):
         if getattr(self, 'is_riproduzione_audio_attiva', False):
             self.ferma_riproduzione_audio()
             stoppato = True
-        if getattr(self, 'is_riproduzione_sequenza_attiva', False):
-            self.ferma_riproduzione_sequenza()
-            stoppato = True
+
         if not stoppato:
             self._aggiorna_stato_pulsanti_audio()
 
@@ -1549,50 +1535,6 @@ class MainWindow(QMainWindow):
                 f"Durata: {durata:.1f} s | Rintocchi: {len(audio)} | Segnali movimento: {len(comandi)}"
             )
 
-    # ------------------------------------------------------------------
-    # RIPRODUZIONE SEQUENZA DI COMANDI MOVIMENTO CAMPANE
-    # ------------------------------------------------------------------
-    def riproduci_sequenza_comandi(self, lista_comandi, durata_totale=None):
-        """Riproduce nel tempo la sequenza di segnali registrati per MUOVERE le campane."""
-        if not lista_comandi:
-            return
-        self.is_riproduzione_sequenza_attiva = True
-        self.tempo_inizio_riproduzione_seq = time.time()
-        self.comandi_seq_in_corso = list(lista_comandi)
-        self.indice_prossimo_comando_play = 0
-        self.durata_seq_in_corso = durata_totale if durata_totale else (lista_comandi[-1].get("tempo", 1.0) + 1.0)
-
-        if not hasattr(self, 'timer_riproduzione_sequenza') or self.timer_riproduzione_sequenza is None:
-            self.timer_riproduzione_sequenza = QTimer(self)
-            self.timer_riproduzione_sequenza.timeout.connect(self._tick_riproduzione_sequenza)
-        self.timer_riproduzione_sequenza.start(10)
-
-    def _tick_riproduzione_sequenza(self):
-        """Emette i comandi di controllo agli intervalli registrati per muovere le campane."""
-        if not getattr(self, 'is_riproduzione_sequenza_attiva', False):
-            return
-        t_trascorso = time.time() - self.tempo_inizio_riproduzione_seq
-        while (self.indice_prossimo_comando_play < len(self.comandi_seq_in_corso) and
-               self.comandi_seq_in_corso[self.indice_prossimo_comando_play].get("tempo", 0.0) <= t_trascorso):
-            cmd_info = self.comandi_seq_in_corso[self.indice_prossimo_comando_play]
-            ig = cmd_info.get("campana", 0)
-            cmd = cmd_info.get("comando", "P1")
-            if cmd == "SGANCIOTOGGLE":
-                self.premi_pulsante_sgancio()
-            else:
-                self.dispatch_comando(ig, cmd)
-            self.indice_prossimo_comando_play += 1
-
-        if (t_trascorso >= self.durata_seq_in_corso and
-            self.indice_prossimo_comando_play >= len(self.comandi_seq_in_corso)):
-            self.ferma_riproduzione_sequenza()
-
-    def ferma_riproduzione_sequenza(self):
-        """Interrompe la riproduzione attiva della sequenza di comandi e arresta tutte le campane."""
-        self.is_riproduzione_sequenza_attiva = False
-        if hasattr(self, 'timer_riproduzione_sequenza') and self.timer_riproduzione_sequenza is not None:
-            self.timer_riproduzione_sequenza.stop()
-        self.arresta_e_sgancia_tutte_campane()
 
     def arresta_e_sgancia_tutte_campane(self):
         """Arresta immediatamente tutte le campane e azzera il moto (sgancio completo a riposo)."""

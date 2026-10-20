@@ -114,7 +114,7 @@ La comunicazione tra Arduino Mega e il PC avviene a **115200 baud** con un proto
   - TB6600 (per NEMA 17, microstepping 1/8).
   - DM556T (per NEMA 23, microstepping 1/8).
 - **Alimentazione**: 24V DC (uno o due alimentatori switching da 10A / 240W con GND comune a stella).
-- Per la mappatura dettagliata di tutti i pin, consultare il file [`CABLAGGIO.md`](file:///c:/Users/Nick/Documents/Arduino/Campanile%20Michi/Code/e-bells-26/CABLAGGIO.md).
+- Per la mappatura dettagliata di tutti i pin, consultare il file [`docs/CABLAGGIO.md`](file:///c:/Users/Nick/Documents/Arduino/Campanile%20Michi/Code/e-bells-26/docs/CABLAGGIO.md).
 
 ---
 
@@ -123,21 +123,40 @@ La comunicazione tra Arduino Mega e il PC avviene a **115200 baud** con un proto
 ```
 e-bells-26/
 ├── platformio.ini              # Ambienti di compilazione PlatformIO per Mega 2560
-├── gui_campanile.py            # Applicazione desktop PyQt6 (Quadro comandi & Simulatore)
-├── CABLAGGIO.md                # Schema elettrico, mappatura pin e bilancio energetico
-├── Upgrade_Codice.md           # Guida approfondita all'architettura del codice
-├── README.md                   # Panoramica generale, storia e guida all'uso
-├── parametri_campane.json      # Configurazione salvata dei parametri delle campane
-├── colori_led.json             # Palette colori personalizzata per pulsanti e LED
+├── diagram.json                # Schema circuitale simulazione Wokwi
+├── wokwi.toml                  # Configurazione simulatore Wokwi
+├── gui_campanile.py            # Applicazione desktop PyQt6/PyQt5 (Quadro comandi & Simulatore)
+├── main_window.py              # Finestra principale dell'applicazione
+├── README.md                   # Panoramica generale, storia e guida rapida
+│
+├── config/                     # Configurazioni e preferenze salvate
+│   ├── parametri_campane.json  # Parametri fisici e accordatura campane
+│   ├── colori_led.json         # Palette colori personalizzata per pulsanti e LED
+│   └── tema_config.json        # Tema persistito (chiaro/scuro)
+│
+├── docs/                       # Documentazione tecnica completa
+│   ├── Guida.md                # Manuale operativo completo per l'utente
+│   ├── CABLAGGIO.md            # Schema elettrico, mappatura pin e bilancio energetico
+│   └── Upgrade_Codice.md       # Riferimento tecnico architettura, dual-stack e formule
+│
+├── assets/                     # Risorse multimediali e grafiche
+│   ├── bell_sound.mp3          # Campione acustico battacchio campana
+│   ├── app_icon.ico            # Icona ufficiale EBells26
+│   └── api-ms-win-core-path-l1-1-0.dll # DLL opzionale per compatibilità Win7/Py3.9
+│
+├── core/                       # Logica di business (audio, fisica, seriale, runner, qt_compat)
+├── ui/                         # Interfaccia grafica (widgets, dialogs, stili, latex)
 ├── include/
-│   └── campane.h               # Header C++ con struct ConfigCampana campane[]
+│   └── campane.h               # Header C++ con struct ConfigCampana generato dinamicamente
 ├── lib/
 │   ├── MotoreStepper/          # Modello pendolo + generatore passi Timer1 (20 kHz)
 │   └── Pulsanti/               # Gestione pulsanti fisici con debounce e blink LED
 ├── src/
 │   └── main.cpp                # Macchina a stati firmware, protocollo seriale e I/O
-└── sounds/
-    └── batacchio.wav           # Campione audio del tocco per la simulazione offline
+├── diagnostica/                # Tool di diagnostica motore per PlatformIO
+├── test/                       # Unit test firmware C++
+├── scripts/                    # Script di automazione (export-docx.ps1)
+└── Registrazioni/              # Cartella registrazioni audio (.wav) e sequenze (.ebells)
 ```
 
 ---

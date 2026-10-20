@@ -316,22 +316,30 @@ class BuildExeThread(QThread):
             # Inclusione dei dati e della documentazione nel pacchetto eseguibile (--add-data)
             sep = ";" if sys.platform == "win32" else ":"
             asset_bundle = [
-                "bell_sound.mp3",
-                "Guida.md",
-                "README.md",
-                "CABLAGGIO.md",
-                "Upgrade_Codice.md",
-                "colori_led.json",
-                "tema_config.json",
-                "parametri_campane.json"
+                ("assets/bell_sound.mp3", "assets"),
+                ("bell_sound.mp3", "."),
+                ("docs/Guida.md", "docs"),
+                ("Guida.md", "."),
+                ("docs/CABLAGGIO.md", "docs"),
+                ("CABLAGGIO.md", "."),
+                ("docs/Upgrade_Codice.md", "docs"),
+                ("Upgrade_Codice.md", "."),
+                ("README.md", "."),
+                ("config/colori_led.json", "config"),
+                ("colori_led.json", "."),
+                ("config/tema_config.json", "config"),
+                ("tema_config.json", "."),
+                ("config/parametri_campane.json", "config"),
+                ("parametri_campane.json", "."),
+                ("diagram.json", ".")
             ]
-            for asset in asset_bundle:
-                p_asset = os.path.join(self.project_dir, asset)
+            for src_rel, dest_rel in asset_bundle:
+                p_asset = os.path.join(self.project_dir, src_rel)
                 if os.path.isfile(p_asset):
-                    cmd.extend(["--add-data", f"{asset}{sep}."])
+                    cmd.extend(["--add-data", f"{p_asset}{sep}{dest_rel}"])
 
             # Rilevamento automatico icona personalizzata (.ico) per l'eseguibile Windows
-            nomi_icona = ["app_icon.ico", "ebells.ico", "icon.ico", "campana.ico"]
+            nomi_icona = ["assets/app_icon.ico", "app_icon.ico", "ebells.ico", "icon.ico", "campana.ico"]
             icona_trovata = None
             for nome_ico in nomi_icona:
                 p_ico = os.path.join(self.project_dir, nome_ico)
@@ -340,20 +348,25 @@ class BuildExeThread(QThread):
                     break
 
             if icona_trovata:
-                nome_ico_file = os.path.basename(icona_trovata)
+                rel_ico = os.path.relpath(icona_trovata, self.project_dir)
                 cmd.extend(["--icon", icona_trovata])
-                cmd.extend(["--add-data", f"{nome_ico_file}{sep}."])
-                self.log_output.emit(f"✔ Icona personalizzata trovata ed inclusa: {nome_ico_file}\n")
+                cmd.extend(["--add-data", f"{icona_trovata}{sep}assets"])
+                cmd.extend(["--add-data", f"{icona_trovata}{sep}."])
+                self.log_output.emit(f"✔ Icona personalizzata trovata ed inclusa: {rel_ico}\n")
             else:
-                self.log_output.emit("ℹ Nessun file icona (.ico) rilevato nella cartella del progetto (es. app_icon.ico). L'eseguibile userà l'icona predefinita.\n")
+                self.log_output.emit("ℹ Nessun file icona (.ico) rilevato nella cartella del progetto (es. assets/app_icon.ico). L'eseguibile userà l'icona predefinita.\n")
 
             # Rilevamento automatico DLL di retrocompatibilità Windows 7/8 (api-ms-win-core-path-l1-1-0.dll)
             compat_dll = "api-ms-win-core-path-l1-1-0.dll"
-            p_compat = os.path.join(self.project_dir, compat_dll)
-            compat_trovata = os.path.isfile(p_compat)
+            compat_trovata = None
+            for p_dll in [os.path.join(self.project_dir, "assets", compat_dll), os.path.join(self.project_dir, compat_dll)]:
+                if os.path.isfile(p_dll):
+                    compat_trovata = p_dll
+                    break
+
             if compat_trovata:
-                cmd.extend(["--add-binary", f"{compat_dll}{sep}."])
-                self.log_output.emit(f"✔ Rilevata DLL di retrocompatibilità Windows 7/8: {compat_dll} (inclusa nel build)\n")
+                cmd.extend(["--add-binary", f"{compat_trovata}{sep}."])
+                self.log_output.emit(f"✔ Rilevata DLL di retrocompatibilità Windows 7/8: {os.path.relpath(compat_trovata, self.project_dir)} (inclusa nel build)\n")
 
             cmd.append(self.script_path)
             self.log_output.emit(f"Comando di build: {' '.join(cmd)}\n\n")
@@ -386,28 +399,41 @@ class BuildExeThread(QThread):
                 dist_dir = os.path.join(self.project_dir, "dist")
                 self.log_output.emit("\nCopia dei file ausiliari (.json, .mp3, .md) nella cartella 'dist'...\n")
 
-                file_da_copiare = [
-                    "bell_sound.mp3", "parametri_campane.json", "diagram.json", 
-                    "Guida.md", "CABLAGGIO.md", "cablaggio.md", "README.md", "Upgrade_Codice.md",
-                    "colori_led.json", "tema_config.json"
+                mappa_copia = [
+                    ("assets/bell_sound.mp3", "assets/bell_sound.mp3"),
+                    ("assets/bell_sound.mp3", "bell_sound.mp3"),
+                    ("config/parametri_campane.json", "config/parametri_campane.json"),
+                    ("config/parametri_campane.json", "parametri_campane.json"),
+                    ("config/colori_led.json", "config/colori_led.json"),
+                    ("config/colori_led.json", "colori_led.json"),
+                    ("config/tema_config.json", "config/tema_config.json"),
+                    ("config/tema_config.json", "tema_config.json"),
+                    ("docs/Guida.md", "docs/Guida.md"),
+                    ("docs/Guida.md", "Guida.md"),
+                    ("docs/CABLAGGIO.md", "docs/CABLAGGIO.md"),
+                    ("docs/CABLAGGIO.md", "CABLAGGIO.md"),
+                    ("docs/Upgrade_Codice.md", "docs/Upgrade_Codice.md"),
+                    ("docs/Upgrade_Codice.md", "Upgrade_Codice.md"),
+                    ("README.md", "README.md"),
+                    ("diagram.json", "diagram.json")
                 ]
                 if icona_trovata:
-                    nome_ico_file = os.path.basename(icona_trovata)
-                    if nome_ico_file not in file_da_copiare:
-                        file_da_copiare.append(nome_ico_file)
+                    mappa_copia.append((os.path.relpath(icona_trovata, self.project_dir), "assets/app_icon.ico"))
+                    mappa_copia.append((os.path.relpath(icona_trovata, self.project_dir), "app_icon.ico"))
 
-                if compat_trovata and compat_dll not in file_da_copiare:
-                    file_da_copiare.append(compat_dll)
+                if compat_trovata:
+                    mappa_copia.append((os.path.relpath(compat_trovata, self.project_dir), compat_dll))
 
-                for nome in file_da_copiare:
-                    src = os.path.join(self.project_dir, nome)
-                    dst = os.path.join(dist_dir, nome)
+                for src_rel, dst_rel in mappa_copia:
+                    src = os.path.join(self.project_dir, src_rel)
+                    dst = os.path.join(dist_dir, dst_rel)
                     if os.path.isfile(src):
                         try:
+                            os.makedirs(os.path.dirname(dst), exist_ok=True)
                             shutil.copy2(src, dst)
-                            self.log_output.emit(f"✔ Copiato nella cartella di output: {nome}\n")
+                            self.log_output.emit(f"✔ Copiato nella cartella di output: {dst_rel}\n")
                         except Exception as e:
-                            self.log_output.emit(f"Avviso copia {nome}: {e}\n")
+                            self.log_output.emit(f"Avviso copia {dst_rel}: {e}\n")
 
                 try:
                     leggimi_path = os.path.join(dist_dir, "ISTRUZIONI.txt")
@@ -430,9 +456,9 @@ class BuildExeThread(QThread):
                             "EBells26 - Istruzioni Eseguibile Standalone\n"
                             "===========================================\n\n"
                             "Per utilizzare l'eseguibile su un qualsiasi computer Windows:\n"
-                            "1. Copia l'intera cartella 'dist' (o mantieni EBells26.exe assieme ai file .json, .mp3 e .md).\n"
-                            "2. Il file parametri_campane.json contiene le caratteristiche fisiche personalizzate.\n"
-                            "3. I file Guida.md, README.md, CABLAGGIO.md e Upgrade_Codice.md contengono la guida d'uso, i pin e la documentazione.\n"
+                            "1. Copia l'intera cartella 'dist'.\n"
+                            "2. La cartella 'config/' contiene i parametri fisici e le preferenze (parametri_campane.json).\n"
+                            "3. La cartella 'docs/' contiene la documentazione tecnica e schemi di cablaggio (Guida.md, CABLAGGIO.md).\n"
                             "4. Avvia EBells26.exe facendo doppio click.\n\n"
                             f"{nota_compatibilita}"
                         )

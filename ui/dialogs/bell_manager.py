@@ -169,8 +169,8 @@ class DialogRiordinaCampane(QDialog):
     def __init__(self, parent=None, campane_config=None, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle("EBells26 - Riordina Campane")
-        self.resize(650, 520)
-        self.setMinimumSize(560, 440)
+        self.resize(740, 560)
+        self.setMinimumSize(640, 480)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.on_salva_callback = on_salva_callback
 
@@ -342,6 +342,7 @@ class DialogRiordinaCampane(QDialog):
         box_sposta = QGroupBox("Sposta Selezione")
         box_sposta.setStyleSheet(qbox_style)
         lay_sposta = QVBoxLayout(box_sposta)
+        lay_sposta.setContentsMargins(12, 16, 12, 12)
         lay_sposta.setSpacing(6)
 
         self.btn_su = QPushButton("▲ Sposta Su")
@@ -361,16 +362,48 @@ class DialogRiordinaCampane(QDialog):
         # Gruppo Scambia 2 campane
         box_scambia = QGroupBox("Scambia 2 Campane")
         box_scambia.setStyleSheet(qbox_style)
+        box_scambia.setMinimumHeight(195)
         lay_scambia = QVBoxLayout(box_scambia)
+        lay_scambia.setContentsMargins(12, 16, 12, 12)
         lay_scambia.setSpacing(6)
 
+        combo_style = """
+            QComboBox {
+                padding: 4px 8px;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                background-color: #334155;
+                color: #f8fafc;
+                border: 1px solid #475569;
+            }
+        """ if is_scuro else """
+            QComboBox {
+                padding: 4px 8px;
+                font-size: 8.5pt;
+                border-radius: 4px;
+                background-color: #ffffff;
+                color: #0f172a;
+                border: 1px solid #cbd5e1;
+            }
+        """
+
+        lbl_prima = QLabel("Prima campana:")
+        lbl_prima.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_a = QComboBox()
+        self.combo_campana_a.setStyleSheet(combo_style)
+        self.combo_campana_a.setFixedHeight(28)
+        self.combo_campana_a.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+
+        lbl_seconda = QLabel("Seconda campana:")
+        lbl_seconda.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_b = QComboBox()
-        self.combo_campana_a.setStyleSheet("padding: 3px; font-size: 8.5pt;")
-        self.combo_campana_b.setStyleSheet("padding: 3px; font-size: 8.5pt;")
-        lay_scambia.addWidget(QLabel("Prima campana:"))
+        self.combo_campana_b.setStyleSheet(combo_style)
+        self.combo_campana_b.setFixedHeight(28)
+        self.combo_campana_b.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+
+        lay_scambia.addWidget(lbl_prima)
         lay_scambia.addWidget(self.combo_campana_a)
-        lay_scambia.addWidget(QLabel("Seconda campana:"))
+        lay_scambia.addWidget(lbl_seconda)
         lay_scambia.addWidget(self.combo_campana_b)
 
         self.btn_scambia = QPushButton("⇄ Scambia Posizioni")
@@ -396,6 +429,7 @@ class DialogRiordinaCampane(QDialog):
         box_rapido = QGroupBox("Ordinamento Rapido")
         box_rapido.setStyleSheet(qbox_style)
         lay_rapido = QVBoxLayout(box_rapido)
+        lay_rapido.setContentsMargins(12, 16, 12, 12)
         lay_rapido.setSpacing(6)
 
         btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")

@@ -59,15 +59,6 @@ class CampanaSimulata:
         
         self.ultimo_tempo = time.time()
 
-    def aggiorna_microstepping(self, nuovo_valore):
-        """Aggiorna il fattore di microstepping e ricalcola le costanti fisiche del motore."""
-        self.microstepping = nuovo_valore
-        self.passi_per_rad = (self.cfg["passiGiroMotore"] * self.microstepping * self.cfg["rapportoRiduzione"]) / (2.0 * PI)
-        self.intervallo_min_step_us = max(self.cfg["intervalloMinStepUs"] / self.microstepping, 40.0)
-        self.max_step_rate = min(1e6 / self.intervallo_min_step_us, 20000.0)
-        self.step_attuale = float(round(self.theta_reale * self.passi_per_rad))
-        self.step_target = int(round(self.step_attuale))
-
     def aggiorna(self):
         """Evolve il modello fisico del pendolo nel tempo."""
         ora = time.time()

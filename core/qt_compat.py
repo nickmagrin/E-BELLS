@@ -209,9 +209,16 @@ else:
         if not hasattr(cls, "exec") and hasattr(cls, "exec_"):
             cls.exec = cls.exec_
 
-    # 5. Compatibilità .position() sugli eventi del mouse per PyQt5
-    if hasattr(QtGui, "QMouseEvent") and not hasattr(QtGui.QMouseEvent, "position"):
-        QtGui.QMouseEvent.position = lambda self: self.pos()
+    # 5. Compatibilità .position() e .globalPosition() sugli eventi del mouse per PyQt5
+    if hasattr(QtGui, "QMouseEvent"):
+        if not hasattr(QtGui.QMouseEvent, "position"):
+            QtGui.QMouseEvent.position = lambda self: self.pos()
+        if not hasattr(QtGui.QMouseEvent, "globalPosition"):
+            QtGui.QMouseEvent.globalPosition = lambda self: self.globalPos()
+
+    # Garantisce che .toPoint() sia disponibile anche su QPoint in PyQt5
+    if hasattr(QtCore, "QPoint") and not hasattr(QtCore.QPoint, "toPoint"):
+        QtCore.QPoint.toPoint = lambda self: self
 
     # 6. Registrazione di PyQt6 fittizio in sys.modules per codice che fa 'from PyQt6 import ...'
     p6 = types.ModuleType("PyQt6")
