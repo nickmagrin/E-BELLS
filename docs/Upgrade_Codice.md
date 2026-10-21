@@ -183,10 +183,13 @@ Accessibile dal pulsante *"Colori Led"* del pannello di controllo:
 - Mostra un'anteprima visiva in tempo reale dei pulsanti e dei LED.
 - Salva la configurazione su `colori_led.json` (e in `dist/` per l'eseguibile compilato).
 
-### C. Caricamento Firmware Integrato (`UploadThread`)
+### C. Caricamento Firmware Integrato e Autonomo (`UploadThread`)
 Accessibile dal menu *Impostazioni ➔ Carica codice*:
-- Avvia un thread in background che esegue `pio run -e ebells26_mega -t upload`.
+- **Doppia Modalità di Caricamento**:
+  - **Modalità Sviluppo (PlatformIO)**: Se `pio.exe` è presente nel sistema, compila direttamente dal codice sorgente (`pio run -e ebells26_mega -t upload`) e carica il firmware aggiornato.
+  - **Modalità Autonoma Standalone (`avrdude`)**: Se `pio.exe` non è presente o si esegue l'applicazione compilata (.exe) su un computer client (es. **Windows 7**), l'applicazione utilizza automaticamente e in modo trasparente l'eseguibile flasher standalone `tools/avrdude/avrdude.exe` e il firmware precompilato `firmware/ebells26_mega.hex`. Non richiede alcuna installazione di Python o PlatformIO da parte dell'utente.
 - Rileva automaticamente la porta seriale COM connessa tramite `serial.tools.list_ports`.
+- Chiude in sicurezza la connessione seriale attiva durante il flashing per liberare la porta COM e si riconnette automaticamente a operazione terminata.
 - Mostra una finestra di dialogo con barra di avanzamento e terminale di output in tempo reale.
 - Dispone di un pulsante *"Annulla"* per terminare in sicurezza il processo in caso di necessità.
 
@@ -201,8 +204,10 @@ Accessibile dal menu *Info* (*Introduzione*, *Cablaggio*, *Codice*, oppure *Altr
 ### E. Compilazione ed Estrazione Eseguibile Standalone (`BuildExeThread`)
 Accessibile dal menu *Impostazioni ➔ Estrai .exe*:
 - Automatizza l'esecuzione di **PyInstaller** direttamente dall'applicazione.
-- Include automaticamente tutti gli asset necessari: file audio `.mp3`, documenti `.md` (inclusa `Guida.md`, `README.md`, `CABLAGGIO.md`, `Upgrade_Codice.md`), file `.json` di configurazione e icone (.ico).
+- Compila preventivamente il firmware Arduino MEGA aggiornato (`firmware/ebells26_mega.hex`) e lo include nel bundle.
+- Include automaticamente tutti gli asset necessari: file audio `.mp3`, flasher autonomo `tools/avrdude/`, firmware precompilato `firmware/`, documenti `.md` (inclusa `Guida.md`, `README.md`, `CABLAGGIO.md`, `Upgrade_Codice.md`), file `.json` di configurazione e icone (.ico).
 - Rileva automaticamente icone personalizzate (`app_icon.ico`) iniettandole nelle risorse PE dell'eseguibile e nella barra delle applicazioni.
+- Seleziona in automatico l'interprete Python 3.8 se presente sul sistema per garantire la massima retrocompatibilità sia con Windows 7 SP1 sia con Windows 10/11.
 - Genera il pacchetto distribuibile standalone nella cartella `dist/` con relative `ISTRUZIONI.txt`.
 
 ### F. Simulatore Fisico Offline a 50 Hz

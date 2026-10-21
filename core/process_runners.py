@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import serial.tools.list_ports
 from PyQt6.QtCore import QThread, pyqtSignal
-from core.config import CONFIG_PIO_PATH_FILE
+from core.config import CONFIG_PIO_PATH_FILE, BASE_DIR
 
 def salva_percorso_pio(percorso):
     """Salva il percorso dell'eseguibile PlatformIO nel file di configurazione locale."""
@@ -50,11 +50,91 @@ def trova_eseguibile_pio():
         os.path.join(localappdata, "Programs", "Python", "Python312", "Scripts", "pio.exe"),
         os.path.join(localappdata, "Programs", "Python", "Python311", "Scripts", "pio.exe"),
         os.path.join(localappdata, "Programs", "Python", "Python310", "Scripts", "pio.exe"),
+        os.path.join(localappdata, "Programs", "Python", "Python38", "Scripts", "pio.exe"),
     ]
 
     for p in candidati:
         if p and os.path.isfile(p):
             return p
+
+    return None
+
+def trova_strumento_avrdude():
+    """
+    Cerca l'eseguibile avrdude e il relativo file di configurazione avrdude.conf.
+    Restituisce una tupla (avrdude_exe, avrdude_conf) oppure (None, None).
+    """
+    basi = [BASE_DIR, os.getcwd()]
+    if getattr(sys, 'frozen', False):
+        basi.append(os.path.dirname(sys.executable))
+    if hasattr(sys, '_MEIPASS'):
+        basi.append(sys._MEIPASS)
+
+    sottocartelle = [
+        os.path.join("tools", "avrdude"),
+        "avrdude",
+        "tools",
+        ""
+    ]
+
+    for b in basi:
+        for sub in sottocartelle:
+            cartella = os.path.join(b, sub) if sub else b
+            exe_cand = os.path.join(cartella, "avrdude.exe")
+            conf_cand = os.path.join(cartella, "avrdude.conf")
+            if os.path.isfile(exe_cand) and os.path.isfile(conf_cand):
+                return exe_cand, conf_cand
+
+    exe_which = shutil.which("avrdude") or shutil.which("avrdude.exe")
+    if exe_which and os.path.isfile(exe_which):
+        conf_dir = os.path.dirname(exe_which)
+        conf_cand = os.path.join(conf_dir, "avrdude.conf")
+        if os.path.isfile(conf_cand):
+            return exe_which, conf_cand
+
+    home = os.path.expanduser("~")
+    pio_avrdude_dir = os.path.join(home, ".platformio", "packages", "tool-avrdude")
+    exe_cand = os.path.join(pio_avrdude_dir, "avrdude.exe")
+    conf_cand = os.path.join(pio_avrdude_dir, "avrdude.conf")
+    if os.path.isfile(exe_cand) and os.path.isfile(conf_cand):
+        return exe_cand, conf_cand
+
+    return None, None
+
+def trova_firmware_hex(tipo_scheda="MEGA"):
+    """
+    Cerca il file .hex precompilato del firmware per la scheda specificata ('MEGA' o 'UNO').
+    Restituisce il percorso assoluto al file .hex o None.
+    """
+    nomi_file = []
+    if tipo_scheda == "MEGA":
+        nomi_file = ["ebells26_mega.hex", "firmware_mega.hex", "firmware.hex"]
+    elif tipo_scheda == "UNO":
+        nomi_file = ["ebells26.hex", "firmware_uno.hex", "firmware.hex"]
+    else:
+        nomi_file = [f"ebells26_{tipo_scheda.lower()}.hex", "firmware.hex"]
+
+    basi = [BASE_DIR, os.getcwd()]
+    if getattr(sys, 'frozen', False):
+        basi.append(os.path.dirname(sys.executable))
+    if hasattr(sys, '_MEIPASS'):
+        basi.append(sys._MEIPASS)
+
+    sottocartelle = [
+        "firmware",
+        os.path.join("firmware", tipo_scheda.lower()),
+        os.path.join(".pio", "build", f"ebells26_{tipo_scheda.lower()}"),
+        os.path.join(".pio", "build", "ebells26" if tipo_scheda == "UNO" else f"ebells26_{tipo_scheda.lower()}"),
+        ""
+    ]
+
+    for b in basi:
+        for sub in sottocartelle:
+            cartella = os.path.join(b, sub) if sub else b
+            for nome in nomi_file:
+                p = os.path.join(cartella, nome)
+                if os.path.isfile(p):
+                    return p
 
     return None
 
@@ -170,41 +250,111 @@ def rileva_scheda_selezionata(tipo_scheda):
     return False, None, porte, msg
 
 class UploadThread(QThread):
-    """Thread di compilazione e flashing firmware via PlatformIO."""
+    """
+    Thread di compilazione e flashing firmware.
+    Supporta due modalità:
+    1. Modalità autonoma 'avrdude' (incorporata nell'eseguibile, non richiede né PlatformIO né Python).
+    2. Modalità 'PlatformIO' (compila da sorgenti ed effettua upload con pio.exe se disponibile).
+    """
     log_output = pyqtSignal(str)
     upload_finished = pyqtSignal(bool, str)
 
-    def __init__(self, pio_path, project_dir, pio_env="ebells26_mega", upload_port=None):
+    def __init__(self, pio_path=None, project_dir=None, pio_env="ebells26_mega", upload_port=None,
+                 tipo_scheda="MEGA", usa_avrdude=False, avrdude_exe=None, avrdude_conf=None, firmware_hex=None):
         super().__init__()
         self.pio_path = pio_path
-        self.project_dir = project_dir
+        self.project_dir = project_dir or BASE_DIR
         self.pio_env = pio_env
         self.upload_port = upload_port
+        self.tipo_scheda = tipo_scheda
+        self.usa_avrdude = usa_avrdude
+        self.avrdude_exe = avrdude_exe
+        self.avrdude_conf = avrdude_conf
+        self.firmware_hex = firmware_hex
         self.process = None
         self._is_cancelled = False
 
     def run(self):
         try:
-            cmd = [self.pio_path, "run"]
-            if self.pio_env:
-                cmd.extend(["-e", self.pio_env])
-            cmd.extend(["-t", "upload"])
-            if self.upload_port:
-                cmd.extend(["--upload-port", self.upload_port])
-
-            self.log_output.emit(f"Comando: {' '.join(cmd)}\n")
-            self.log_output.emit(f"Cartella di lavoro: {self.project_dir}\n")
-            self.log_output.emit(f"Ambiente PlatformIO: {self.pio_env} | Porta: {self.upload_port or 'Rilevamento automatico'}\n")
-            self.log_output.emit("Avvio compilazione e caricamento con PlatformIO...\n")
-            self.log_output.emit("=" * 60 + "\n\n")
-
             creationflags = 0
             if sys.platform == "win32":
                 creationflags = subprocess.CREATE_NO_WINDOW
 
+            # Rilevamento automatico: se pio_path non è valido o se esplicitamente richiesto, usa avrdude
+            usa_avrdude = self.usa_avrdude
+            if not self.pio_path or not os.path.isfile(self.pio_path):
+                usa_avrdude = True
+
+            if usa_avrdude:
+                # ========================================================
+                # MODALITÀ AUTONOMA: FLASH DIRETTO CON AVRDUDE
+                # ========================================================
+                if not self.avrdude_exe or not os.path.isfile(self.avrdude_exe):
+                    self.avrdude_exe, self.avrdude_conf = trova_strumento_avrdude()
+                if not self.firmware_hex or not os.path.isfile(self.firmware_hex):
+                    self.firmware_hex = trova_firmware_hex(self.tipo_scheda)
+
+                if not self.avrdude_exe or not os.path.isfile(self.avrdude_exe):
+                    self.upload_finished.emit(False, "Strumento di caricamento autonomo ('avrdude.exe') non trovato.")
+                    return
+                if not self.avrdude_conf or not os.path.isfile(self.avrdude_conf):
+                    self.upload_finished.emit(False, "File di configurazione 'avrdude.conf' non trovato.")
+                    return
+                if not self.firmware_hex or not os.path.isfile(self.firmware_hex):
+                    self.upload_finished.emit(False, f"Firmware precompilato per Arduino {self.tipo_scheda} non trovato.")
+                    return
+
+                partno = "atmega2560" if self.tipo_scheda == "MEGA" else "atmega328p"
+                programmer = "wiring" if self.tipo_scheda == "MEGA" else "arduino"
+                baud = "115200"
+
+                cmd = [
+                    self.avrdude_exe,
+                    "-C", self.avrdude_conf,
+                    "-v",
+                    "-p", partno,
+                    "-c", programmer,
+                    "-P", self.upload_port or "COM1",
+                    "-b", baud,
+                    "-D",
+                    "-U", f"flash:w:{self.firmware_hex}:i"
+                ]
+
+                self.log_output.emit("=" * 60 + "\n")
+                self.log_output.emit("MODALITÀ DI CARICAMENTO AUTONOMO (STANDALONE)\n")
+                self.log_output.emit("=" * 60 + "\n")
+                self.log_output.emit(f"• Scheda: Arduino {self.tipo_scheda} ({partno})\n")
+                self.log_output.emit(f"• Porta COM: {self.upload_port or 'Non specificata'}\n")
+                self.log_output.emit(f"• Programmatore: {programmer} @ {baud} baud\n")
+                self.log_output.emit(f"• Motore Flasher: {os.path.basename(self.avrdude_exe)}\n")
+                self.log_output.emit(f"• Firmware: {os.path.basename(self.firmware_hex)}\n\n")
+                self.log_output.emit("Avvio scrittura memoria flash del microcontrollore...\n")
+                self.log_output.emit("-" * 60 + "\n\n")
+
+                cwd_run = os.path.dirname(self.avrdude_exe)
+
+            else:
+                # ========================================================
+                # MODALITÀ SVILUPPO: PLATFORMIO CORE
+                # ========================================================
+                cmd = [self.pio_path, "run"]
+                if self.pio_env:
+                    cmd.extend(["-e", self.pio_env])
+                cmd.extend(["-t", "upload"])
+                if self.upload_port:
+                    cmd.extend(["--upload-port", self.upload_port])
+
+                self.log_output.emit(f"Comando: {' '.join(cmd)}\n")
+                self.log_output.emit(f"Cartella di lavoro: {self.project_dir}\n")
+                self.log_output.emit(f"Ambiente PlatformIO: {self.pio_env} | Porta: {self.upload_port or 'Rilevamento automatico'}\n")
+                self.log_output.emit("Avvio compilazione e caricamento con PlatformIO...\n")
+                self.log_output.emit("=" * 60 + "\n\n")
+
+                cwd_run = self.project_dir
+
             self.process = subprocess.Popen(
                 cmd,
-                cwd=self.project_dir,
+                cwd=cwd_run,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -259,10 +409,55 @@ class BuildExeThread(QThread):
             if sys.platform == "win32":
                 creationflags = subprocess.CREATE_NO_WINDOW
 
-            self.log_output.emit("Controllo presenza di PyInstaller nell'ambiente Python in uso...\n")
+            # 1. Compilazione automatica firmware per inclusione autonoma
+            pio_exe = trova_eseguibile_pio()
+            if pio_exe:
+                self.log_output.emit("Compilazione automatica firmware Arduino MEGA con PlatformIO per inclusione autonoma...\n")
+                try:
+                    p_mega = subprocess.run(
+                        [pio_exe, "run", "-e", "ebells26_mega"],
+                        cwd=self.project_dir,
+                        capture_output=True,
+                        text=True,
+                        creationflags=creationflags
+                    )
+                    if p_mega.returncode == 0:
+                        src_hex = os.path.join(self.project_dir, ".pio", "build", "ebells26_mega", "firmware.hex")
+                        dst_hex = os.path.join(self.project_dir, "firmware", "ebells26_mega.hex")
+                        os.makedirs(os.path.dirname(dst_hex), exist_ok=True)
+                        shutil.copy2(src_hex, dst_hex)
+                        self.log_output.emit("✔ Firmware Arduino MEGA compilato e aggiornato in firmware/ebells26_mega.hex\n")
+                    else:
+                        self.log_output.emit(f"Avviso compilazione firmware: {p_mega.stdout[-300:]}\n")
+                except Exception as e:
+                    self.log_output.emit(f"Avviso compilazione firmware: {e}\n")
+
+            # 2. Verifica presenza file avrdude nel progetto
+            p_avrdude_dir = os.path.join(self.project_dir, "tools", "avrdude")
+            p_avrdude_exe = os.path.join(p_avrdude_dir, "avrdude.exe")
+            p_avrdude_conf = os.path.join(p_avrdude_dir, "avrdude.conf")
+            if not (os.path.isfile(p_avrdude_exe) and os.path.isfile(p_avrdude_conf)):
+                home = os.path.expanduser("~")
+                pio_tool = os.path.join(home, ".platformio", "packages", "tool-avrdude")
+                if os.path.isdir(pio_tool):
+                    os.makedirs(p_avrdude_dir, exist_ok=True)
+                    for f in ["avrdude.exe", "avrdude.conf", "libusb0.dll"]:
+                        sf = os.path.join(pio_tool, f)
+                        if os.path.isfile(sf):
+                            shutil.copy2(sf, os.path.join(p_avrdude_dir, f))
+                    self.log_output.emit("✔ Strumenti di flashing autonomo (avrdude) recuperati da PlatformIO ed inclusi nel pacchetto.\n")
+
+            # Selezione interprete per la massima compatibilità (preferenza Python 3.8 se presente per Windows 7)
+            python_build = sys.executable
+            localappdata = os.environ.get("LOCALAPPDATA", "")
+            py38_cand = os.path.join(localappdata, "Programs", "Python", "Python38", "python.exe")
+            if os.path.isfile(py38_cand):
+                python_build = py38_cand
+
+            self.log_output.emit("Controllo presenza di PyInstaller nell'ambiente Python selezionato...\n")
 
             test_proc = subprocess.run(
-                [sys.executable, "-m", "PyInstaller", "--version"],
+                [python_build, "-m", "PyInstaller", "--version"],
                 cwd=self.project_dir,
                 capture_output=True,
                 text=True,
@@ -272,7 +467,7 @@ class BuildExeThread(QThread):
             if test_proc.returncode != 0:
                 self.log_output.emit("PyInstaller non trovato. Avvio installazione automatica con pip...\n")
                 pip_proc = subprocess.Popen(
-                    [sys.executable, "-m", "pip", "install", "pyinstaller"],
+                    [python_build, "-m", "pip", "install", "pyinstaller"],
                     cwd=self.project_dir,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
@@ -296,17 +491,19 @@ class BuildExeThread(QThread):
 
             self.log_output.emit("\nAvvio compilazione dell'eseguibile standalone (.exe)...\n" + "=" * 60 + "\n")
 
-            py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            py_ver_proc = subprocess.run([python_build, "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"], capture_output=True, text=True)
+            py_ver = py_ver_proc.stdout.strip() or f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            is_py38 = py_ver.startswith("3.8") or sys.version_info < (3, 9)
+
             from core.qt_compat import QT_VERSION
-            self.log_output.emit(f"Ambiente di build: Python {py_ver} | Backend grafico: PyQt{QT_VERSION}\n")
-            if sys.version_info < (3, 9):
+            self.log_output.emit(f"Ambiente di build: Python {py_ver} ({python_build})\n")
+            if is_py38:
                 self.log_output.emit("✔ Profilo compatibilità: Universale (Windows 7 SP1, 8, 8.1, 10, 11)\n\n")
             else:
-                self.log_output.emit(f"ℹ Profilo compatibilità: Windows 10 e 11 nativo\n")
-                self.log_output.emit("  (Per creare il file .exe per Windows 7, compilare avviando l'app con l'interprete Python 3.8)\n\n")
+                self.log_output.emit(f"ℹ Profilo compatibilità: Windows 10 e 11 nativo\n\n")
 
             cmd = [
-                sys.executable, "-m", "PyInstaller",
+                python_build, "-m", "PyInstaller",
                 "--noconsole",
                 "--onefile",
                 "--name", "EBells26",
@@ -324,11 +521,21 @@ class BuildExeThread(QThread):
                 ("config/colori_led.json", "config"),
                 ("config/tema_config.json", "config"),
                 ("config/parametri_campane.json", "config"),
+                ("tools/avrdude/avrdude.exe", "tools/avrdude"),
+                ("tools/avrdude/avrdude.conf", "tools/avrdude"),
+                ("tools/avrdude/libusb0.dll", "tools/avrdude"),
+                ("firmware/ebells26_mega.hex", "firmware"),
             ]
             for src_rel, dest_rel in asset_bundle:
                 p_asset = os.path.join(self.project_dir, src_rel)
                 if os.path.isfile(p_asset):
                     cmd.extend(["--add-data", f"{p_asset}{sep}{dest_rel}"])
+
+            # Inclusione binari dedicati per il flashing autonomo
+            for b_rel in ["tools/avrdude/avrdude.exe", "tools/avrdude/libusb0.dll"]:
+                p_b = os.path.join(self.project_dir, b_rel)
+                if os.path.isfile(p_b):
+                    cmd.extend(["--add-binary", f"{p_b}{sep}tools/avrdude"])
 
             # Rilevamento automatico icona personalizzata (.ico) per l'eseguibile Windows
             nomi_icona = ["assets/app_icon.ico", "app_icon.ico", "ebells.ico", "icon.ico", "campana.ico"]
@@ -388,7 +595,7 @@ class BuildExeThread(QThread):
 
             if ret == 0:
                 dist_dir = os.path.join(self.project_dir, "dist")
-                self.log_output.emit("\nCopia dei file ausiliari (.json, .mp3, .md) nelle rispettive cartelle in 'dist'...\n")
+                self.log_output.emit("\nCopia dei file ausiliari (.json, .mp3, .md, tools, firmware) nelle rispettive cartelle in 'dist'...\n")
 
                 # Pulizia di eventuali vecchi file duplicati lasciati nella cartella principale di dist
                 file_sciolti_da_rimuovere = [
@@ -419,7 +626,11 @@ class BuildExeThread(QThread):
                     ("docs/Guida.md", "docs/Guida.md"),
                     ("docs/CABLAGGIO.md", "docs/CABLAGGIO.md"),
                     ("docs/Upgrade_Codice.md", "docs/Upgrade_Codice.md"),
-                    ("README.md", "docs/README.md")
+                    ("README.md", "docs/README.md"),
+                    ("tools/avrdude/avrdude.exe", "tools/avrdude/avrdude.exe"),
+                    ("tools/avrdude/avrdude.conf", "tools/avrdude/avrdude.conf"),
+                    ("tools/avrdude/libusb0.dll", "tools/avrdude/libusb0.dll"),
+                    ("firmware/ebells26_mega.hex", "firmware/ebells26_mega.hex"),
                 ]
                 if icona_trovata:
                     mappa_copia.append((os.path.relpath(icona_trovata, self.project_dir), "assets/app_icon.ico"))
@@ -472,7 +683,9 @@ class BuildExeThread(QThread):
                             "3. La cartella 'docs/' contiene la documentazione tecnica e schemi di cablaggio (Guida.md, CABLAGGIO.md, Upgrade_Codice.md, README.md).\n"
                             "4. La cartella 'assets/' contiene il campione audio e le risorse grafiche (bell_sound.mp3, app_icon.ico).\n"
                             "5. La cartella 'Registrazioni/' è la cartella predefinita per l'apertura e il salvataggio dei file audio e sequenze.\n"
-                            "6. Avvia EBells26.exe facendo doppio click.\n\n"
+                            "6. Le cartelle 'tools/avrdude/' e 'firmware/' contengono il motore di caricamento autonomo del firmware su Arduino MEGA 2560.\n"
+                            "   Non è richiesta l'installazione di PlatformIO né di Python sul PC: il caricamento firmware avviene autonomamente.\n"
+                            "7. Avvia EBells26.exe facendo doppio click.\n\n"
                             f"{nota_compatibilita}"
                         )
                 except Exception:

@@ -22,7 +22,7 @@ def trova_file_risorsa(nome_file):
     if hasattr(sys, '_MEIPASS'):
         basi.append(sys._MEIPASS)
 
-    sottocartelle = ["", "assets", "config", "docs"]
+    sottocartelle = ["", "assets", "config", "docs", "tools", os.path.join("tools", "avrdude"), "firmware"]
     for b in basi:
         for sub in sottocartelle:
             p = os.path.join(b, sub, nome_file) if sub else os.path.join(b, nome_file)

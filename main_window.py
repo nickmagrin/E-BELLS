@@ -40,6 +40,7 @@ from core.codegen import (
 from core.process_runners import (
     UploadThread, BuildExeThread,
     trova_eseguibile_pio, salva_percorso_pio,
+    trova_strumento_avrdude, trova_firmware_hex,
     verifica_compatibilita_scheda, rileva_scheda_selezionata
 )
 from core.audio_export import (
@@ -2253,28 +2254,46 @@ class MainWindow(QMainWindow):
             return
 
         pio_exe = trova_eseguibile_pio()
-        if not pio_exe:
-            risp = QMessageBox.question(
-                self,
-                "PlatformIO Non Trovato",
-                "Impossibile individuare automaticamente l'eseguibile di PlatformIO ('pio.exe').\n\n"
-                "Vuoi selezionare manualmente il percorso del file eseguibile?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
-            if risp == QMessageBox.StandardButton.Yes:
-                file_scelto, _ = QFileDialog.getOpenFileName(
+        avrdude_exe, avrdude_conf = trova_strumento_avrdude()
+        firmware_hex = trova_firmware_hex(tipo_scheda)
+
+        project_dir = BASE_DIR
+        has_platformio_ini = os.path.isfile(os.path.join(project_dir, "platformio.ini"))
+
+        # Determina la modalità di upload:
+        # Se siamo nell'eseguibile compilato (frozen .exe) o se PlatformIO non è presente,
+        # utilizziamo il motore autonomo avrdude senza mostrare errori o richieste manuali.
+        usa_avrdude = False
+        if getattr(sys, 'frozen', False) or not pio_exe or not has_platformio_ini:
+            if avrdude_exe and firmware_hex:
+                usa_avrdude = True
+            elif not pio_exe:
+                risp = QMessageBox.question(
                     self,
-                    "Seleziona pio.exe",
-                    os.path.expanduser("~"),
-                    "Eseguibile (*pio*.exe pio);;Tutti i file (*.*)"
+                    "PlatformIO Non Trovato",
+                    "Impossibile individuare automaticamente l'eseguibile di PlatformIO ('pio.exe') "
+                    "né il motore di caricamento autonomo ('avrdude.exe').\n\n"
+                    "Vuoi selezionare manualmente il percorso dell'eseguibile?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 )
-                if file_scelto and os.path.isfile(file_scelto):
-                    salva_percorso_pio(file_scelto)
-                    pio_exe = file_scelto
+                if risp == QMessageBox.StandardButton.Yes:
+                    file_scelto, _ = QFileDialog.getOpenFileName(
+                        self,
+                        "Seleziona pio.exe o avrdude.exe",
+                        os.path.expanduser("~"),
+                        "Eseguibile (*pio*.exe *avrdude*.exe);;Tutti i file (*.*)"
+                    )
+                    if file_scelto and os.path.isfile(file_scelto):
+                        if "avrdude" in os.path.basename(file_scelto).lower():
+                            avrdude_exe = file_scelto
+                            usa_avrdude = True
+                        else:
+                            salva_percorso_pio(file_scelto)
+                            pio_exe = file_scelto
+                    else:
+                        return
                 else:
                     return
-            else:
-                return
 
         era_connesso = False
         if hasattr(self, 'serial_thread') and self.serial_thread is not None and self.serial_thread.isRunning():
@@ -2283,7 +2302,6 @@ class MainWindow(QMainWindow):
             self.serial_thread = None
             era_connesso = True
 
-        project_dir = BASE_DIR
         mappa_env = {
             "MEGA": "ebells26_mega",
             "UNO": "ebells26",
@@ -2291,7 +2309,17 @@ class MainWindow(QMainWindow):
         }
         pio_env = mappa_env.get(tipo_scheda, "ebells26_mega")
 
-        self.upload_thread = UploadThread(pio_exe, project_dir, pio_env=pio_env, upload_port=porta_scheda)
+        self.upload_thread = UploadThread(
+            pio_path=pio_exe,
+            project_dir=project_dir,
+            pio_env=pio_env,
+            upload_port=porta_scheda,
+            tipo_scheda=tipo_scheda,
+            usa_avrdude=usa_avrdude,
+            avrdude_exe=avrdude_exe,
+            avrdude_conf=avrdude_conf,
+            firmware_hex=firmware_hex
+        )
         self.dialog_upload = DialogCaricamento(self, tipo_scheda=tipo_scheda)
         self.dialog_upload.annulla_callback = self.annulla_caricamento
 
