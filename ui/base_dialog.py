@@ -1,5 +1,96 @@
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QTextEdit, QPushButton
+from PyQt6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QTextEdit,
+    QPushButton, QMessageBox
+)
 from PyQt6.QtCore import Qt
+from core import config
+
+def chiedi_salvataggio_modifiche(parent=None):
+    """
+    Mostra un pop-up con la domanda 'Salvare le modifiche?' e tre scelte:
+    - 'Sì': attiva il salvataggio e chiude la finestra.
+    - 'No': chiude la finestra senza salvare.
+    - 'Annulla' o clic sulla croce 'X' del pop up: chiude il popup ma mantiene aperta la finestra/scheda.
+
+    Restituisce:
+        'si' | 'no' | 'annulla'
+    """
+    box = QMessageBox(parent)
+    box.setWindowTitle("Salvare le modifiche?")
+    box.setText("<b>Salvare le modifiche?</b>")
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowFlags(
+        Qt.WindowType.Dialog |
+        Qt.WindowType.WindowTitleHint |
+        Qt.WindowType.WindowCloseButtonHint
+    )
+
+    btn_si = box.addButton("Sì", QMessageBox.ButtonRole.YesRole)
+    btn_no = box.addButton("No", QMessageBox.ButtonRole.NoRole)
+    btn_annulla = box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+
+    box.setDefaultButton(btn_si)
+    box.setEscapeButton(btn_annulla)
+
+    is_scuro = (getattr(config, 'TEMA_ATTUALE', 'chiaro') == 'scuro')
+    if is_scuro:
+        box.setStyleSheet("""
+            QMessageBox {
+                background-color: #1e293b;
+                color: #f8fafc;
+            }
+            QLabel {
+                color: #f8fafc;
+                font-size: 10pt;
+            }
+            QPushButton {
+                background-color: #334155;
+                color: #f8fafc;
+                border: 1px solid #475569;
+                border-radius: 4px;
+                padding: 6px 16px;
+                font-weight: bold;
+                font-size: 9pt;
+                min-width: 65px;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+            }
+        """)
+    else:
+        box.setStyleSheet("""
+            QMessageBox {
+                background-color: #ffffff;
+                color: #0f172a;
+            }
+            QLabel {
+                color: #0f172a;
+                font-size: 10pt;
+            }
+            QPushButton {
+                background-color: #f1f5f9;
+                color: #1e293b;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 6px 16px;
+                font-weight: bold;
+                font-size: 9pt;
+                min-width: 65px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+            }
+        """)
+
+    box.exec()
+    clicked = box.clickedButton()
+    if clicked == btn_si:
+        return 'si'
+    elif clicked == btn_no:
+        return 'no'
+    else:
+        return 'annulla'
+
 
 class BaseProcessDialog(QDialog):
     """Finestra di dialogo base riutilizzabile per task in background con console di log e avanzamento."""

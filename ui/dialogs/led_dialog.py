@@ -6,6 +6,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtCore import Qt
 from core import config
 from ui.widgets.led_widget import LedWidget
+from ui.base_dialog import chiedi_salvataggio_modifiche
 
 class DialogColoriLed(QDialog):
     """Finestra pop-up per personalizzare i colori dei LED di stato delle campane."""
@@ -212,7 +213,7 @@ class DialogColoriLed(QDialog):
                 background-color: #cbd5e1;
             }
         """)
-        btn_annulla.clicked.connect(self.reject)
+        btn_annulla.clicked.connect(self.close)
         layout_footer.addWidget(btn_annulla)
 
         btn_salva = QPushButton("💾 Salva ed Applica")
@@ -235,6 +236,50 @@ class DialogColoriLed(QDialog):
 
         layout.addLayout(layout_footer)
         self.aggiorna_anteprime()
+
+        self._colori_iniziali = dict(self.colori_temp)
+        self._chk_iniziale = self.chk_pulsanti.isChecked()
+        self._forza_chiusura = False
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se l'utente ha modificato i colori o la spunta rispetto all'inizio o all'ultimo salvataggio."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        return (self.colori_temp != getattr(self, '_colori_iniziali', None) or
+                self.chk_pulsanti.isChecked() != getattr(self, '_chk_iniziale', None))
+
+    def reject(self):
+        """Intercetta la chiusura con ESC o reject indirizzandola a closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.salva_colori()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
 
     def scegli_colore(self, chiave):
         col_attuale = QColor(self.colori_temp.get(chiave, "gray"))
@@ -280,4 +325,8 @@ class DialogColoriLed(QDialog):
         self.colori_temp["applica_a_pulsanti"] = self.chk_pulsanti.isChecked()
         if self.on_salva_callback:
             self.on_salva_callback(self.colori_temp)
+        self._colori_iniziali = dict(self.colori_temp)
+        self._chk_iniziale = self.chk_pulsanti.isChecked()
+        self._forza_chiusura = True
         self.accept()
+        return True

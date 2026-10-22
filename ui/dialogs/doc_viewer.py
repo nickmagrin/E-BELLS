@@ -398,7 +398,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
             f"</style>"
         )
         if "<style id='zoom-style'>" in html_str:
-            return re.sub(r"<style id='zoom-style'>.*?</style>", css, html_str, flags=re.DOTALL)
+            return re.sub(r"<style id='zoom-style'>.*?</style>", lambda m, c=css: c, html_str, flags=re.DOTALL)
         return css + html_str
 
     def on_zoom_cambiato(self, valore):

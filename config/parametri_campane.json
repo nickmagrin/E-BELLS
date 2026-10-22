@@ -8,6 +8,15 @@
     "riduzione": 2.0,
     "nome": "Campana 1",
     "freq_hz": 440,
+    "pins": {
+      "step": "D2",
+      "dir": "D5",
+      "en": "D8",
+      "p1": "A0",
+      "p2": "A1",
+      "p3": "A2",
+      "p4": "A3"
+    },
     "motore": "NEMA 23"
   },
   {
@@ -19,6 +28,15 @@
     "riduzione": 4.0,
     "nome": "Campana 2",
     "freq_hz": 880,
+    "pins": {
+      "step": "D10",
+      "dir": "D12",
+      "en": "D11",
+      "p1": "A6",
+      "p2": "A7",
+      "p3": "A8",
+      "p4": "A9"
+    },
     "motore": "NEMA 17"
   },
   {
@@ -30,6 +48,15 @@
     "riduzione": 2.0,
     "nome": "Campana 3",
     "freq_hz": 523,
+    "pins": {
+      "step": "D3",
+      "dir": "D4",
+      "en": "D6",
+      "p1": "A10",
+      "p2": "A11",
+      "p3": "A12",
+      "p4": "A13"
+    },
     "motore": "NEMA 23"
   },
   {
@@ -41,6 +68,15 @@
     "riduzione": 2.0,
     "nome": "Campana 4",
     "freq_hz": 587,
+    "pins": {
+      "step": "D44",
+      "dir": "D45",
+      "en": "D46",
+      "p1": "D38",
+      "p2": "D39",
+      "p3": "D40",
+      "p4": "D41"
+    },
     "motore": "NEMA 23"
   },
   {
@@ -52,6 +88,15 @@
     "riduzione": 4.0,
     "nome": "Campana 5",
     "freq_hz": 784,
+    "pins": {
+      "step": "D26",
+      "dir": "D27",
+      "en": "D32",
+      "p1": "D14",
+      "p2": "D15",
+      "p3": "D16",
+      "p4": "D17"
+    },
     "motore": "NEMA 17"
   },
   {
@@ -63,6 +108,15 @@
     "riduzione": 4.0,
     "nome": "Campana 6",
     "freq_hz": 988,
+    "pins": {
+      "step": "D33",
+      "dir": "D49",
+      "en": "D7",
+      "p1": "D50",
+      "p2": "D51",
+      "p3": "D52",
+      "p4": "D53"
+    },
     "motore": "NEMA 17"
   }
 ]

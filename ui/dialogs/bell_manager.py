@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from core import config
 from core.config import NOTE_FREQUENZE_DEFAULT, ottieni_pin_proposti_campana
 from ui.dialogs.control_panel import PannelloParametriCampanaWidget
+from ui.base_dialog import chiedi_salvataggio_modifiche
 
 
 class DialogModificaNomeCampana(QDialog):
@@ -99,7 +100,7 @@ class DialogModificaNomeCampana(QDialog):
 
         self.btn_annulla = QPushButton("Annulla")
         self.btn_annulla.setMinimumHeight(32)
-        self.btn_annulla.clicked.connect(self.reject)
+        self.btn_annulla.clicked.connect(self.close)
         self.btn_annulla.setStyleSheet("""
             QPushButton {
                 background-color: #e2e8f0;
@@ -135,14 +136,57 @@ class DialogModificaNomeCampana(QDialog):
         layout_btn.addWidget(self.btn_salva)
 
         layout.addLayout(layout_btn)
+        self._forza_chiusura = False
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se il nome inserito è diverso da quello iniziale."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        return self.edit_nome.text().strip() != getattr(self, 'nome_attuale', '')
+
+    def reject(self):
+        """Intercetta la chiusura con ESC o reject indirizzandola a closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.conferma_salvataggio()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
 
     def conferma_salvataggio(self):
         nome_ins = self.edit_nome.text().strip()
         if not nome_ins:
             QMessageBox.warning(self, "Nome non valido", "Il nome della campana non può essere vuoto.")
-            return
+            return False
         self.nuovo_nome = nome_ins
+        self.nome_attuale = nome_ins
+        self._forza_chiusura = True
         self.accept()
+        return True
 
     def ottieni_nuovo_nome(self):
         return self.nuovo_nome
@@ -470,7 +514,7 @@ class DialogRiordinaCampane(QDialog):
                 background-color: #cbd5e1;
             }
         """)
-        btn_annulla.clicked.connect(self.reject)
+        btn_annulla.clicked.connect(self.close)
         layout_footer.addWidget(btn_annulla)
 
         self.btn_salva = QPushButton("💾 Salva impostazioni")
@@ -492,8 +536,48 @@ class DialogRiordinaCampane(QDialog):
         layout_footer.addWidget(self.btn_salva)
 
         layout.addLayout(layout_footer)
+        self._forza_chiusura = False
 
         self.popola_interfaccia()
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se la disposizione delle campane è diversa da quella iniziale."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        return self.lista_lavoro != getattr(self, 'lista_originale', None)
+
+    def reject(self):
+        """Intercetta la chiusura con ESC o reject indirizzandola a closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.salva_modifiche()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
 
     def popola_interfaccia(self, riga_selezionata=0):
         """Ricarica la lista degli elementi e i menu a tendina secondo self.lista_lavoro."""
@@ -591,7 +675,10 @@ class DialogRiordinaCampane(QDialog):
     def salva_modifiche(self):
         if self.on_salva_callback:
             self.on_salva_callback(self.lista_lavoro)
+        self.lista_originale = copy.deepcopy(self.lista_lavoro)
+        self._forza_chiusura = True
         self.accept()
+        return True
 
 
 class DialogAggiungiCampana(QDialog):
@@ -897,14 +984,79 @@ class DialogAggiungiCampana(QDialog):
                 background-color: #cbd5e1;
             }
         """)
-        self.btn_annulla.clicked.connect(self.reject)
+        self.btn_annulla.clicked.connect(self.close)
         layout_destro.addWidget(self.btn_annulla)
 
         layout_master.addLayout(layout_destro)
 
+        self._params_iniziali = self.widget_campana.ottieni_parametri()
+        self._motore_iniziale = self.combo_motore.currentText()
+        self._motore_altro_iniziale = self.edit_motore_altro.text()
+        self._pins_iniziali = {
+            "step": self.edit_step.text().strip().upper(),
+            "dir": self.edit_dir.text().strip().upper(),
+            "en": self.edit_en.text().strip().upper(),
+            "p1": self.edit_p1.text().strip().upper(),
+            "p2": self.edit_p2.text().strip().upper(),
+            "p3": self.edit_p3.text().strip().upper(),
+            "p4": self.edit_p4.text().strip().upper()
+        }
+        self._forza_chiusura = False
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se l'utente ha modificato parametri, motore o pin rispetto ai valori proposti."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        curr_pins = {
+            "step": self.edit_step.text().strip().upper(),
+            "dir": self.edit_dir.text().strip().upper(),
+            "en": self.edit_en.text().strip().upper(),
+            "p1": self.edit_p1.text().strip().upper(),
+            "p2": self.edit_p2.text().strip().upper(),
+            "p3": self.edit_p3.text().strip().upper(),
+            "p4": self.edit_p4.text().strip().upper()
+        }
+        return (self.widget_campana.ottieni_parametri() != getattr(self, '_params_iniziali', None) or
+                self.combo_motore.currentText() != getattr(self, '_motore_iniziale', None) or
+                self.edit_motore_altro.text() != getattr(self, '_motore_altro_iniziale', None) or
+                curr_pins != getattr(self, '_pins_iniziali', None))
+
+    def reject(self):
+        """Intercetta la chiusura con ESC o reject indirizzandola a closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.salva_campana()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
+
     def salva_campana(self):
         if not self.widget_campana.verifica_rintocchi_calata(mostra_popup=True):
-            return
+            return False
         nuovi_params = self.widget_campana.ottieni_parametri()
         sel_motore = self.combo_motore.currentText()
         if sel_motore == "Altro":
@@ -924,7 +1076,9 @@ class DialogAggiungiCampana(QDialog):
         }
         if self.on_salva_callback:
             self.on_salva_callback(nuovi_params)
+        self._forza_chiusura = True
         self.accept()
+        return True
 
     def _on_tipo_motore_cambiato(self, testo):
         is_altro = (testo == "Altro")

@@ -23,6 +23,7 @@ from core.codegen import (
     aggiorna_pin_in_main_cpp
 )
 from ui.widgets.arduino_mega_view import SchedaArduinoMegaWidget
+from ui.base_dialog import chiedi_salvataggio_modifiche
 
 
 class PannelloCablaggioCampanaWidget(QFrame):
@@ -160,6 +161,8 @@ class DialogConfigurazioneCablaggio(QDialog):
         self.combos_campane = []  # Lista di dict per ciascuna campana con i relativi QComboBox
         self.combo_servizi = {}
         self.widgets_cablaggio = []
+        self._stato_iniziale = None
+        self._forza_chiusura = False
 
         layout_principale = QHBoxLayout(self)
         layout_principale.setContentsMargins(14, 14, 14, 14)
@@ -345,7 +348,7 @@ class DialogConfigurazioneCablaggio(QDialog):
                 background-color: #cbd5e1;
             }
         """)
-        btn_annulla.clicked.connect(self.reject)
+        btn_annulla.clicked.connect(self.close)
         layout_bot.addWidget(btn_annulla)
 
         self.btn_salva = QPushButton("💾 Salva impostazioni")
@@ -371,6 +374,55 @@ class DialogConfigurazioneCablaggio(QDialog):
 
         # Aggiorna lo stato iniziale della scheda e dei pin
         self.aggiorna_stato_conflitti()
+        self._stato_iniziale = self.ottieni_stato_cablaggio()
+        self._forza_chiusura = False
+
+    def ottieni_stato_cablaggio(self):
+        """Cattura lo stato corrente di tutti i combobox pin campane e servizi comuni."""
+        campane = []
+        for dict_cb in self.combos_campane:
+            campane.append({ruolo: cb.currentText() for ruolo, cb in dict_cb.items()})
+        servizi = {k: cb.currentText() for k, cb in self.combo_servizi.items()}
+        return (campane, servizi)
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se l'utente ha modificato qualche pin rispetto all'inizio o all'ultimo salvataggio."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        return self.ottieni_stato_cablaggio() != getattr(self, '_stato_iniziale', None)
+
+    def reject(self):
+        """Intercetta la chiusura tramite tasto ESC o reject indirizzandola al closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.salva_configurazione()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
 
     def riorganizza_griglia_campane(self, forza=False):
         """Dispone le campane su 1 fila o 2 file (es. 3 sopra e 3 sotto) in base all'ingrandimento della finestra."""
@@ -547,7 +599,7 @@ class DialogConfigurazioneCablaggio(QDialog):
                 + "\n".join(elenco)
                 + "\n\nRisolvi i conflitti contrassegnati in rosso prima di salvare la configurazione."
             )
-            return
+            return False
 
         # 1. Aggiorna CAMPANE_CONFIG in memoria
         lista_nuovi_pins = []
@@ -567,6 +619,9 @@ class DialogConfigurazioneCablaggio(QDialog):
         # 4. Aggiorna codice sorgente C++ in src/main.cpp
         aggiorna_pin_in_main_cpp(lista_nuovi_pins)
 
+        self._stato_iniziale = self.ottieni_stato_cablaggio()
+        self._forza_chiusura = True
+
         QMessageBox.information(
             self,
             "Cablaggio Salvato",
@@ -577,3 +632,4 @@ class DialogConfigurazioneCablaggio(QDialog):
             "Puoi ora caricare il nuovo firmware sulla scheda tramite 'Impostazioni ➔ Carica codice'."
         )
         self.accept()
+        return True

@@ -23,29 +23,34 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
     // nessuna libreria SPI e' attiva in questo firmware.
     static const uint8_t PIN_STEP[] = { 2, 10, 3, 44, 26, 33 };
     static const uint8_t PIN_DIR[]  = { 5, 12, 4, 45, 27, 49 };
-    static const uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32,  7 };
+    static const uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32, 7 };
 
     // I LED delle campane sono gestiti esclusivamente via GUI per risparmiare
     // calcoli e pin su Arduino Mega. Solo il LED di sgancio (A5) e' fisico.
     static GruppoPulsanti gruppi[] = {
-        { {A0, A1, A2, A3} },          // Gruppo 0 — Campana piccola (NEMA 17, TB6600)
-        { {A6, A7, A8, A9} },          // Gruppo 1 — Campana grande (NEMA 23, DM556T)
-        { {A10, A11, A12, A13} },      // Gruppo 2 — NEMA 23 3 Nm (DM556T)
-        { {38, 39, 40, 41} },          // Gruppo 3 — NEMA 23 1.9 Nm
-        { {14, 15, 16, 17} },          // Gruppo 4 — NEMA 17 (TB6600)
-        { {50, 51, 52, 53} }           // Gruppo 5 — NEMA 17 (TB6600)
+        { {A0, A1, A2, A3} },
+        { {A6, A7, A8, A9} },
+        { {A10, A11, A12, A13} },
+        { {38, 39, 40, 41} },
+        { {14, 15, 16, 17} },
+        { {50, 51, 52, 53} }
     };
 
-    //static uint8_t campanaPerGruppo[] = { 1, 0, 2, 3, 4, 5 };
+    //static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
     static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
 #else
-    static const uint8_t PIN_STEP[] = { 2 };
-    static const uint8_t PIN_DIR[]  = { 5 };
-    static const uint8_t PIN_EN[]   = { 8 };
+    static const uint8_t PIN_STEP[] = { 2, 10, 3, 44, 26, 33 };
+    static const uint8_t PIN_DIR[]  = { 5, 12, 4, 45, 27, 49 };
+    static const uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32, 7 };
     static GruppoPulsanti gruppi[] = {
-        { {A0, A1, A2, A3} }       
+        { {A0, A1, A2, A3} },
+        { {A6, A7, A8, A9} },
+        { {A10, A11, A12, A13} },
+        { {38, 39, 40, 41} },
+        { {14, 15, 16, 17} },
+        { {50, 51, 52, 53} }
     };
-    static uint8_t campanaPerGruppo[] = { 0 };
+    static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
 #endif
 
 // IMPORTANTE: questo valore deve coincidere con i DIP switch SW1/SW2/SW3 del

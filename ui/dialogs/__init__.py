@@ -10,8 +10,10 @@ from ui.dialogs.bell_manager import DialogModificaNomeCampana, DialogRiordinaCam
 from ui.dialogs.wiring_dialog import PannelloCablaggioCampanaWidget, DialogConfigurazioneCablaggio
 from ui.dialogs.doc_viewer import DialogVisualizzaMarkdown
 from ui.dialogs.player_dialog import DialogPlayerRegistrazione
+from ui.base_dialog import chiedi_salvataggio_modifiche
 
 __all__ = [
+    "chiedi_salvataggio_modifiche",
     "DialogCaricamento",
     "DialogEstraiExe",
     "DialogColoriLed",

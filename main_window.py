@@ -3519,14 +3519,12 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Intercetta la chiusura della finestra per arrestare in sicurezza tutti i thread."""
-        if hasattr(self, 'dialog_pannello_controllo') and self.dialog_pannello_controllo:
-            self.dialog_pannello_controllo.close()
-        if hasattr(self, 'dialog_cablaggio') and self.dialog_cablaggio:
-            self.dialog_cablaggio.close()
-        if hasattr(self, 'dialog_aggiungi_campana') and self.dialog_aggiungi_campana:
-            self.dialog_aggiungi_campana.close()
-        if hasattr(self, 'dialog_riordina_campane') and self.dialog_riordina_campane:
-            self.dialog_riordina_campane.close()
+        for attr in ['dialog_pannello_controllo', 'dialog_cablaggio', 'dialog_aggiungi_campana', 'dialog_riordina_campane']:
+            d = getattr(self, attr, None)
+            if d and d.isVisible():
+                if not d.close():
+                    event.ignore()
+                    return
         if hasattr(self, 'dialog_player') and self.dialog_player and self.dialog_player.isVisible():
             self.dialog_player.close()
         if hasattr(self, 'dialogs_documentazione'):

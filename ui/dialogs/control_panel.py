@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt, QEvent
 from core import config
 from ui.widgets.bell_canvas import WidgetCampana
 from ui.dialogs.led_dialog import DialogColoriLed
+from ui.base_dialog import chiedi_salvataggio_modifiche
 
 class PannelloParametriCampanaWidget(QFrame):
     """Riquadro di controllo per una singola campana: visualizza sagoma e parametri modificabili."""
@@ -407,10 +408,57 @@ class FinestraPannelloControllo(QDialog):
             self.btn_chiudi.setStyleSheet("background-color: #334155; color: #f8fafc; font-weight: bold; font-size: 9pt; border-radius: 5px;")
         else:
             self.btn_chiudi.setStyleSheet("background-color: #e2e8f0; color: #1e293b; font-weight: bold; font-size: 9pt; border-radius: 5px;")
-        self.btn_chiudi.clicked.connect(self.accept)
+        self.btn_chiudi.clicked.connect(self.close)
         layout_destro.addWidget(self.btn_chiudi)
 
         layout_master.addLayout(layout_destro)
+
+        self._parametri_iniziali = self.ottieni_tutti_parametri()
+        self._forza_chiusura = False
+
+    def ottieni_tutti_parametri(self):
+        """Restituisce la lista dei parametri di tutte le campane attualmente impostati nei controlli."""
+        return [w.ottieni_parametri() for w in self.widgets_parametri]
+
+    def ha_modifiche_non_salvate(self):
+        """Verifica se l'utente ha modificato qualche parametro rispetto all'inizio o all'ultimo salvataggio."""
+        if getattr(self, '_forza_chiusura', False):
+            return False
+        return self.ottieni_tutti_parametri() != getattr(self, '_parametri_iniziali', None)
+
+    def reject(self):
+        """Intercetta la chiusura con ESC o reject indirizzandola a closeEvent."""
+        self.close()
+
+    def closeEvent(self, event):
+        """Intercetta la chiusura della finestra mostrando un pop-up se sono presenti modifiche non salvate."""
+        if getattr(self, '_forza_chiusura', False):
+            event.accept()
+            return
+
+        if not self.ha_modifiche_non_salvate():
+            event.accept()
+            return
+
+        scelta = chiedi_salvataggio_modifiche(self)
+        if scelta == 'si':
+            # Attiva il pulsante Salva e chiude la finestra
+            salvato = self.salva_ed_applica()
+            if salvato:
+                self._forza_chiusura = True
+                event.accept()
+                super().accept()
+            else:
+                self._forza_chiusura = False
+                event.ignore()
+        elif scelta == 'no':
+            # Chiude la finestra senza salvare
+            self._forza_chiusura = True
+            event.accept()
+            super().reject()
+        else:
+            # Annulla o croce del pop-up: chiude il popup ma non la scheda
+            event.ignore()
 
     def apri_dialog_colori_led(self):
         """Apre la finestra pop-up per personalizzare i colori dei LED di stato."""
@@ -437,7 +485,7 @@ class FinestraPannelloControllo(QDialog):
         """Raccoglie i parametri da ciascun riquadro e invoca la callback di salvataggio."""
         for w in self.widgets_parametri:
             if not w.verifica_rintocchi_calata(mostra_popup=True):
-                return
+                return False
         tutti_params = [w.ottieni_parametri() for w in self.widgets_parametri]
         if self.on_salva_callback:
             self.on_salva_callback(tutti_params)
@@ -449,6 +497,8 @@ class FinestraPannelloControllo(QDialog):
             "• Il file include/campane.h è stato aggiornato.\n\n"
             "Puoi caricare il nuovo firmware sulla scheda tramite 'Carica codice'."
         )
+        self._parametri_iniziali = self.ottieni_tutti_parametri()
+        return True
 
     def ripristina_default(self):
         """Ripristina i valori predefiniti di fabbrica nei controlli di tutte le campane."""

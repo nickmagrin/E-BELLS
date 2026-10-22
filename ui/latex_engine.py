@@ -110,8 +110,11 @@ def converti_contenuto_latex(expr, is_block=False):
         r"\equiv": "≡", r"\cong": "≅",
         r"\infty": "∞", r"\partial": "∂", r"\nabla": "∇",
         r"\circ": "°", r"\degree": "°", r"\angle": "∠",
+        r"\iff": "⟺", r"\implies": "⟹", r"\impliedby": "⟸",
         r"\Rightarrow": "⇒", r"\Leftarrow": "⇐", r"\Leftrightarrow": "⇔",
         r"\rightarrow": "→", r"\to": "→", r"\leftarrow": "←",
+        r"\leftrightarrow": "↔", r"\longleftrightarrow": "⟺",
+        r"\longrightarrow": "⟶", r"\longleftarrow": "⟵",
         r"\sum": "∑", r"\prod": "∏", r"\int": "∫", r"\iint": "∬", r"\oint": "∮",
         r"\forall": "∀", r"\exists": "∃", r"\notin": "∉", r"\in": "∈",
         r"\subseteq": "⊆", r"\subset": "⊂", r"\cup": "∪", r"\cap": "∩",
@@ -241,7 +244,7 @@ def converti_markdown_in_html_con_formule(testo_md, tema=None):
         rendered_block = render_block_math_html(f_raw, tema=tema_effettivo)
         pattern_p = rf'<p[^>]*>\s*XXBLOCKMATH{i}XX\s*<\/p>'
         if re.search(pattern_p, html):
-            html = re.sub(pattern_p, rendered_block, html)
+            html = re.sub(pattern_p, lambda m, rb=rendered_block: rb, html)
         else:
             html = html.replace(f"XXBLOCKMATH{i}XX", rendered_block)
 
