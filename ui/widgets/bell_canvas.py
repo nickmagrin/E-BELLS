@@ -175,7 +175,7 @@ class WidgetCampana(QWidget):
         painter.rotate(math.degrees(self.theta_reale))
 
         # Asta di sospensione metallica
-        col_asta = QColor("#f8fafc") if config.TEMA_ATTUALE == "scuro" else QColor("#0f172a")
+        col_asta = QColor("#f8fafc") if config.TEMA_ATTUALE in ("scuro", "notte") else QColor("#0f172a")
         painter.setPen(QPen(col_asta, 3))
         painter.drawLine(0, 0, 0, 44)
 

@@ -165,12 +165,22 @@ def converti_contenuto_latex(expr, is_block=False):
 def render_block_math_html(formula_raw, tema=None):
     """Genera il blocco HTML per una formula a display centrata ($$...$$)."""
     formula_html = converti_contenuto_latex(formula_raw, is_block=True)
-    tema_effettivo = tema or config.TEMA_ATTUALE
-    is_scuro = (tema_effettivo == "scuro")
-    bg_t = "#1e293b" if is_scuro else "#f8fafc"
-    bd_t = "#334155" if is_scuro else "#cbd5e1"
-    bl_t = "#3b82f6" if is_scuro else "#2563eb"
-    fg_t = "#f8fafc" if is_scuro else "#0f172a"
+    tema_effettivo = str(tema or config.TEMA_ATTUALE).strip().lower()
+    if tema_effettivo == "scuro":
+        bg_t = "#141414"
+        bd_t = "#2e2e2e"
+        bl_t = "#737373"
+        fg_t = "#ffffff"
+    elif tema_effettivo == "notte":
+        bg_t = "#1e293b"
+        bd_t = "#334155"
+        bl_t = "#3b82f6"
+        fg_t = "#f8fafc"
+    else:
+        bg_t = "#f8fafc"
+        bd_t = "#cbd5e1"
+        bl_t = "#2563eb"
+        fg_t = "#0f172a"
     return (
         '<div align="center" style="margin: 14px 0;">'
         f'<table border="0" cellpadding="8" cellspacing="0" style="background-color: {bg_t}; border: 1.5px solid {bd_t}; border-left: 5px solid {bl_t}; border-radius: 6px; margin: 10px auto;">'
@@ -184,8 +194,13 @@ def render_block_math_html(formula_raw, tema=None):
 def render_inline_math_html(formula_raw, is_bold=False, tema=None):
     """Genera l'HTML per una formula inline ($...$)."""
     formula_html = converti_contenuto_latex(formula_raw, is_block=False)
-    tema_effettivo = tema or config.TEMA_ATTUALE
-    fg_t = "#93c5fd" if tema_effettivo == "scuro" else "#1e3a8a"
+    tema_effettivo = str(tema or config.TEMA_ATTUALE).strip().lower()
+    if tema_effettivo == "scuro":
+        fg_t = "#ffffff"
+    elif tema_effettivo == "notte":
+        fg_t = "#93c5fd"
+    else:
+        fg_t = "#1e3a8a"
     return f'<font face="Cambria Math, STIX Two Math, Times New Roman, serif" color="{fg_t}"><b>{formula_html}</b></font>'
 
 def converti_markdown_in_html_con_formule(testo_md, tema=None):
@@ -257,6 +272,9 @@ def converti_markdown_in_html_con_formule(testo_md, tema=None):
         html = html.replace(f"XXINLINEMATH{i}XX", rendered_inline)
 
     if tema_effettivo == "scuro":
+        style_dark = "<style>body, p, li, h1, h2, h3, h4, span { color: #ffffff !important; } code { background-color: #222222; color: #ffffff; } pre { background-color: #141414; color: #ffffff; border: 1px solid #2e2e2e; padding: 6px; } table { color: #ffffff; border-color: #2e2e2e; } th, td { border-color: #2e2e2e; } a { color: #ffffff; text-decoration: underline; }</style>"
+        html = style_dark + html
+    elif tema_effettivo == "notte":
         style_dark = "<style>body, p, li, h1, h2, h3, h4, span { color: #f8fafc !important; } code { background-color: #334155; color: #f8fafc; } pre { background-color: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 6px; } table { color: #f8fafc; border-color: #334155; } th, td { border-color: #334155; } a { color: #60a5fa; }</style>"
         html = style_dark + html
 

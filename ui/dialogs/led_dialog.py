@@ -24,59 +24,19 @@ class DialogColoriLed(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(12)
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        lbl_titolo = QLabel("<b>CONFIGURAZIONE COLORI LED</b>")
-        lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #f8fafc;" if is_scuro else "font-size: 11.5pt; color: #0f172a;")
-        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(lbl_titolo)
+        self.lbl_titolo = QLabel("<b>CONFIGURAZIONE COLORI LED</b>")
+        self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.lbl_titolo)
 
-        lbl_desc = QLabel(
+        self.lbl_desc = QLabel(
             "Personalizza i colori dei LED per le diverse modalità operative delle campane.\n"
             "Puoi cliccare su ciascun colore o sul pulsante 'Scegli...' per selezionare qualsiasi tonalità."
         )
-        lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
-        lbl_desc.setWordWrap(True)
-        layout.addWidget(lbl_desc)
+        self.lbl_desc.setWordWrap(True)
+        layout.addWidget(self.lbl_desc)
 
-        group = QGroupBox("Stati Operativi e Colori LED")
-        if is_scuro:
-            group.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 9pt;
-                    color: #f8fafc;
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    margin-top: 8px;
-                    padding-top: 12px;
-                    background: #1e293b;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 10px;
-                    padding: 0 4px;
-                    color: #93c5fd;
-                }
-            """)
-        else:
-            group.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 9pt;
-                    color: #0f172a;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 6px;
-                    margin-top: 8px;
-                    padding-top: 12px;
-                    background: #ffffff;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 10px;
-                    padding: 0 4px;
-                }
-            """)
-        grid = QGridLayout(group)
+        self.group = QGroupBox("Stati Operativi e Colori LED")
+        grid = QGridLayout(self.group)
         grid.setContentsMargins(14, 14, 14, 14)
         grid.setSpacing(10)
 
@@ -84,8 +44,8 @@ class DialogColoriLed(QDialog):
         lbl_h_led   = QLabel("<b>LED Acceso</b>")
         lbl_h_col   = QLabel("<b>Colore Attuale</b>")
         lbl_h_act   = QLabel("<b>Azione</b>")
+        self.headers = [lbl_h_stato, lbl_h_led, lbl_h_col, lbl_h_act]
         for h, c in [(lbl_h_stato, 0), (lbl_h_led, 1), (lbl_h_col, 2), (lbl_h_act, 3)]:
-            h.setStyleSheet("color: #64748b; font-size: 8pt;")
             grid.addWidget(h, 0, c)
 
         self.stati_config = [
@@ -97,11 +57,13 @@ class DialogColoriLed(QDialog):
 
         self.swatches = {}
         self.led_previews = {}
+        self.labels_nomi = []
+        self.buttons_scegli = []
 
         for row_idx, (chiave, nome_visibile, tooltip) in enumerate(self.stati_config, start=1):
             lbl_nome = QLabel(f"<b>{nome_visibile}</b>")
             lbl_nome.setToolTip(tooltip)
-            lbl_nome.setStyleSheet("font-size: 9pt; color: #1e293b;" if not is_scuro else "font-size: 9pt; color: #f8fafc;")
+            self.labels_nomi.append(lbl_nome)
             grid.addWidget(lbl_nome, row_idx, 0)
 
             led_prev = LedWidget(self.colori_temp.get(chiave, "gray"), diametro=22)
@@ -119,30 +81,16 @@ class DialogColoriLed(QDialog):
 
             btn_scegli = QPushButton("🎨 Scegli...")
             btn_scegli.setFixedHeight(28)
-            btn_scegli.setStyleSheet("""
-                QPushButton {
-                    background-color: #f1f5f9;
-                    color: #1e293b;
-                    font-size: 8.5pt;
-                    font-weight: bold;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                    padding: 2px 10px;
-                }
-                QPushButton:hover {
-                    background-color: #e2e8f0;
-                }
-            """)
             btn_scegli.clicked.connect(lambda checked, k=chiave: self.scegli_colore(k))
+            self.buttons_scegli.append(btn_scegli)
             grid.addWidget(btn_scegli, row_idx, 3)
 
-        layout.addWidget(group)
+        layout.addWidget(self.group)
 
         box_palette = QHBoxLayout()
         box_palette.setSpacing(6)
-        lbl_pal = QLabel("<b>Temi rapidi:</b>")
-        lbl_pal.setStyleSheet("color: #475569; font-size: 8.5pt;" if not is_scuro else "color: #94a3b8; font-size: 8.5pt;")
-        box_palette.addWidget(lbl_pal)
+        self.lbl_pal = QLabel("<b>Temi rapidi:</b>")
+        box_palette.addWidget(self.lbl_pal)
 
         temi = [
             ("Predefiniti", {"salita": "orange", "distesa": "green", "concerto": "lightblue", "calata": "red"}),
@@ -150,24 +98,12 @@ class DialogColoriLed(QDialog):
             ("Neon", {"salita": "#ffb703", "distesa": "#00f5d4", "concerto": "#7b2cbf", "calata": "#f72585"}),
             ("Pastello", {"salita": "#fdba74", "distesa": "#86efac", "concerto": "#93c5fd", "calata": "#fca5a5"})
         ]
+        self.buttons_temi = []
         for nome_tema, dict_tema in temi:
             btn_t = QPushButton(nome_tema)
             btn_t.setFixedHeight(24)
-            btn_t.setStyleSheet("""
-                QPushButton {
-                    background-color: #f8fafc;
-                    color: #334155;
-                    font-size: 8pt;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                    padding: 2px 8px;
-                }
-                QPushButton:hover {
-                    background-color: #e2e8f0;
-                    color: #0f172a;
-                }
-            """)
             btn_t.clicked.connect(lambda checked, t=dict_tema: self.applica_tema_rapido(t))
+            self.buttons_temi.append(btn_t)
             box_palette.addWidget(btn_t)
 
         box_palette.addStretch()
@@ -175,7 +111,6 @@ class DialogColoriLed(QDialog):
 
         self.chk_pulsanti = QCheckBox("Sincronizza i colori anche sui pulsanti di comando (P1..P4)")
         self.chk_pulsanti.setChecked(self.colori_temp.get("applica_a_pulsanti", True))
-        self.chk_pulsanti.setStyleSheet("font-size: 8.5pt; color: #334155;" if not is_scuro else "font-size: 8.5pt; color: #f8fafc;")
         layout.addWidget(self.chk_pulsanti)
 
         layout_footer = QHBoxLayout()
@@ -199,22 +134,10 @@ class DialogColoriLed(QDialog):
 
         layout_footer.addStretch()
 
-        btn_annulla = QPushButton("Annulla")
-        btn_annulla.setFixedSize(85, 32)
-        btn_annulla.setStyleSheet("""
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #1e293b;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #cbd5e1;
-            }
-        """)
-        btn_annulla.clicked.connect(self.close)
-        layout_footer.addWidget(btn_annulla)
+        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla.setFixedSize(85, 32)
+        self.btn_annulla.clicked.connect(self.close)
+        layout_footer.addWidget(self.btn_annulla)
 
         btn_salva = QPushButton("💾 Salva ed Applica")
         btn_salva.setFixedHeight(32)
@@ -235,11 +158,266 @@ class DialogColoriLed(QDialog):
         layout_footer.addWidget(btn_salva)
 
         layout.addLayout(layout_footer)
+        self.imposta_tema()
         self.aggiorna_anteprime()
 
         self._colori_iniziali = dict(self.colori_temp)
         self._chk_iniziale = self.chk_pulsanti.isChecked()
         self._forza_chiusura = False
+
+    def imposta_tema(self, tema=None):
+        """Applica il tema selezionato (chiaro, notte o scuro) all'interfaccia di configurazione colori LED."""
+        if tema is None:
+            tema = getattr(config, 'TEMA_ATTUALE', 'chiaro')
+        t = str(tema).strip().lower()
+        if t in ('scuro', 'dark', 'nero', 'black'):
+            tema_norm = 'scuro'
+        elif t in ('notte', 'night'):
+            tema_norm = 'notte'
+        else:
+            tema_norm = 'chiaro'
+
+        if tema_norm == 'scuro':
+            self.setStyleSheet("background-color: #000000; color: #ffffff;")
+            if hasattr(self, 'lbl_titolo'):
+                self.lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #ffffff;")
+            if hasattr(self, 'lbl_desc'):
+                self.lbl_desc.setStyleSheet("color: #a3a3a3; font-size: 8.5pt;")
+            if hasattr(self, 'group'):
+                self.group.setStyleSheet("""
+                    QGroupBox {
+                        font-weight: bold;
+                        font-size: 9pt;
+                        color: #ffffff;
+                        border: 1px solid #333333;
+                        border-radius: 6px;
+                        margin-top: 8px;
+                        padding-top: 12px;
+                        background: #141414;
+                    }
+                    QGroupBox::title {
+                        subcontrol-origin: margin;
+                        left: 10px;
+                        padding: 0 4px;
+                        color: #ffffff;
+                    }
+                """)
+            if hasattr(self, 'headers'):
+                for h in self.headers:
+                    h.setStyleSheet("color: #a3a3a3; font-size: 8pt;")
+            if hasattr(self, 'labels_nomi'):
+                for lbl in self.labels_nomi:
+                    lbl.setStyleSheet("font-size: 9pt; color: #ffffff;")
+            if hasattr(self, 'buttons_scegli'):
+                for btn in self.buttons_scegli:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #262626;
+                            color: #ffffff;
+                            font-size: 8.5pt;
+                            font-weight: bold;
+                            border: 1px solid #383838;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #333333;
+                        }
+                    """)
+            if hasattr(self, 'lbl_pal'):
+                self.lbl_pal.setStyleSheet("color: #a3a3a3; font-size: 8.5pt;")
+            if hasattr(self, 'buttons_temi'):
+                for btn in self.buttons_temi:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #262626;
+                            color: #ffffff;
+                            font-size: 8pt;
+                            border: 1px solid #383838;
+                            border-radius: 4px;
+                            padding: 2px 8px;
+                        }
+                        QPushButton:hover {
+                            background-color: #333333;
+                        }
+                    """)
+            if hasattr(self, 'chk_pulsanti'):
+                self.chk_pulsanti.setStyleSheet("font-size: 8.5pt; color: #ffffff;")
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #383838;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #333333;
+                    }
+                """)
+        elif tema_norm == 'notte':
+            self.setStyleSheet("background-color: #0f172a; color: #f8fafc;")
+            if hasattr(self, 'lbl_titolo'):
+                self.lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #38bdf8;")
+            if hasattr(self, 'lbl_desc'):
+                self.lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
+            if hasattr(self, 'group'):
+                self.group.setStyleSheet("""
+                    QGroupBox {
+                        font-weight: bold;
+                        font-size: 9pt;
+                        color: #f8fafc;
+                        border: 1px solid #334155;
+                        border-radius: 6px;
+                        margin-top: 8px;
+                        padding-top: 12px;
+                        background: #1e293b;
+                    }
+                    QGroupBox::title {
+                        subcontrol-origin: margin;
+                        left: 10px;
+                        padding: 0 4px;
+                        color: #93c5fd;
+                    }
+                """)
+            if hasattr(self, 'headers'):
+                for h in self.headers:
+                    h.setStyleSheet("color: #64748b; font-size: 8pt;")
+            if hasattr(self, 'labels_nomi'):
+                for lbl in self.labels_nomi:
+                    lbl.setStyleSheet("font-size: 9pt; color: #f8fafc;")
+            if hasattr(self, 'buttons_scegli'):
+                for btn in self.buttons_scegli:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #334155;
+                            color: #f8fafc;
+                            font-size: 8.5pt;
+                            font-weight: bold;
+                            border: 1px solid #475569;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #475569;
+                        }
+                    """)
+            if hasattr(self, 'lbl_pal'):
+                self.lbl_pal.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
+            if hasattr(self, 'buttons_temi'):
+                for btn in self.buttons_temi:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #1e293b;
+                            color: #93c5fd;
+                            font-size: 8pt;
+                            border: 1px solid #334155;
+                            border-radius: 4px;
+                            padding: 2px 8px;
+                        }
+                        QPushButton:hover {
+                            background-color: #2563eb;
+                            color: #ffffff;
+                        }
+                    """)
+            if hasattr(self, 'chk_pulsanti'):
+                self.chk_pulsanti.setStyleSheet("font-size: 8.5pt; color: #f8fafc;")
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #f8fafc;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #475569;
+                    }
+                """)
+        else:
+            self.setStyleSheet("background-color: #ffffff; color: #0f172a;")
+            if hasattr(self, 'lbl_titolo'):
+                self.lbl_titolo.setStyleSheet("font-size: 11.5pt; color: #0f172a;")
+            if hasattr(self, 'lbl_desc'):
+                self.lbl_desc.setStyleSheet("color: #475569; font-size: 8.5pt;")
+            if hasattr(self, 'group'):
+                self.group.setStyleSheet("""
+                    QGroupBox {
+                        font-weight: bold;
+                        font-size: 9pt;
+                        color: #0f172a;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 6px;
+                        margin-top: 8px;
+                        padding-top: 12px;
+                        background: #ffffff;
+                    }
+                    QGroupBox::title {
+                        subcontrol-origin: margin;
+                        left: 10px;
+                        padding: 0 4px;
+                        color: #2563eb;
+                    }
+                """)
+            if hasattr(self, 'headers'):
+                for h in self.headers:
+                    h.setStyleSheet("color: #64748b; font-size: 8pt;")
+            if hasattr(self, 'labels_nomi'):
+                for lbl in self.labels_nomi:
+                    lbl.setStyleSheet("font-size: 9pt; color: #1e293b;")
+            if hasattr(self, 'buttons_scegli'):
+                for btn in self.buttons_scegli:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f1f5f9;
+                            color: #1e293b;
+                            font-size: 8.5pt;
+                            font-weight: bold;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #e2e8f0;
+                        }
+                    """)
+            if hasattr(self, 'lbl_pal'):
+                self.lbl_pal.setStyleSheet("color: #475569; font-size: 8.5pt;")
+            if hasattr(self, 'buttons_temi'):
+                for btn in self.buttons_temi:
+                    btn.setStyleSheet("""
+                        QPushButton {
+                            background-color: #f8fafc;
+                            color: #334155;
+                            font-size: 8pt;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 4px;
+                            padding: 2px 8px;
+                        }
+                        QPushButton:hover {
+                            background-color: #e2e8f0;
+                            color: #0f172a;
+                        }
+                    """)
+            if hasattr(self, 'chk_pulsanti'):
+                self.chk_pulsanti.setStyleSheet("font-size: 8.5pt; color: #334155;")
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #e2e8f0;
+                        color: #1e293b;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #cbd5e1;
+                    }
+                """)
+
 
     def ha_modifiche_non_salvate(self):
         """Verifica se l'utente ha modificato i colori o la spunta rispetto all'inizio o all'ultimo salvataggio."""

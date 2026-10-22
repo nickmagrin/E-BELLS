@@ -32,8 +32,33 @@ def chiedi_salvataggio_modifiche(parent=None):
     box.setDefaultButton(btn_si)
     box.setEscapeButton(btn_annulla)
 
-    is_scuro = (getattr(config, 'TEMA_ATTUALE', 'chiaro') == 'scuro')
-    if is_scuro:
+    tema = getattr(config, 'TEMA_ATTUALE', 'chiaro')
+    if tema == "scuro":
+        box.setStyleSheet("""
+            QMessageBox {
+                background-color: #0d0d0d;
+                color: #ffffff;
+            }
+            QLabel {
+                color: #ffffff;
+                font-size: 10pt;
+            }
+            QPushButton {
+                background-color: #262626;
+                color: #ffffff;
+                border: 1px solid #444444;
+                border-radius: 4px;
+                padding: 6px 16px;
+                font-weight: bold;
+                font-size: 9pt;
+                min-width: 65px;
+            }
+            QPushButton:hover {
+                background-color: #383838;
+                border-color: #666666;
+            }
+        """)
+    elif tema == "notte":
         box.setStyleSheet("""
             QMessageBox {
                 background-color: #1e293b;
@@ -124,22 +149,83 @@ class BaseProcessDialog(QDialog):
         self.btn_layout = QHBoxLayout()
         self.btn_layout.addStretch()
         self.btn_azione = QPushButton("Annulla")
-        self.btn_azione.setStyleSheet("""
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #1e293b;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                font-weight: bold;
-                padding: 5px 15px;
-            }
-            QPushButton:hover {
-                background-color: #cbd5e1;
-            }
-        """)
         self.btn_azione.clicked.connect(self.azione_cliccata)
         self.btn_layout.addWidget(self.btn_azione)
         self.layout_principale.addLayout(self.btn_layout)
+
+        self.imposta_tema()
+
+    def imposta_tema(self, tema=None):
+        if tema is None:
+            tema = getattr(config, 'TEMA_ATTUALE', 'chiaro')
+        t = str(tema).strip().lower()
+        if t in ('scuro', 'dark', 'nero', 'black'):
+            tema_norm = 'scuro'
+        elif t in ('notte', 'night'):
+            tema_norm = 'notte'
+        else:
+            tema_norm = 'chiaro'
+
+        if tema_norm == 'scuro':
+            self.setStyleSheet("background-color: #000000; color: #ffffff;")
+            self.lbl_stato.setStyleSheet("font-size: 11pt; color: #ffffff;")
+            self.txt_log.setStyleSheet(
+                "background-color: #141414; color: #f0f0f0; font-family: Consolas, 'Courier New', monospace; "
+                "font-size: 9pt; border: 1px solid #333333; border-radius: 4px; padding: 6px;"
+            )
+            self.btn_azione.setStyleSheet("""
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    border: 1px solid #383838;
+                    border-radius: 4px;
+                    font-weight: bold;
+                    padding: 5px 15px;
+                }
+                QPushButton:hover {
+                    background-color: #333333;
+                }
+            """)
+        elif tema_norm == 'notte':
+            self.setStyleSheet("background-color: #0f172a; color: #f8fafc;")
+            self.lbl_stato.setStyleSheet("font-size: 11pt; color: #38bdf8;")
+            self.txt_log.setStyleSheet(
+                "background-color: #1e293b; color: #f8fafc; font-family: Consolas, 'Courier New', monospace; "
+                "font-size: 9pt; border: 1px solid #334155; border-radius: 4px; padding: 6px;"
+            )
+            self.btn_azione.setStyleSheet("""
+                QPushButton {
+                    background-color: #334155;
+                    color: #f8fafc;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    font-weight: bold;
+                    padding: 5px 15px;
+                }
+                QPushButton:hover {
+                    background-color: #475569;
+                }
+            """)
+        else:
+            self.setStyleSheet("background-color: #ffffff; color: #0f172a;")
+            self.lbl_stato.setStyleSheet("font-size: 11pt; color: #0f172a;")
+            self.txt_log.setStyleSheet(
+                "background-color: #1e1e1e; color: #f0f0f0; font-family: Consolas, 'Courier New', monospace; "
+                "font-size: 9pt; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px;"
+            )
+            self.btn_azione.setStyleSheet("""
+                QPushButton {
+                    background-color: #e2e8f0;
+                    color: #1e293b;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    font-weight: bold;
+                    padding: 5px 15px;
+                }
+                QPushButton:hover {
+                    background-color: #cbd5e1;
+                }
+            """)
 
     def append_log(self, text):
         """Aggiunge una riga di testo al log con autoscroll alla fine."""

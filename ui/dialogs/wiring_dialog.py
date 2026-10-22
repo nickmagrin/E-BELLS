@@ -43,31 +43,27 @@ class PannelloCablaggioCampanaWidget(QFrame):
         self.setMaximumWidth(360)
         self.setMaximumHeight(420)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.imposta_stile_base(conflitto=False)
+        self.ha_conflitto = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(6)
 
         # Intestazione Campana
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
         self.lbl_titolo = QLabel(f"<b>{self.nome_base}</b>")
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #60a5fa;" if is_scuro else "font-size: 10pt; color: #1e40af;")
         layout.addWidget(self.lbl_titolo)
 
         self.lbl_sottotitolo = QLabel(f"{self.freq} Hz | Riduzione {self.rid}:1")
         self.lbl_sottotitolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_sottotitolo.setStyleSheet("color: #94a3b8; font-size: 7.5pt; font-weight: bold;" if is_scuro else "color: #64748b; font-size: 7.5pt; font-weight: bold;")
         layout.addWidget(self.lbl_sottotitolo)
 
         # Ottieni i pin attuali
         pins_attuali = self.parent_dialog.ottieni_pin_iniziali_campana(idx, cfg)
 
         # Gruppo Driver Motore Stepper
-        grp_motore = QGroupBox("Driver Stepper")
-        grp_motore.setStyleSheet("QGroupBox { font-weight: bold; font-size: 8pt; color: #f8fafc; }" if is_scuro else "QGroupBox { font-weight: bold; font-size: 8pt; color: #0f172a; }")
-        lay_motore = QFormLayout(grp_motore)
+        self.grp_motore = QGroupBox("Driver Stepper")
+        lay_motore = QFormLayout(self.grp_motore)
         lay_motore.setContentsMargins(6, 10, 6, 6)
         lay_motore.setSpacing(4)
 
@@ -78,12 +74,11 @@ class PannelloCablaggioCampanaWidget(QFrame):
         lay_motore.addRow("STEP:", self.combo_step)
         lay_motore.addRow("DIR:", self.combo_dir)
         lay_motore.addRow("EN:", self.combo_en)
-        layout.addWidget(grp_motore)
+        layout.addWidget(self.grp_motore)
 
         # Gruppo Pulsanti di Comando
-        grp_pulsanti = QGroupBox("Pulsanti (PULLUP)")
-        grp_pulsanti.setStyleSheet("QGroupBox { font-weight: bold; font-size: 8pt; color: #f8fafc; }" if is_scuro else "QGroupBox { font-weight: bold; font-size: 8pt; color: #0f172a; }")
-        lay_pulsanti = QFormLayout(grp_pulsanti)
+        self.grp_pulsanti = QGroupBox("Pulsanti (PULLUP)")
+        lay_pulsanti = QFormLayout(self.grp_pulsanti)
         lay_pulsanti.setContentsMargins(6, 10, 6, 6)
         lay_pulsanti.setSpacing(4)
 
@@ -96,7 +91,10 @@ class PannelloCablaggioCampanaWidget(QFrame):
         lay_pulsanti.addRow("P2 (SALITA):", self.combo_p2)
         lay_pulsanti.addRow("P3 (CONCERTO):", self.combo_p3)
         lay_pulsanti.addRow("P4 (CALATA):", self.combo_p4)
-        layout.addWidget(grp_pulsanti)
+        layout.addWidget(self.grp_pulsanti)
+
+        self.ha_conflitto = False
+        self.imposta_tema()
 
     def sizeHint(self):
         return QSize(260, 390)
@@ -113,10 +111,37 @@ class PannelloCablaggioCampanaWidget(QFrame):
         }
 
     def imposta_stile_base(self, conflitto=False):
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        if conflitto:
-            bg_col = "#450a0a" if is_scuro else "#fef2f2"
-            lbl_col = "#f8fafc" if is_scuro else "#0f172a"
+        self.ha_conflitto = conflitto
+        self.imposta_tema(getattr(self, 'tema', config.TEMA_ATTUALE))
+
+    def set_conflitto(self, ha_conflitto):
+        self.ha_conflitto = ha_conflitto
+        self.imposta_tema(getattr(self, 'tema', config.TEMA_ATTUALE))
+
+    def imposta_tema(self, tema=None):
+        """Aggiorna lo stile del riquadro cablaggio in base al tema chiaro, notte o scuro."""
+        t = str(tema).strip().lower() if tema else config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            self.tema = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            self.tema = "scuro"
+        else:
+            self.tema = "chiaro"
+
+        if getattr(self, 'ha_conflitto', False):
+            if self.tema == "scuro":
+                bg_col = "#2a0808"
+                lbl_col = "#ffffff"
+                col_tit = "#ef4444"
+            elif self.tema == "notte":
+                bg_col = "#450a0a"
+                lbl_col = "#f8fafc"
+                col_tit = "#ef4444"
+            else:
+                bg_col = "#fef2f2"
+                lbl_col = "#0f172a"
+                col_tit = "#b91c1c"
+
             self.setStyleSheet(f"""
                 QFrame#riquadro_cablaggio {{
                     border: 2px solid #ef4444;
@@ -125,10 +150,26 @@ class PannelloCablaggioCampanaWidget(QFrame):
                 }}
                 QLabel {{ color: {lbl_col}; }}
             """)
+            if hasattr(self, 'lbl_titolo'):
+                self.lbl_titolo.setText(f"<b>⚠️ {self.nome_base}</b>")
+                self.lbl_titolo.setStyleSheet(f"font-size: 10pt; color: {col_tit};")
         else:
-            bg_col = "#1e293b" if is_scuro else "#f8fafc"
-            bordo_col = "#334155" if is_scuro else "#cbd5e1"
-            lbl_col = "#f8fafc" if is_scuro else "#0f172a"
+            if self.tema == "scuro":
+                bg_col = "#141414"
+                bordo_col = "#2e2e2e"
+                lbl_col = "#ffffff"
+                col_tit = "#ffffff"
+            elif self.tema == "notte":
+                bg_col = "#1e293b"
+                bordo_col = "#334155"
+                lbl_col = "#f8fafc"
+                col_tit = "#60a5fa"
+            else:
+                bg_col = "#f8fafc"
+                bordo_col = "#cbd5e1"
+                lbl_col = "#0f172a"
+                col_tit = "#1e40af"
+
             self.setStyleSheet(f"""
                 QFrame#riquadro_cablaggio {{
                     border: 2px solid {bordo_col};
@@ -137,16 +178,19 @@ class PannelloCablaggioCampanaWidget(QFrame):
                 }}
                 QLabel {{ color: {lbl_col}; }}
             """)
+            if hasattr(self, 'lbl_titolo'):
+                self.lbl_titolo.setText(f"<b>{self.nome_base}</b>")
+                self.lbl_titolo.setStyleSheet(f"font-size: 10pt; color: {col_tit};")
 
-    def set_conflitto(self, ha_conflitto):
-        self.imposta_stile_base(conflitto=ha_conflitto)
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        if ha_conflitto:
-            self.lbl_titolo.setText(f"<b>⚠️ {self.nome_base}</b>")
-            self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #ef4444;" if is_scuro else "font-size: 10pt; color: #b91c1c;")
-        else:
-            self.lbl_titolo.setText(f"<b>{self.nome_base}</b>")
-            self.lbl_titolo.setStyleSheet("font-size: 10pt; color: #60a5fa;" if is_scuro else "font-size: 10pt; color: #1e40af;")
+        col_sub = "#a3a3a3" if self.tema == "scuro" else ("#94a3b8" if self.tema == "notte" else "#64748b")
+        if hasattr(self, 'lbl_sottotitolo'):
+            self.lbl_sottotitolo.setStyleSheet(f"color: {col_sub}; font-size: 7.5pt; font-weight: bold;")
+
+        col_grp = "#ffffff" if self.tema == "scuro" else ("#f8fafc" if self.tema == "notte" else "#0f172a")
+        if hasattr(self, 'grp_motore'):
+            self.grp_motore.setStyleSheet(f"QGroupBox {{ font-weight: bold; font-size: 8pt; color: {col_grp}; }}")
+        if hasattr(self, 'grp_pulsanti'):
+            self.grp_pulsanti.setStyleSheet(f"QGroupBox {{ font-weight: bold; font-size: 8pt; color: {col_grp}; }}")
 
 
 class DialogConfigurazioneCablaggio(QDialog):
@@ -172,11 +216,10 @@ class DialogConfigurazioneCablaggio(QDialog):
         box_scheda = QVBoxLayout()
         box_scheda.setSpacing(8)
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        lbl_titolo_scheda = QLabel("<b>ARDUINO MEGA 2560 — SCHEMA PIN INTERATTIVO</b>")
-        lbl_titolo_scheda.setStyleSheet("font-size: 9.5pt; color: #f8fafc;" if is_scuro else "font-size: 9.5pt; color: #0f172a;")
-        lbl_titolo_scheda.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box_scheda.addWidget(lbl_titolo_scheda)
+        is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
+        self.lbl_titolo_scheda = QLabel("<b>ARDUINO MEGA 2560 — SCHEMA PIN INTERATTIVO</b>")
+        self.lbl_titolo_scheda.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box_scheda.addWidget(self.lbl_titolo_scheda)
 
         self.scheda_widget = SchedaArduinoMegaWidget(self)
         box_scheda.addWidget(self.scheda_widget, stretch=1)
@@ -187,28 +230,22 @@ class DialogConfigurazioneCablaggio(QDialog):
         box_destro = QVBoxLayout()
         box_destro.setSpacing(8)
 
-        lbl_titolo_conf = QLabel("<b>CONFIGURAZIONE PIN CAMPANE</b>")
-        lbl_titolo_conf.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
-        box_destro.addWidget(lbl_titolo_conf)
+        self.lbl_titolo_conf = QLabel("<b>CONFIGURAZIONE PIN CAMPANE</b>")
+        box_destro.addWidget(self.lbl_titolo_conf)
 
-        lbl_info = QLabel(
+        self.lbl_info = QLabel(
             "Modifica i pin assegnati ai driver stepper e ai pulsanti fisici.<br>"
             "I pin sulla scheda a sinistra si aggiornano istantaneamente in tempo reale."
         )
-        lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
-        lbl_info.setWordWrap(True)
-        box_destro.addWidget(lbl_info)
+        self.lbl_info.setWordWrap(True)
+        box_destro.addWidget(self.lbl_info)
 
         # Box Legenda colori e status
         layout_leg_status = QHBoxLayout()
         layout_leg_status.setSpacing(8)
 
-        box_legenda = QFrame()
-        if is_scuro:
-            box_legenda.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 2px;")
-        else:
-            box_legenda.setStyleSheet("background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px;")
-        layout_leg = QHBoxLayout(box_legenda)
+        self.box_legenda = QFrame()
+        layout_leg = QHBoxLayout(self.box_legenda)
         layout_leg.setContentsMargins(6, 3, 6, 3)
 
         lbl_leg_blu = QLabel("🔵 <b>Occupato</b>")
@@ -219,45 +256,28 @@ class DialogConfigurazioneCablaggio(QDialog):
         lbl_leg_rosso.setStyleSheet("color: #b91c1c; font-size: 8pt;")
         layout_leg.addWidget(lbl_leg_rosso)
 
-        lbl_leg_grigio = QLabel("⚪ <b>Libero</b>")
-        lbl_leg_grigio.setStyleSheet("color: #94a3b8; font-size: 8pt;" if is_scuro else "color: #475569; font-size: 8pt;")
-        layout_leg.addWidget(lbl_leg_grigio)
+        self.lbl_leg_grigio = QLabel("⚪ <b>Libero</b>")
+        layout_leg.addWidget(self.lbl_leg_grigio)
 
-        layout_leg_status.addWidget(box_legenda)
+        layout_leg_status.addWidget(self.box_legenda)
 
         self.lbl_conteggio_pin = QLabel("Pin utilizzati: 0 / 70")
-        self.lbl_conteggio_pin.setStyleSheet("color: #f8fafc; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
         layout_leg_status.addWidget(self.lbl_conteggio_pin, alignment=Qt.AlignmentFlag.AlignRight)
 
         box_destro.addLayout(layout_leg_status)
 
         # Banner di stato conflitti
         self.lbl_stato_conflitti = QLabel("✅ Nessun conflitto rilevato")
-        if is_scuro:
-            self.lbl_stato_conflitti.setStyleSheet(
-                "background-color: #064e3b; color: #6ee7b7; font-weight: bold; "
-                "border-radius: 6px; padding: 4px 10px; font-size: 8.5pt; border: 1px solid #059669;"
-            )
-        else:
-            self.lbl_stato_conflitti.setStyleSheet(
-                "background-color: #ecfdf5; color: #047857; font-weight: bold; "
-                "border-radius: 6px; padding: 4px 10px; font-size: 8.5pt; border: 1px solid #a7f3d0;"
-            )
         box_destro.addWidget(self.lbl_stato_conflitti)
 
         # Barra Servizi Comuni (Buzzer, Sgancio)
-        box_servizi = QFrame()
-        if is_scuro:
-            box_servizi.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px;")
-        else:
-            box_servizi.setStyleSheet("background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px;")
-        lay_serv = QHBoxLayout(box_servizi)
+        self.box_servizi = QFrame()
+        lay_serv = QHBoxLayout(self.box_servizi)
         lay_serv.setContentsMargins(8, 4, 8, 4)
         lay_serv.setSpacing(8)
 
-        lbl_titolo_serv = QLabel("<b>⚙️ Servizi Comuni:</b>")
-        lbl_titolo_serv.setStyleSheet("font-size: 8.5pt; color: #f8fafc;" if is_scuro else "font-size: 8.5pt; color: #0f172a;")
-        lay_serv.addWidget(lbl_titolo_serv)
+        self.lbl_titolo_serv = QLabel("<b>⚙️ Servizi Comuni:</b>")
+        lay_serv.addWidget(self.lbl_titolo_serv)
 
         combo_buzzer = self._crea_combo_pin("D9")
         lay_serv.addWidget(QLabel("Buzzer:"))
@@ -272,7 +292,7 @@ class DialogConfigurazioneCablaggio(QDialog):
             "buzzer": combo_buzzer,
             "sgancio": combo_sgancio
         }
-        box_destro.addWidget(box_servizi)
+        box_destro.addWidget(self.box_servizi)
 
         # Area scrollabile con i riquadri delle campane (disposte su 1 o 2 file)
         self.campane_box_layout = QVBoxLayout()
@@ -295,9 +315,6 @@ class DialogConfigurazioneCablaggio(QDialog):
         self.scroll_campane.setWidget(self.campane_container)
         self.scroll_campane.setWidgetResizable(True)
         self.scroll_campane.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        bg_scroll = "#0f172a" if is_scuro else "#f8fafc"
-        self.scroll_campane.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
-        self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
         box_destro.addWidget(self.scroll_campane, stretch=1)
 
         # Genera i riquadri per ciascuna campana configurata
@@ -312,44 +329,17 @@ class DialogConfigurazioneCablaggio(QDialog):
         layout_bot = QHBoxLayout()
         layout_bot.setSpacing(10)
 
-        btn_default = QPushButton("↺ Ripristina Default")
-        btn_default.setFixedHeight(34)
-        btn_default.setStyleSheet("""
-            QPushButton {
-                background-color: #f1f5f9;
-                color: #334155;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                padding: 4px 12px;
-            }
-            QPushButton:hover {
-                background-color: #e2e8f0;
-            }
-        """)
-        btn_default.clicked.connect(self.ripristina_default)
-        layout_bot.addWidget(btn_default)
+        self.btn_default = QPushButton("↺ Ripristina Default")
+        self.btn_default.setFixedHeight(34)
+        self.btn_default.clicked.connect(self.ripristina_default)
+        layout_bot.addWidget(self.btn_default)
 
         layout_bot.addStretch()
 
-        btn_annulla = QPushButton("Annulla")
-        btn_annulla.setFixedHeight(34)
-        btn_annulla.setStyleSheet("""
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #1e293b;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border-radius: 4px;
-                padding: 4px 14px;
-            }
-            QPushButton:hover {
-                background-color: #cbd5e1;
-            }
-        """)
-        btn_annulla.clicked.connect(self.close)
-        layout_bot.addWidget(btn_annulla)
+        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla.setFixedHeight(34)
+        self.btn_annulla.clicked.connect(self.close)
+        layout_bot.addWidget(self.btn_annulla)
 
         self.btn_salva = QPushButton("💾 Salva impostazioni")
         self.btn_salva.setFixedHeight(34)
@@ -371,6 +361,8 @@ class DialogConfigurazioneCablaggio(QDialog):
 
         box_destro.addLayout(layout_bot)
         layout_principale.addLayout(box_destro, stretch=1)
+
+        self.imposta_tema()
 
         # Aggiorna lo stato iniziale della scheda e dei pin
         self.aggiorna_stato_conflitti()
@@ -525,16 +517,34 @@ class DialogConfigurazioneCablaggio(QDialog):
         n_conflitti = len(conflitti)
         n_usati = len(mappa)
 
+        t = config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
+        if tema_norm == "scuro":
+            style_norm = "QComboBox { border: 1px solid #333333; background-color: #141414; color: #ffffff; padding: 2px 4px; }"
+            style_err = "QComboBox { border: 2px solid #ef4444; background-color: #2a0808; color: #fca5a5; font-weight: bold; padding: 2px 4px; }"
+        elif tema_norm == "notte":
+            style_norm = "QComboBox { border: 1px solid #475569; background-color: #1e293b; color: #f8fafc; padding: 2px 4px; }"
+            style_err = "QComboBox { border: 2px solid #ef4444; background-color: #450a0a; color: #fca5a5; font-weight: bold; padding: 2px 4px; }"
+        else:
+            style_norm = "QComboBox { border: 1px solid #cbd5e1; background-color: #ffffff; color: #0f172a; padding: 2px 4px; }"
+            style_err = "QComboBox { border: 2px solid #ef4444; background-color: #fee2e2; color: #991b1b; font-weight: bold; padding: 2px 4px; }"
+
         # Aggiorna lo stile dei combobox (bordo rosso se in conflitto)
         for idx, dict_cb in enumerate(self.combos_campane):
             tab_ha_conflitto = False
             for ruolo, cb in dict_cb.items():
                 pin = formatta_pin_standard(cb.currentText())
                 if pin in conflitti:
-                    cb.setStyleSheet("QComboBox { border: 2px solid #ef4444; background-color: #fee2e2; color: #991b1b; font-weight: bold; }")
+                    cb.setStyleSheet(style_err)
                     tab_ha_conflitto = True
                 else:
-                    cb.setStyleSheet("QComboBox { border: 1px solid #cbd5e1; background-color: #ffffff; color: #0f172a; }")
+                    cb.setStyleSheet(style_norm)
 
             if idx < len(self.widgets_cablaggio):
                 self.widgets_cablaggio[idx].set_conflitto(tab_ha_conflitto)
@@ -543,25 +553,195 @@ class DialogConfigurazioneCablaggio(QDialog):
         for ruolo, cb in self.combo_servizi.items():
             pin = formatta_pin_standard(cb.currentText())
             if pin in conflitti:
-                cb.setStyleSheet("QComboBox { border: 2px solid #ef4444; background-color: #fee2e2; color: #991b1b; font-weight: bold; }")
+                cb.setStyleSheet(style_err)
             else:
-                cb.setStyleSheet("QComboBox { border: 1px solid #cbd5e1; background-color: #ffffff; color: #0f172a; }")
+                cb.setStyleSheet(style_norm)
 
         # Banner di stato
         if n_conflitti > 0:
             self.lbl_stato_conflitti.setText(f"⚠️ {n_conflitti} CONFLITTO/I RILEVATI!")
-            self.lbl_stato_conflitti.setStyleSheet(
-                "background-color: #fee2e2; color: #b91c1c; font-weight: bold; "
-                "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #f87171;"
-            )
+            if tema_norm == "scuro":
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #2a0808; color: #fca5a5; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #ef4444;"
+                )
+            elif tema_norm == "notte":
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #450a0a; color: #f87171; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #ef4444;"
+                )
+            else:
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #fee2e2; color: #b91c1c; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #f87171;"
+                )
         else:
             self.lbl_stato_conflitti.setText("✅ Nessun conflitto rilevato — Tutti i pin sono univoci")
-            self.lbl_stato_conflitti.setStyleSheet(
-                "background-color: #ecfdf5; color: #047857; font-weight: bold; "
-                "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #a7f3d0;"
-            )
+            if tema_norm == "scuro":
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #052e16; color: #4ade80; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #16a34a;"
+                )
+            elif tema_norm == "notte":
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #064e3b; color: #6ee7b7; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #059669;"
+                )
+            else:
+                self.lbl_stato_conflitti.setStyleSheet(
+                    "background-color: #ecfdf5; color: #047857; font-weight: bold; "
+                    "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #a7f3d0;"
+                )
 
         self.lbl_conteggio_pin.setText(f"Pin utilizzati: <b>{n_usati}</b> / 70 disponibili su Arduino Mega")
+
+    def imposta_tema(self, tema=None):
+        """Aggiorna lo stile del dialog di configurazione cablaggio in base al tema chiaro, notte o scuro."""
+        t = str(tema).strip().lower() if tema else config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
+        col_tit = "#ffffff" if tema_norm == "scuro" else ("#f8fafc" if tema_norm == "notte" else "#0f172a")
+        col_sub = "#a3a3a3" if tema_norm == "scuro" else ("#94a3b8" if tema_norm == "notte" else "#475569")
+        bg_scroll = "#000000" if tema_norm == "scuro" else ("#0f172a" if tema_norm == "notte" else "#f8fafc")
+
+        if hasattr(self, 'lbl_titolo_scheda'):
+            self.lbl_titolo_scheda.setStyleSheet(f"font-size: 9.5pt; color: {col_tit};")
+        if hasattr(self, 'lbl_titolo_conf'):
+            self.lbl_titolo_conf.setStyleSheet(f"font-size: 11pt; color: {col_tit};")
+        if hasattr(self, 'lbl_info'):
+            self.lbl_info.setStyleSheet(f"color: {col_sub}; font-size: 8.5pt;")
+
+        if hasattr(self, 'box_legenda'):
+            if tema_norm == "scuro":
+                self.box_legenda.setStyleSheet("background-color: #141414; border: 1px solid #2e2e2e; border-radius: 6px; padding: 2px;")
+            elif tema_norm == "notte":
+                self.box_legenda.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 2px;")
+            else:
+                self.box_legenda.setStyleSheet("background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px;")
+
+        if hasattr(self, 'lbl_leg_grigio'):
+            self.lbl_leg_grigio.setStyleSheet(f"color: {col_sub}; font-size: 8pt;")
+        if hasattr(self, 'lbl_conteggio_pin'):
+            col_cnt = "#ffffff" if tema_norm == "scuro" else ("#f8fafc" if tema_norm == "notte" else "#334155")
+            self.lbl_conteggio_pin.setStyleSheet(f"color: {col_cnt}; font-size: 8.5pt; font-weight: bold;")
+
+        if hasattr(self, 'box_servizi'):
+            if tema_norm == "scuro":
+                self.box_servizi.setStyleSheet("background-color: #141414; border: 1px solid #2e2e2e; border-radius: 6px;")
+            elif tema_norm == "notte":
+                self.box_servizi.setStyleSheet("background-color: #1e293b; border: 1px solid #334155; border-radius: 6px;")
+            else:
+                self.box_servizi.setStyleSheet("background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px;")
+
+        if hasattr(self, 'lbl_titolo_serv'):
+            self.lbl_titolo_serv.setStyleSheet(f"font-size: 8.5pt; color: {col_tit};")
+
+        if hasattr(self, 'scroll_campane'):
+            self.scroll_campane.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
+        if hasattr(self, 'campane_container'):
+            self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
+
+        if hasattr(self, 'btn_default'):
+            if tema_norm == "scuro":
+                self.btn_default.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #444444;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #383838;
+                    }
+                """)
+            elif tema_norm == "notte":
+                self.btn_default.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #f8fafc;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #475569;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #475569;
+                    }
+                """)
+            else:
+                self.btn_default.setStyleSheet("""
+                    QPushButton {
+                        background-color: #f1f5f9;
+                        color: #334155;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #e2e8f0;
+                    }
+                """)
+
+        if hasattr(self, 'btn_annulla'):
+            if tema_norm == "scuro":
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1f1f1f;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #383838;
+                        border-radius: 4px;
+                        padding: 4px 14px;
+                    }
+                    QPushButton:hover {
+                        background-color: #303030;
+                    }
+                """)
+            elif tema_norm == "notte":
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #f8fafc;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                        padding: 4px 14px;
+                    }
+                    QPushButton:hover {
+                        background-color: #475569;
+                    }
+                """)
+            else:
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #e2e8f0;
+                        color: #1e293b;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                        padding: 4px 14px;
+                    }
+                    QPushButton:hover {
+                        background-color: #cbd5e1;
+                    }
+                """)
+
+        if hasattr(self, 'widgets_cablaggio'):
+            for w in self.widgets_cablaggio:
+                if hasattr(w, 'imposta_tema'):
+                    w.imposta_tema(tema_norm)
 
     def ripristina_default(self):
         """Ripristina i pin predefiniti per tutte le campane."""

@@ -183,64 +183,25 @@ class DialogPlayerRegistrazione(QDialog):
 
     def _inizializza_ui(self):
         """Costruisce i componenti dell'interfaccia utente in stile coerente con il tema."""
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        bg_col = "#1e293b" if is_scuro else "#ffffff"
-        fg_col = "#f8fafc" if is_scuro else "#0f172a"
-        border_col = "#334155" if is_scuro else "#cbd5e1"
-
-        self.setStyleSheet(f"""
-            QDialog {{
-                background-color: {bg_col};
-                color: {fg_col};
-            }}
-            QLabel {{
-                color: {fg_col};
-            }}
-            QProgressBar {{
-                border: 1px solid {border_col};
-                border-radius: 4px;
-                text-align: center;
-                background-color: {'#0f172a' if is_scuro else '#f1f5f9'};
-                color: {fg_col};
-                height: 18px;
-                font-weight: bold;
-                font-size: 8pt;
-            }}
-            QProgressBar::chunk {{
-                background-color: #2563eb;
-                border-radius: 3px;
-            }}
-        """)
-
         layout_master = QVBoxLayout(self)
         layout_master.setContentsMargins(18, 16, 18, 16)
         layout_master.setSpacing(12)
 
         # 1. Riquadro Intestazione con info file
-        frame_header = QFrame()
-        frame_header.setStyleSheet(f"""
-            QFrame {{
-                background-color: {'#0f172a' if is_scuro else '#f8fafc'};
-                border: 1px solid {border_col};
-                border-radius: 6px;
-                padding: 10px;
-            }}
-        """)
-        lay_hdr = QVBoxLayout(frame_header)
+        self.frame_header = QFrame()
+        lay_hdr = QVBoxLayout(self.frame_header)
         lay_hdr.setSpacing(5)
         lay_hdr.setContentsMargins(10, 8, 10, 8)
 
         tipo_str = "📜 File Sequenza Comandi EBells26" if self.is_sequenza else "🎵 Traccia Audio Registrata"
-        col_tipo = "#60a5fa" if is_scuro else "#1d4ed8"
-        lbl_tipo = QLabel(f"<b>{tipo_str}</b>")
-        lbl_tipo.setWordWrap(True)
-        lbl_tipo.setStyleSheet(f"font-size: 10pt; color: {col_tipo}; border: none; background: transparent;")
-        lay_hdr.addWidget(lbl_tipo)
+        self.lbl_tipo = QLabel(f"<b>{tipo_str}</b>")
+        self.lbl_tipo.setWordWrap(True)
+        lay_hdr.addWidget(self.lbl_tipo)
 
-        lbl_nome = QLabel(f"<b>File:</b> {self.nome_file}")
-        lbl_nome.setWordWrap(True)
-        lbl_nome.setStyleSheet("font-size: 9pt; border: none; background: transparent;")
-        lay_hdr.addWidget(lbl_nome)
+        self.lbl_nome = QLabel(f"<b>File:</b> {self.nome_file}")
+        self.lbl_nome.setWordWrap(True)
+        self.lbl_nome.setStyleSheet("font-size: 9pt; border: none; background: transparent;")
+        lay_hdr.addWidget(self.lbl_nome)
 
         minuti_tot = int(self.durata_totale // 60)
         secondi_tot = self.durata_totale % 60
@@ -250,23 +211,21 @@ class DialogPlayerRegistrazione(QDialog):
             num_a = len(self.dati_sequenza.get("eventi_audio", []))
             info_durata += f" &nbsp;|&nbsp; <b>Comandi:</b> {num_c} &nbsp;|&nbsp; <b>Rintocchi:</b> {num_a}"
 
-        lbl_durata = QLabel(info_durata)
-        lbl_durata.setWordWrap(True)
-        lbl_durata.setStyleSheet(f"color: {'#cbd5e1' if is_scuro else '#334155'}; font-size: 8.5pt; border: none; background: transparent;")
-        lay_hdr.addWidget(lbl_durata)
+        self.lbl_durata = QLabel(info_durata)
+        self.lbl_durata.setWordWrap(True)
+        lay_hdr.addWidget(self.lbl_durata)
 
-        lbl_percorso = QLabel(f"<b>Percorso:</b> {self.percorso_file}")
-        lbl_percorso.setWordWrap(True)
-        lbl_percorso.setStyleSheet(f"color: {'#94a3b8' if is_scuro else '#64748b'}; font-size: 8pt; border: none; background: transparent;")
-        lay_hdr.addWidget(lbl_percorso)
+        self.lbl_percorso = QLabel(f"<b>Percorso:</b> {self.percorso_file}")
+        self.lbl_percorso.setWordWrap(True)
+        lay_hdr.addWidget(self.lbl_percorso)
 
-        layout_master.addWidget(frame_header)
+        layout_master.addWidget(self.frame_header)
 
         # 2. Se è una sequenza, mostra tabella con anteprima cronologica degli eventi
         if self.is_sequenza:
-            lbl_anteprima = QLabel("<b>Sequenza temporale dei segnali:</b>")
-            lbl_anteprima.setStyleSheet("font-size: 8.5pt;")
-            layout_master.addWidget(lbl_anteprima)
+            self.lbl_anteprima = QLabel("<b>Sequenza temporale dei segnali:</b>")
+            self.lbl_anteprima.setStyleSheet("font-size: 8.5pt;")
+            layout_master.addWidget(self.lbl_anteprima)
 
             self.tabella_eventi = QTableWidget()
             self.tabella_eventi.setColumnCount(4)
@@ -278,51 +237,6 @@ class DialogPlayerRegistrazione(QDialog):
             self.tabella_eventi.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
             self.tabella_eventi.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
             self.tabella_eventi.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-
-            if is_scuro:
-                self.tabella_eventi.setStyleSheet("""
-                    QTableWidget {
-                        background-color: #0f172a;
-                        color: #f8fafc;
-                        border: 1px solid #334155;
-                        border-radius: 4px;
-                        gridline-color: #1e293b;
-                        font-size: 8.5pt;
-                    }
-                    QHeaderView::section {
-                        background-color: #1e293b;
-                        color: #94a3b8;
-                        font-weight: bold;
-                        border: 1px solid #334155;
-                        padding: 4px;
-                    }
-                    QTableWidget::item:selected {
-                        background-color: #2563eb;
-                        color: #ffffff;
-                    }
-                """)
-            else:
-                self.tabella_eventi.setStyleSheet("""
-                    QTableWidget {
-                        background-color: #ffffff;
-                        color: #0f172a;
-                        border: 1px solid #cbd5e1;
-                        border-radius: 4px;
-                        gridline-color: #f1f5f9;
-                        font-size: 8.5pt;
-                    }
-                    QHeaderView::section {
-                        background-color: #f8fafc;
-                        color: #475569;
-                        font-weight: bold;
-                        border: 1px solid #cbd5e1;
-                        padding: 4px;
-                    }
-                    QTableWidget::item:selected {
-                        background-color: #3b82f6;
-                        color: #ffffff;
-                    }
-                """)
 
             self.tabella_eventi.setRowCount(len(self.eventi_unificati))
             nomi_comandi = {
@@ -347,11 +261,6 @@ class DialogPlayerRegistrazione(QDialog):
                 it_tipo.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 it_val = QTableWidgetItem(val_ev)
 
-                if ev["tipo"] == "comando":
-                    it_val.setForeground(QColor("#38bdf8" if is_scuro else "#0284c7"))
-                else:
-                    it_val.setForeground(QColor("#fbbf24" if is_scuro else "#d97706"))
-
                 self.tabella_eventi.setItem(row, 0, it_t)
                 self.tabella_eventi.setItem(row, 1, it_c)
                 self.tabella_eventi.setItem(row, 2, it_tipo)
@@ -370,7 +279,6 @@ class DialogPlayerRegistrazione(QDialog):
         self.lbl_tempo_trascorso = QLabel("00:00.0")
         self.lbl_tempo_trascorso.setStyleSheet("font-weight: bold; font-size: 8.5pt;")
         self.lbl_tempo_totale = QLabel(f"{int(self.durata_totale // 60):02d}:{self.durata_totale % 60:04.1f}")
-        self.lbl_tempo_totale.setStyleSheet("font-weight: bold; font-size: 8.5pt; color: #94a3b8;" if is_scuro else "font-weight: bold; font-size: 8.5pt; color: #64748b;")
 
         lay_labels_t.addWidget(self.lbl_tempo_trascorso)
         lay_labels_t.addStretch()
@@ -462,68 +370,84 @@ class DialogPlayerRegistrazione(QDialog):
         self.btn_velocita.setFixedHeight(32)
         self.btn_velocita.setCheckable(True)
         self.btn_velocita.setChecked(False)
-        self.btn_velocita.setToolTip("Riproduci al doppio della velocità (2x)")
-        self._aggiorna_stile_btn_velocita()
         self.btn_velocita.clicked.connect(self._on_toggle_velocita)
         layout_controlli.addWidget(self.btn_velocita)
 
         layout_controlli.addStretch()
 
-        btn_chiudi = QPushButton("Chiudi")
-        btn_chiudi.setFixedHeight(32)
-        btn_chiudi.setFixedWidth(90)
-        btn_chiudi.setStyleSheet("""
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #0f172a;
-                font-size: 9pt;
-                font-weight: bold;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #cbd5e1;
-            }
-        """ if not is_scuro else """
-            QPushButton {
-                background-color: #334155;
-                color: #f8fafc;
-                font-size: 9pt;
-                font-weight: bold;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #475569;
-            }
-        """)
-        btn_chiudi.clicked.connect(self.accept)
-        layout_controlli.addWidget(btn_chiudi)
+        self.btn_chiudi = QPushButton("Chiudi")
+        self.btn_chiudi.setFixedHeight(32)
+        self.btn_chiudi.setFixedWidth(90)
+        self.btn_chiudi.clicked.connect(self.accept)
+        layout_controlli.addWidget(self.btn_chiudi)
 
         layout_master.addLayout(layout_controlli)
 
-    def _aggiorna_stile_btn_velocita(self):
+        self.imposta_tema()
+
+    def _aggiorna_stile_btn_velocita(self, tema_norm=None):
         """Aggiorna lo stile visivo del pulsante di velocità 2x in base allo stato attivo o non attivo."""
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        if tema_norm is None:
+            t = str(getattr(config, 'TEMA_ATTUALE', 'chiaro')).strip().lower()
+            if t in ('scuro', 'dark', 'nero', 'black'):
+                tema_norm = 'scuro'
+            elif t in ('notte', 'night'):
+                tema_norm = 'notte'
+            else:
+                tema_norm = 'chiaro'
+
         if self.btn_velocita.isChecked():
             self.btn_velocita.setText("⏩ 2x [ATTIVO]")
             self.btn_velocita.setToolTip("Velocità 2x attiva (fai clic per tornare a velocità normale 1x)")
-            self.btn_velocita.setStyleSheet("""
-                QPushButton {
-                    background-color: #d97706;
-                    color: #ffffff;
-                    font-size: 9pt;
-                    font-weight: bold;
-                    border: 1px solid #b45309;
-                    border-radius: 4px;
-                    padding: 4px 12px;
-                }
-                QPushButton:hover {
-                    background-color: #b45309;
-                }
-            """)
+            if tema_norm == "scuro":
+                self.btn_velocita.setStyleSheet("""
+                    QPushButton {
+                        background-color: #d97706;
+                        color: #ffffff;
+                        font-size: 9pt;
+                        font-weight: bold;
+                        border: 1px solid #f59e0b;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #b45309;
+                    }
+                """)
+            else:
+                self.btn_velocita.setStyleSheet("""
+                    QPushButton {
+                        background-color: #d97706;
+                        color: #ffffff;
+                        font-size: 9pt;
+                        font-weight: bold;
+                        border: 1px solid #b45309;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #b45309;
+                    }
+                """)
         else:
             self.btn_velocita.setText("⏩ 2x")
             self.btn_velocita.setToolTip("Riproduci al doppio della velocità (2x)")
-            if is_scuro:
+            if tema_norm == "scuro":
+                self.btn_velocita.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-size: 9pt;
+                        font-weight: bold;
+                        border: 1px solid #383838;
+                        border-radius: 4px;
+                        padding: 4px 12px;
+                    }
+                    QPushButton:hover {
+                        background-color: #333333;
+                    }
+                """)
+            elif tema_norm == "notte":
                 self.btn_velocita.setStyleSheet("""
                     QPushButton {
                         background-color: #334155;
@@ -553,6 +477,195 @@ class DialogPlayerRegistrazione(QDialog):
                         background-color: #cbd5e1;
                     }
                 """)
+
+    def imposta_tema(self, tema=None):
+        """Applica il tema selezionato (chiaro, notte o scuro) all'interfaccia del player."""
+        if tema is None:
+            tema = getattr(config, 'TEMA_ATTUALE', 'chiaro')
+        t = str(tema).strip().lower()
+        if t in ('scuro', 'dark', 'nero', 'black'):
+            tema_norm = 'scuro'
+        elif t in ('notte', 'night'):
+            tema_norm = 'notte'
+        else:
+            tema_norm = 'chiaro'
+
+        if tema_norm == 'scuro':
+            bg_col = "#000000"
+            fg_col = "#ffffff"
+            border_col = "#333333"
+            bar_bg = "#141414"
+            header_bg = "#141414"
+            col_tipo = "#ffffff"
+            col_durata = "#a3a3a3"
+            col_percorso = "#737373"
+            col_t_totale = "#a3a3a3"
+            table_bg = "#000000"
+            table_fg = "#ffffff"
+            table_border = "#333333"
+            table_grid = "#262626"
+            table_hdr_bg = "#141414"
+            table_hdr_fg = "#ffffff"
+            table_hdr_border = "#333333"
+            table_sel_bg = "#333333"
+            table_sel_fg = "#ffffff"
+            col_cmd = "#ffffff"
+            col_audio = "#d4d4d4"
+            btn_chiudi_style = """
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-size: 9pt;
+                    font-weight: bold;
+                    border: 1px solid #383838;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #333333;
+                }
+            """
+        elif tema_norm == 'notte':
+            bg_col = "#1e293b"
+            fg_col = "#f8fafc"
+            border_col = "#334155"
+            bar_bg = "#0f172a"
+            header_bg = "#0f172a"
+            col_tipo = "#60a5fa"
+            col_durata = "#cbd5e1"
+            col_percorso = "#94a3b8"
+            col_t_totale = "#94a3b8"
+            table_bg = "#0f172a"
+            table_fg = "#f8fafc"
+            table_border = "#334155"
+            table_grid = "#1e293b"
+            table_hdr_bg = "#1e293b"
+            table_hdr_fg = "#94a3b8"
+            table_hdr_border = "#334155"
+            table_sel_bg = "#2563eb"
+            table_sel_fg = "#ffffff"
+            col_cmd = "#38bdf8"
+            col_audio = "#fbbf24"
+            btn_chiudi_style = """
+                QPushButton {
+                    background-color: #334155;
+                    color: #f8fafc;
+                    font-size: 9pt;
+                    font-weight: bold;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #475569;
+                }
+            """
+        else:
+            bg_col = "#ffffff"
+            fg_col = "#0f172a"
+            border_col = "#cbd5e1"
+            bar_bg = "#f1f5f9"
+            header_bg = "#f8fafc"
+            col_tipo = "#1d4ed8"
+            col_durata = "#334155"
+            col_percorso = "#64748b"
+            col_t_totale = "#64748b"
+            table_bg = "#ffffff"
+            table_fg = "#0f172a"
+            table_border = "#cbd5e1"
+            table_grid = "#f1f5f9"
+            table_hdr_bg = "#f8fafc"
+            table_hdr_fg = "#475569"
+            table_hdr_border = "#cbd5e1"
+            table_sel_bg = "#3b82f6"
+            table_sel_fg = "#ffffff"
+            col_cmd = "#0284c7"
+            col_audio = "#d97706"
+            btn_chiudi_style = """
+                QPushButton {
+                    background-color: #e2e8f0;
+                    color: #0f172a;
+                    font-size: 9pt;
+                    font-weight: bold;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #cbd5e1;
+                }
+            """
+
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {bg_col};
+                color: {fg_col};
+            }}
+            QLabel {{
+                color: {fg_col};
+            }}
+            QProgressBar {{
+                border: 1px solid {border_col};
+                border-radius: 4px;
+                text-align: center;
+                background-color: {bar_bg};
+                color: {fg_col};
+                height: 18px;
+                font-weight: bold;
+                font-size: 8pt;
+            }}
+            QProgressBar::chunk {{
+                background-color: #2563eb;
+                border-radius: 3px;
+            }}
+        """)
+
+        if hasattr(self, 'frame_header'):
+            self.frame_header.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {header_bg};
+                    border: 1px solid {border_col};
+                    border-radius: 6px;
+                    padding: 10px;
+                }}
+            """)
+        if hasattr(self, 'lbl_tipo'):
+            self.lbl_tipo.setStyleSheet(f"font-size: 10pt; color: {col_tipo}; border: none; background: transparent;")
+        if hasattr(self, 'lbl_durata'):
+            self.lbl_durata.setStyleSheet(f"color: {col_durata}; font-size: 8.5pt; border: none; background: transparent;")
+        if hasattr(self, 'lbl_percorso'):
+            self.lbl_percorso.setStyleSheet(f"color: {col_percorso}; font-size: 8pt; border: none; background: transparent;")
+        if hasattr(self, 'lbl_tempo_totale'):
+            self.lbl_tempo_totale.setStyleSheet(f"font-weight: bold; font-size: 8.5pt; color: {col_t_totale};")
+
+        if hasattr(self, 'tabella_eventi'):
+            self.tabella_eventi.setStyleSheet(f"""
+                QTableWidget {{
+                    background-color: {table_bg};
+                    color: {table_fg};
+                    border: 1px solid {table_border};
+                    border-radius: 4px;
+                    gridline-color: {table_grid};
+                    font-size: 8.5pt;
+                }}
+                QHeaderView::section {{
+                    background-color: {table_hdr_bg};
+                    color: {table_hdr_fg};
+                    font-weight: bold;
+                    border: 1px solid {table_hdr_border};
+                    padding: 4px;
+                }}
+                QTableWidget::item:selected {{
+                    background-color: {table_sel_bg};
+                    color: {table_sel_fg};
+                }}
+            """)
+            for row in range(self.tabella_eventi.rowCount()):
+                it_val = self.tabella_eventi.item(row, 3)
+                if it_val and row < len(self.eventi_unificati):
+                    ev = self.eventi_unificati[row]
+                    it_val.setForeground(QColor(col_cmd if ev["tipo"] == "comando" else col_audio))
+
+        if hasattr(self, 'btn_chiudi'):
+            self.btn_chiudi.setStyleSheet(btn_chiudi_style)
+
+        if hasattr(self, 'btn_velocita'):
+            self._aggiorna_stile_btn_velocita(tema_norm)
 
     def _on_toggle_velocita(self):
         """Gestisce il click sul pulsante ⏩ 2x, applicando il cambio di velocità anche se in esecuzione."""

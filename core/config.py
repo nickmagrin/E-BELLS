@@ -165,7 +165,7 @@ TEMA_DEFAULT = "chiaro"
 TEMA_ATTUALE = "chiaro"
 
 def carica_tema_salvato():
-    """Carica l'impostazione del tema da file JSON, restituendo 'chiaro' o 'scuro'."""
+    """Carica l'impostazione del tema da file JSON, restituendo 'chiaro', 'notte' o 'scuro'."""
     global TEMA_ATTUALE
     f_path = _risolvi_file_config("tema_config.json")
     if os.path.isfile(f_path):
@@ -174,9 +174,15 @@ def carica_tema_salvato():
                 data = json.load(f)
                 if isinstance(data, dict) and "tema" in data:
                     t = str(data["tema"]).strip().lower()
-                    if t in ("chiaro", "scuro"):
+                    if t in ("chiaro", "notte", "scuro"):
                         TEMA_ATTUALE = t
                         return t
+                    elif t == "night":
+                        TEMA_ATTUALE = "notte"
+                        return "notte"
+                    elif t == "dark":
+                        TEMA_ATTUALE = "scuro"
+                        return "scuro"
         except Exception as e:
             print(f"Avviso caricamento tema: {e}")
     TEMA_ATTUALE = TEMA_DEFAULT

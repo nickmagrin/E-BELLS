@@ -180,9 +180,109 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         self.setMinimumWidth(180)
         self.applica_stile_tema(is_scuro)
 
-    def applica_stile_tema(self, is_scuro):
-        """Applica gli stili visivi coerenti con il tema chiaro o scuro."""
-        if is_scuro:
+    def applica_stile_tema(self, tema=None):
+        """Applica gli stili visivi coerenti con il tema chiaro, notte o scuro."""
+        t = str(tema).strip().lower() if tema is not None else config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black", "true"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
+        self.tema = tema_norm
+
+        if tema_norm == "scuro":
+            self.lbl_info.setStyleSheet("color: #a3a3a3; font-size: 8.5pt;")
+            self.btn_toggle_latex.setStyleSheet("""
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    border: 1px solid #525252;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                }
+            """ if self.btn_toggle_latex.isChecked() else """
+                QPushButton {
+                    background-color: #171717;
+                    color: #a3a3a3;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    border: 1px solid #333333;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #262626;
+                }
+            """)
+            self.search_edit.setStyleSheet("""
+                QLineEdit {
+                    border: 1px solid #333333;
+                    border-radius: 4px;
+                    padding: 2px 55px 2px 8px;
+                    font-size: 8.5pt;
+                    background-color: #141414;
+                    color: #ffffff;
+                }
+                QLineEdit:focus {
+                    border-color: #666666;
+                }
+            """)
+            btn_freccia_style = """
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-size: 8pt;
+                    font-weight: bold;
+                    border: 1px solid #404040;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                    color: #ffffff;
+                }
+                QPushButton:disabled {
+                    background-color: #141414;
+                    color: #525252;
+                    border-color: #262626;
+                }
+            """
+            self.browser.setStyleSheet("""
+                QTextBrowser {
+                    background-color: #000000;
+                    color: #f5f5f5;
+                    border: 1px solid #262626;
+                    border-radius: 6px;
+                    padding: 14px;
+                    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+                    line-height: 1.6;
+                }
+            """)
+            self.lbl_zoom_icona.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold;")
+            self.lbl_zoom_valore.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+            self.btn_reset_zoom.setStyleSheet("""
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #444444;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                    border-color: #666666;
+                }
+            """)
+            col_chiaroscuro = "#a3a3a3"
+        elif tema_norm == "notte":
             self.lbl_info.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
             self.btn_toggle_latex.setStyleSheet("""
                 QPushButton {
@@ -246,7 +346,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
             """
             self.browser.setStyleSheet("""
                 QTextBrowser {
-                    background-color: #1e293b;
+                    background-color: #0f172a;
                     color: #f8fafc;
                     border: 1px solid #334155;
                     border-radius: 6px;
@@ -273,6 +373,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
                     border-color: #3b82f6;
                 }
             """)
+            col_chiaroscuro = "#94a3b8"
         else:
             self.lbl_info.setStyleSheet("color: #475569; font-size: 8.5pt;")
             self.btn_toggle_latex.setStyleSheet("""
@@ -362,9 +463,17 @@ class WidgetVisualizzatoreMarkdown(QWidget):
                     border-color: #94a3b8;
                 }
             """)
+            col_chiaroscuro = "#64748b"
 
         self.btn_cerca_prev.setStyleSheet(btn_freccia_style)
         self.btn_cerca_next.setStyleSheet(btn_freccia_style)
+        if hasattr(self, 'lbl_conteggio'):
+            self.lbl_conteggio.setStyleSheet(
+                f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"
+            )
+        self.contenuto_html_formule = converti_markdown_in_html_con_formule(self.contenuto_md_originale, tema=tema_norm)
+        if hasattr(self, 'slider_zoom'):
+            self.on_zoom_cambiato(self.slider_zoom.value())
 
     @staticmethod
     def scala_font_html(html_str, fattore_zoom):
@@ -435,15 +544,11 @@ class WidgetVisualizzatoreMarkdown(QWidget):
 
     def toggle_interpretazione_formule(self):
         """Alterna la visualizzazione tra formule interpretate e codice Markdown grezzo."""
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
         if self.btn_toggle_latex.isChecked():
             self.btn_toggle_latex.setText("📐 Formule: Attive")
         else:
             self.btn_toggle_latex.setText("📐 Formule: Disattivate")
-        self.applica_stile_tema(is_scuro)
-
-        valore_zoom = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
-        self.on_zoom_cambiato(valore_zoom)
+        self.applica_stile_tema(getattr(self, 'tema', config.TEMA_ATTUALE))
 
     def _on_search_text_changed(self, text):
         self._esegui_ricerca(mantieni_indice=False)
@@ -576,7 +681,13 @@ class DialogSceltaPosizionamentoDoc(QDialog):
         self.setFixedSize(480, 290)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowTitleHint | Qt.WindowType.CustomizeWindowHint)
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        t = config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
@@ -584,7 +695,8 @@ class DialogSceltaPosizionamentoDoc(QDialog):
 
         # Intestazione grafica
         lbl_titolo = QLabel(f"<b>📌 Integra '{nome_file}' nella finestra principale</b>")
-        lbl_titolo.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+        col_tit = "#ffffff" if tema_norm == "scuro" else ("#f8fafc" if tema_norm == "notte" else "#0f172a")
+        lbl_titolo.setStyleSheet(f"font-size: 11pt; color: {col_tit};")
         lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(lbl_titolo)
 
@@ -594,40 +706,46 @@ class DialogSceltaPosizionamentoDoc(QDialog):
         )
         lbl_desc.setWordWrap(True)
         lbl_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_desc.setStyleSheet("font-size: 8.5pt; color: #94a3b8;" if is_scuro else "font-size: 8.5pt; color: #475569;")
+        col_desc = "#a3a3a3" if tema_norm == "scuro" else ("#94a3b8" if tema_norm == "notte" else "#475569")
+        lbl_desc.setStyleSheet(f"font-size: 8.5pt; color: {col_desc};")
         layout.addWidget(lbl_desc)
 
         # 1. Pulsante "Metti a fianco"
         self.btn_fianco = QPushButton("◫  Metti a fianco\n(Divide la schermata in 2: campane a sinistra, documento a destra)")
         self.btn_fianco.setMinimumHeight(44)
         self.btn_fianco.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_fianco.setStyleSheet("""
-            QPushButton {
-                background-color: #2563eb;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 9pt;
-                border-radius: 6px;
-                padding: 4px 10px;
-                text-align: center;
-            }
-            QPushButton:hover {
-                background-color: #1d4ed8;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #2563eb;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 9pt;
-                border-radius: 6px;
-                padding: 4px 10px;
-                text-align: center;
-            }
-            QPushButton:hover {
-                background-color: #1d4ed8;
-            }
-        """)
+        if tema_norm == "scuro":
+            self.btn_fianco.setStyleSheet("""
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    border: 1px solid #444444;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    text-align: center;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                    border-color: #666666;
+                }
+            """)
+        else:
+            self.btn_fianco.setStyleSheet("""
+                QPushButton {
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    text-align: center;
+                }
+                QPushButton:hover {
+                    background-color: #1d4ed8;
+                }
+            """)
         self.btn_fianco.clicked.connect(self._seleziona_fianco)
         layout.addWidget(self.btn_fianco)
 
@@ -635,33 +753,38 @@ class DialogSceltaPosizionamentoDoc(QDialog):
         self.btn_scheda = QPushButton("📑  Metti in un'altra scheda\n(Inserisce il documento in una nuova scheda della finestra)")
         self.btn_scheda.setMinimumHeight(44)
         self.btn_scheda.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_scheda.setStyleSheet("""
-            QPushButton {
-                background-color: #0284c7;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 9pt;
-                border-radius: 6px;
-                padding: 4px 10px;
-                text-align: center;
-            }
-            QPushButton:hover {
-                background-color: #0369a1;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #0284c7;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 9pt;
-                border-radius: 6px;
-                padding: 4px 10px;
-                text-align: center;
-            }
-            QPushButton:hover {
-                background-color: #0369a1;
-            }
-        """)
+        if tema_norm == "scuro":
+            self.btn_scheda.setStyleSheet("""
+                QPushButton {
+                    background-color: #1f1f1f;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    border: 1px solid #383838;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    text-align: center;
+                }
+                QPushButton:hover {
+                    background-color: #303030;
+                    border-color: #555555;
+                }
+            """)
+        else:
+            self.btn_scheda.setStyleSheet("""
+                QPushButton {
+                    background-color: #0284c7;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 9pt;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    text-align: center;
+                }
+                QPushButton:hover {
+                    background-color: #0369a1;
+                }
+            """)
         self.btn_scheda.clicked.connect(self._seleziona_scheda)
         layout.addWidget(self.btn_scheda)
 
@@ -669,33 +792,51 @@ class DialogSceltaPosizionamentoDoc(QDialog):
         self.btn_annulla = QPushButton("✕  Annulla (rimane finestra separata)")
         self.btn_annulla.setMinimumHeight(32)
         self.btn_annulla.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_annulla.setStyleSheet("""
-            QPushButton {
-                background-color: #334155;
-                color: #94a3b8;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border: 1px solid #475569;
-                border-radius: 5px;
-            }
-            QPushButton:hover {
-                background-color: #475569;
-                color: #f8fafc;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #f1f5f9;
-                color: #475569;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border: 1px solid #cbd5e1;
-                border-radius: 5px;
-            }
-            QPushButton:hover {
-                background-color: #e2e8f0;
-                color: #0f172a;
-            }
-        """)
+        if tema_norm == "scuro":
+            self.btn_annulla.setStyleSheet("""
+                QPushButton {
+                    background-color: #141414;
+                    color: #a3a3a3;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #2e2e2e;
+                    border-radius: 5px;
+                }
+                QPushButton:hover {
+                    background-color: #262626;
+                    color: #ffffff;
+                }
+            """)
+        elif tema_norm == "notte":
+            self.btn_annulla.setStyleSheet("""
+                QPushButton {
+                    background-color: #334155;
+                    color: #94a3b8;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #475569;
+                    border-radius: 5px;
+                }
+                QPushButton:hover {
+                    background-color: #475569;
+                    color: #f8fafc;
+                }
+            """)
+        else:
+            self.btn_annulla.setStyleSheet("""
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #475569;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 5px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                    color: #0f172a;
+                }
+            """)
         self.btn_annulla.clicked.connect(self._seleziona_annulla)
         layout.addWidget(self.btn_annulla)
 
@@ -752,18 +893,34 @@ class DialogVisualizzaMarkdown(QDialog):
         # Pulsante di chiusura pop-up nel footer del viewer
         self.btn_chiudi = QPushButton("Chiudi")
         self.btn_chiudi.setFixedSize(110, 30)
-        self.btn_chiudi.setStyleSheet("""
-            QPushButton {
-                background-color: #2563eb;
-                color: #ffffff;
-                font-size: 9pt;
-                font-weight: bold;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #1d4ed8;
-            }
-        """)
+        t = config.TEMA_ATTUALE
+        if t in ("scuro", "dark", "nero", "black"):
+            self.btn_chiudi.setStyleSheet("""
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-size: 9pt;
+                    font-weight: bold;
+                    border: 1px solid #444444;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                }
+            """)
+        else:
+            self.btn_chiudi.setStyleSheet("""
+                QPushButton {
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    font-size: 9pt;
+                    font-weight: bold;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #1d4ed8;
+                }
+            """)
         self.btn_chiudi.clicked.connect(self.accept)
         self.viewer.layout_footer.addSpacing(10)
         self.viewer.layout_footer.addWidget(self.btn_chiudi)

@@ -174,7 +174,14 @@ class PannelloParametriCampanaWidget(QFrame):
 
     def imposta_tema(self, tema="chiaro"):
         """Aggiorna lo stile del riquadro parametri e delle sue etichette in base al tema."""
-        self.tema = str(tema).strip().lower() if tema else "chiaro"
+        t = str(tema).strip().lower() if tema else "chiaro"
+        if t in ("notte", "night"):
+            self.tema = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            self.tema = "scuro"
+        else:
+            self.tema = "chiaro"
+
         scala = getattr(self, 'scala', 1.0)
         f_label = max(7.5, round(8.5 * scala, 1))
         f_title = max(9.0, round(11.0 * scala, 1))
@@ -185,6 +192,30 @@ class PannelloParametriCampanaWidget(QFrame):
         pad_badge_h = max(3, int(6 * scala))
 
         if self.tema == "scuro":
+            self.setStyleSheet(f"""
+                QFrame {{
+                    border: 2px solid #2e2e2e;
+                    border-radius: {r_card}px;
+                    background: #141414;
+                }}
+                QLabel {{
+                    color: #ffffff;
+                    font-size: {f_label}pt;
+                }}
+            """)
+            self.lbl_titolo.setStyleSheet(f"font-size: {f_title}pt; color: #ffffff;")
+            self.lbl_freq_header.setStyleSheet(f"""
+                QLabel {{
+                    font-size: {f_freq}pt;
+                    color: #ffffff;
+                    font-weight: bold;
+                    background-color: #262626;
+                    border: 1px solid #444444;
+                    border-radius: {r_badge}px;
+                    padding: {pad_badge_v}px {pad_badge_h}px;
+                }}
+            """)
+        elif self.tema == "notte":
             self.setStyleSheet(f"""
                 QFrame {{
                     border: 2px solid #334155;
@@ -572,6 +603,7 @@ class FinestraPannelloControllo(QDialog):
 
         self._parametri_iniziali = self.ottieni_tutti_parametri()
         self._forza_chiusura = False
+        self.imposta_tema()
 
     def ottieni_tutti_parametri(self):
         """Restituisce la lista dei parametri di tutte le campane attualmente impostati nei controlli."""
@@ -757,9 +789,15 @@ class FinestraPannelloControllo(QDialog):
 
     def imposta_tema(self, tema=None):
         """Aggiorna lo stile del pannello di controllo e dei relativi controlli zoom in base al tema."""
-        tema_norm = "scuro" if (str(tema).strip().lower() == "scuro" if tema else config.TEMA_ATTUALE == "scuro") else "chiaro"
-        is_scuro = (tema_norm == "scuro")
-        bg_scroll = "#0f172a" if is_scuro else "#f8fafc"
+        t = str(tema).strip().lower() if tema else config.TEMA_ATTUALE
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
+        bg_scroll = "#000000" if tema_norm == "scuro" else ("#0f172a" if tema_norm == "notte" else "#f8fafc")
 
         if hasattr(self, 'scroll'):
             self.scroll.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
@@ -767,52 +805,84 @@ class FinestraPannelloControllo(QDialog):
             self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
 
         if hasattr(self, 'lbl_titolo_destro'):
-            self.lbl_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+            col_t = "#ffffff" if tema_norm == "scuro" else ("#f8fafc" if tema_norm == "notte" else "#0f172a")
+            self.lbl_titolo_destro.setStyleSheet(f"font-size: 11pt; color: {col_t};")
         if hasattr(self, 'lbl_desc'):
-            self.lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+            col_d = "#a3a3a3" if tema_norm == "scuro" else ("#94a3b8" if tema_norm == "notte" else "#475569")
+            self.lbl_desc.setStyleSheet(f"color: {col_d}; font-size: 8.5pt;")
         if hasattr(self, 'btn_chiudi'):
-            self.btn_chiudi.setStyleSheet("background-color: #334155; color: #f8fafc; font-weight: bold; font-size: 9pt; border-radius: 5px;" if is_scuro else "background-color: #e2e8f0; color: #1e293b; font-weight: bold; font-size: 9pt; border-radius: 5px;")
+            if tema_norm == "scuro":
+                self.btn_chiudi.setStyleSheet("background-color: #262626; color: #ffffff; font-weight: bold; font-size: 9pt; border: 1px solid #444444; border-radius: 5px;")
+            elif tema_norm == "notte":
+                self.btn_chiudi.setStyleSheet("background-color: #334155; color: #f8fafc; font-weight: bold; font-size: 9pt; border-radius: 5px;")
+            else:
+                self.btn_chiudi.setStyleSheet("background-color: #e2e8f0; color: #1e293b; font-weight: bold; font-size: 9pt; border-radius: 5px;")
 
         if hasattr(self, 'lbl_zoom_icona'):
-            self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
+            col_zi = "#ffffff" if tema_norm == "scuro" else ("#e2e8f0" if tema_norm == "notte" else "#334155")
+            self.lbl_zoom_icona.setStyleSheet(f"color: {col_zi}; font-size: 8.5pt; font-weight: bold;")
         if hasattr(self, 'lbl_zoom_valore'):
-            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;" if is_scuro else "color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+            col_zv = "#ffffff" if tema_norm == "scuro" else ("#93c5fd" if tema_norm == "notte" else "#2563eb")
+            self.lbl_zoom_valore.setStyleSheet(f"color: {col_zv}; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
         if hasattr(self, 'btn_reset_zoom'):
-            self.btn_reset_zoom.setStyleSheet("""
-                QPushButton {
-                    background-color: #334155;
-                    color: #93c5fd;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                    padding: 1px 6px;
-                }
-                QPushButton:hover {
-                    background-color: #2563eb;
-                    color: #ffffff;
-                    border-color: #3b82f6;
-                }
-            """ if is_scuro else """
-                QPushButton {
-                    background-color: #ffffff;
-                    color: #334155;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                    padding: 1px 6px;
-                }
-                QPushButton:hover {
-                    background-color: #e2e8f0;
-                    border-color: #94a3b8;
-                }
-            """)
+            if tema_norm == "scuro":
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #444444;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #383838;
+                        border-color: #666666;
+                    }
+                """)
+            elif tema_norm == "notte":
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #93c5fd;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #475569;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #2563eb;
+                        color: #ffffff;
+                        border-color: #3b82f6;
+                    }
+                """)
+            else:
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #ffffff;
+                        color: #334155;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #e2e8f0;
+                        border-color: #94a3b8;
+                    }
+                """)
 
         if hasattr(self, 'widgets_parametri'):
             for pw in self.widgets_parametri:
                 if hasattr(pw, 'imposta_tema'):
                     pw.imposta_tema(tema_norm)
+
+        if hasattr(self, 'dialog_colori_led') and self.dialog_colori_led is not None and self.dialog_colori_led.isVisible():
+            if hasattr(self.dialog_colori_led, 'imposta_tema'):
+                self.dialog_colori_led.imposta_tema(tema_norm)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

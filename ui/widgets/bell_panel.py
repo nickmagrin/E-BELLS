@@ -225,12 +225,21 @@ class PannelloCampanaWidget(QFrame):
         self.imposta_tema(self.tema)
 
     def imposta_tema(self, tema="chiaro"):
-        """Aggiorna lo stile del riquadro campana, titolo ed etichette in base al tema selezionato."""
-        self.tema = str(tema).strip().lower() if tema else "chiaro"
+        """Aggiorna lo stile del riquadro campana, titolo ed etichette in base al tema selezionato (chiaro, notte, scuro)."""
+        t = str(tema).strip().lower() if tema else "chiaro"
+        if t in ("notte", "night"):
+            self.tema = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            self.tema = "scuro"
+        else:
+            self.tema = "chiaro"
+
         if self.is_selezionata_per_rimozione():
             self.imposta_evidenziazione_rimozione(True)
         else:
             if self.tema == "scuro":
+                self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #2e2e2e; border-radius: 8px; background: #141414; }")
+            elif self.tema == "notte":
                 self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #334155; border-radius: 8px; background: #1e293b; }")
             else:
                 self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #a0a0a0; border-radius: 8px; background: #f8f9fa; }")
@@ -240,6 +249,20 @@ class PannelloCampanaWidget(QFrame):
         font_size_freq = max(7, font_size_titolo - 2)
 
         if self.tema == "scuro":
+            self.lbl_titolo.setStyleSheet(f"font-size: {font_size_titolo}pt; color: #ffffff;")
+            self.lbl_frequenza.setStyleSheet(f"""
+                QLabel {{
+                    font-size: {font_size_freq}pt;
+                    color: #ffffff;
+                    font-weight: bold;
+                    background-color: #262626;
+                    border: 1px solid #444444;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                }}
+            """)
+            self.lbl_info.setStyleSheet(f"font-size: {font_size_info}pt; color: #a3a3a3;")
+        elif self.tema == "notte":
             self.lbl_titolo.setStyleSheet(f"font-size: {font_size_titolo}pt; color: #f8fafc;")
             self.lbl_frequenza.setStyleSheet(f"""
                 QLabel {{
@@ -270,6 +293,23 @@ class PannelloCampanaWidget(QFrame):
 
         if hasattr(self, 'btn_modifica_nome'):
             if self.tema == "scuro":
+                self.btn_modifica_nome.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #444444;
+                        border-radius: 4px;
+                        padding: 0px;
+                    }
+                    QPushButton:hover {
+                        background-color: #383838;
+                        color: #ffffff;
+                        border-color: #666666;
+                    }
+                """)
+            elif self.tema == "notte":
                 self.btn_modifica_nome.setStyleSheet("""
                     QPushButton {
                         background-color: #334155;
@@ -355,10 +395,12 @@ class PannelloCampanaWidget(QFrame):
         """Evidenzia il riquadro della campana in rosso se selezionata per la rimozione."""
         tema = getattr(self, 'tema', config.TEMA_ATTUALE)
         if evidenzia:
-            bg_col = "#450a0a" if tema == "scuro" else "#fef2f2"
+            bg_col = "#260505" if tema == "scuro" else ("#450a0a" if tema == "notte" else "#fef2f2")
             self.setStyleSheet(f"PannelloCampanaWidget#riquadro_campana {{ border: 3px solid #dc2626; border-radius: 8px; background: {bg_col}; }}")
         else:
             if tema == "scuro":
+                self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #2e2e2e; border-radius: 8px; background: #141414; }")
+            elif tema == "notte":
                 self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #334155; border-radius: 8px; background: #1e293b; }")
             else:
                 self.setStyleSheet("PannelloCampanaWidget#riquadro_campana { border: 2px solid #a0a0a0; border-radius: 8px; background: #f8f9fa; }")

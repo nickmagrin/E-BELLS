@@ -189,10 +189,10 @@ class MainWindow(QMainWindow):
         self.azione_estrai_exe = self.menu_impostazioni.addAction("Estrai .exe")
         self.azione_estrai_exe.triggered.connect(self.avvia_estrazione_exe)
 
-        # Sottomenu "Tema" con selezione "Chiaro" o "Scuro"
+        # Sottomenu "Tema" con selezione "Chiaro", "Notte" o "Scuro"
         self.menu_tema = self.menu_impostazioni.addMenu("Tema")
         self.menu_tema.setStyleSheet(self.menu_impostazioni.styleSheet())
-        self.menu_tema.setToolTip("Seleziona il tema visivo dell'applicazione (Chiaro o Scuro)")
+        self.menu_tema.setToolTip("Seleziona il tema visivo dell'applicazione (Chiaro, Notte o Scuro)")
 
         self.gruppo_azioni_tema = QActionGroup(self)
         self.gruppo_azioni_tema.setExclusive(True)
@@ -201,6 +201,11 @@ class MainWindow(QMainWindow):
         self.azione_tema_chiaro.setCheckable(True)
         self.gruppo_azioni_tema.addAction(self.azione_tema_chiaro)
         self.azione_tema_chiaro.triggered.connect(lambda: self.imposta_tema("chiaro"))
+
+        self.azione_tema_notte = self.menu_tema.addAction("Notte")
+        self.azione_tema_notte.setCheckable(True)
+        self.gruppo_azioni_tema.addAction(self.azione_tema_notte)
+        self.azione_tema_notte.triggered.connect(lambda: self.imposta_tema("notte"))
 
         self.azione_tema_scuro = self.menu_tema.addAction("Scuro")
         self.azione_tema_scuro.setCheckable(True)
@@ -808,14 +813,23 @@ class MainWindow(QMainWindow):
         return None
 
     def imposta_tema(self, tema="chiaro", salva_su_file=True):
-        """Imposta il tema 'chiaro' o 'scuro' per l'intera interfaccia grafica."""
-        tema_norm = "scuro" if str(tema).strip().lower() == "scuro" else "chiaro"
+        """Imposta il tema 'chiaro', 'notte' o 'scuro' per l'intera interfaccia grafica."""
+        t = str(tema).strip().lower()
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
         config.TEMA_ATTUALE = tema_norm
         if salva_su_file:
             salva_tema_salvato(tema_norm)
 
         if hasattr(self, 'azione_tema_chiaro'):
             self.azione_tema_chiaro.setChecked(tema_norm == "chiaro")
+        if hasattr(self, 'azione_tema_notte'):
+            self.azione_tema_notte.setChecked(tema_norm == "notte")
         if hasattr(self, 'azione_tema_scuro'):
             self.azione_tema_scuro.setChecked(tema_norm == "scuro")
 
@@ -825,6 +839,45 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, 'btn_impostazioni') and hasattr(self, 'btn_info'):
             if tema_norm == "scuro":
+                stile_btn_top = """
+                    QPushButton {
+                        background-color: #141414;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #333333;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #262626;
+                        border-color: #555555;
+                    }
+                """
+                stile_menu = """
+                    QMenu {
+                        background-color: #141414;
+                        color: #ffffff;
+                        border: 1px solid #2a2a2a;
+                        border-radius: 4px;
+                        padding: 4px;
+                        font-size: 9pt;
+                    }
+                    QMenu::item {
+                        padding: 6px 20px 6px 10px;
+                        border-radius: 3px;
+                    }
+                    QMenu::item:selected {
+                        background-color: #2a2a2a;
+                        color: #ffffff;
+                    }
+                    QMenu::separator {
+                        height: 1px;
+                        background-color: #2a2a2a;
+                        margin: 4px 6px;
+                    }
+                """
+            elif tema_norm == "notte":
                 stile_btn_top = """
                     QPushButton {
                         background-color: #1e293b;
@@ -928,18 +981,29 @@ class MainWindow(QMainWindow):
         self._aggiorna_stato_pulsanti_audio()
 
         if hasattr(self, 'label_titolo_destro'):
-            self.label_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;" if tema_norm == "scuro" else "font-size: 11pt; color: #0f172a;")
+            col_t = "#ffffff" if tema_norm == "scuro" else ("#f8fafc" if tema_norm == "notte" else "#0f172a")
+            self.label_titolo_destro.setStyleSheet(f"font-size: 11pt; color: {col_t};")
 
         if hasattr(self, 'lbl_sgancio_testo'):
-            self.lbl_sgancio_testo.setStyleSheet("color: #e2e8f0;" if tema_norm == "scuro" else "color: #0f172a;")
+            col_sg = "#ffffff" if tema_norm == "scuro" else ("#e2e8f0" if tema_norm == "notte" else "#0f172a")
+            self.lbl_sgancio_testo.setStyleSheet(f"color: {col_sg};")
 
         if hasattr(self, 'scroll') and hasattr(self, 'campane_container'):
-            bg_scroll = "#0f172a" if tema_norm == "scuro" else "#f8fafc"
+            bg_scroll = "#000000" if tema_norm == "scuro" else ("#0f172a" if tema_norm == "notte" else "#f8fafc")
             self.scroll.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
             self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
 
         if hasattr(self, 'frame_rimozione'):
             if tema_norm == "scuro":
+                self.frame_rimozione.setStyleSheet("""
+                    QFrame {
+                        border: 2px dashed #ef4444;
+                        border-radius: 6px;
+                        background-color: #260505;
+                        padding: 4px;
+                    }
+                """)
+            elif tema_norm == "notte":
                 self.frame_rimozione.setStyleSheet("""
                     QFrame {
                         border: 2px dashed #ef4444;
@@ -960,6 +1024,33 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, 'frame_config_provvisoria'):
             if tema_norm == "scuro":
+                self.frame_config_provvisoria.setStyleSheet("""
+                    QFrame {
+                        border: 2px dashed #f59e0b;
+                        border-radius: 6px;
+                        background-color: #221404;
+                        padding: 6px;
+                    }
+                """)
+                if hasattr(self, 'lbl_warning_provvisoria'):
+                    self.lbl_warning_provvisoria.setStyleSheet("color: #fbbf24; font-size: 8.5pt;")
+                if hasattr(self, 'lbl_dettaglio_provvisoria'):
+                    self.lbl_dettaglio_provvisoria.setStyleSheet("color: #fde68a; font-size: 7.5pt;")
+                if hasattr(self, 'btn_ripristina_provvisoria'):
+                    self.btn_ripristina_provvisoria.setStyleSheet("""
+                        QPushButton {
+                            background-color: #262626;
+                            color: #ffffff;
+                            font-weight: bold;
+                            font-size: 8pt;
+                            border: 1px solid #444444;
+                            border-radius: 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #383838;
+                        }
+                    """)
+            elif tema_norm == "notte":
                 self.frame_config_provvisoria.setStyleSheet("""
                     QFrame {
                         border: 2px dashed #f59e0b;
@@ -1016,6 +1107,35 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, 'barra_inferiore'):
             if tema_norm == "scuro":
+                self.barra_inferiore.setStyleSheet("""
+                    QFrame#barra_inferiore {
+                        background-color: #141414;
+                        border: 1px solid #2a2a2a;
+                        border-radius: 6px;
+                    }
+                """)
+                if hasattr(self, 'lbl_zoom_icona'):
+                    self.lbl_zoom_icona.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold;")
+                if hasattr(self, 'lbl_zoom_valore'):
+                    self.lbl_zoom_valore.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+                if hasattr(self, 'btn_reset_zoom'):
+                    self.btn_reset_zoom.setStyleSheet("""
+                        QPushButton {
+                            background-color: #262626;
+                            color: #ffffff;
+                            font-weight: bold;
+                            font-size: 8pt;
+                            border: 1px solid #444444;
+                            border-radius: 4px;
+                            padding: 1px 6px;
+                        }
+                        QPushButton:hover {
+                            background-color: #383838;
+                            color: #ffffff;
+                            border-color: #666666;
+                        }
+                    """)
+            elif tema_norm == "notte":
                 self.barra_inferiore.setStyleSheet("""
                     QFrame#barra_inferiore {
                         background-color: #1e293b;
@@ -1081,7 +1201,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, '_aggiorna_stili_fianco_e_schede'):
             self._aggiorna_stili_fianco_e_schede()
 
-        for attr in ['dialog_pannello_controllo', 'dialog_cablaggio', 'dialog_aggiungi_campana', 'dialog_riordina_campane']:
+        for attr in ['dialog_pannello_controllo', 'dialog_cablaggio', 'dialog_aggiungi_campana', 'dialog_riordina_campane', 'dialog_player']:
             d = getattr(self, attr, None)
             if d and d.isVisible() and hasattr(d, 'imposta_tema'):
                 d.imposta_tema(tema_norm)
@@ -1767,7 +1887,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, 'btn_registra') or not hasattr(self, 'btn_stop_audio') or not hasattr(self, 'btn_play_audio'):
             return
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        tema_attuale = config.TEMA_ATTUALE
         is_rec = getattr(self, 'is_registrazione_audio_attiva', False)
         is_pausa = getattr(self, 'is_registrazione_in_pausa', False)
         is_play = getattr(self, 'is_riproduzione_audio_attiva', False)
@@ -1779,7 +1899,23 @@ class MainWindow(QMainWindow):
                 self.btn_registra.setText("🔴 In pausa...")
             else:
                 self.btn_registra.setText("🔴 Registrando...")
-            if is_scuro:
+            if tema_attuale == "scuro":
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #260505;
+                        color: #fca5a5;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1.5px solid #ef4444;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #450a0a;
+                        border-color: #f87171;
+                    }
+                """)
+            elif tema_attuale == "notte":
                 self.btn_registra.setStyleSheet("""
                     QPushButton {
                         background-color: #450a0a;
@@ -1813,7 +1949,23 @@ class MainWindow(QMainWindow):
                 """)
         else:
             self.btn_registra.setText("🔴 Registra")
-            if is_scuro:
+            if tema_attuale == "scuro":
+                self.btn_registra.setStyleSheet("""
+                    QPushButton {
+                        background-color: #141414;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #333333;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #262626;
+                        border-color: #555555;
+                    }
+                """)
+            elif tema_attuale == "notte":
                 self.btn_registra.setStyleSheet("""
                     QPushButton {
                         background-color: #1e293b;
@@ -1853,7 +2005,22 @@ class MainWindow(QMainWindow):
                 if is_pausa:
                     self.btn_pausa_audio.setText("▶ Riprendi")
                     self.btn_pausa_audio.setToolTip("Riprende la registrazione audio dal punto in cui è stata fermata")
-                    if is_scuro:
+                    if tema_attuale == "scuro":
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #78350f;
+                                color: #ffffff;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1.5px solid #b45309;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #92400e;
+                            }
+                        """)
+                    elif tema_attuale == "notte":
                         self.btn_pausa_audio.setStyleSheet("""
                             QPushButton {
                                 background-color: #b45309;
@@ -1886,7 +2053,24 @@ class MainWindow(QMainWindow):
                 else:
                     self.btn_pausa_audio.setText("⏸ Pausa")
                     self.btn_pausa_audio.setToolTip("Mette in pausa la registrazione audio in corso")
-                    if is_scuro:
+                    if tema_attuale == "scuro":
+                        self.btn_pausa_audio.setStyleSheet("""
+                            QPushButton {
+                                background-color: #141414;
+                                color: #ffffff;
+                                font-weight: bold;
+                                font-size: 8.5pt;
+                                border: 1px solid #333333;
+                                border-radius: 4px;
+                                padding: 2px 10px;
+                            }
+                            QPushButton:hover {
+                                background-color: #262626;
+                                border-color: #f59e0b;
+                                color: #fbbf24;
+                            }
+                        """)
+                    elif tema_attuale == "notte":
                         self.btn_pausa_audio.setStyleSheet("""
                             QPushButton {
                                 background-color: #1e293b;
@@ -1924,7 +2108,19 @@ class MainWindow(QMainWindow):
                 self.btn_pausa_audio.setEnabled(False)
                 self.btn_pausa_audio.setText("⏸ Pausa")
                 self.btn_pausa_audio.setToolTip("Mette in pausa o riprende la registrazione audio")
-                if is_scuro:
+                if tema_attuale == "scuro":
+                    self.btn_pausa_audio.setStyleSheet("""
+                        QPushButton {
+                            background-color: #141414;
+                            color: #555555;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #262626;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+                elif tema_attuale == "notte":
                     self.btn_pausa_audio.setStyleSheet("""
                         QPushButton {
                             background-color: #1e293b;
@@ -1950,7 +2146,24 @@ class MainWindow(QMainWindow):
                     """)
 
         # 3. Pulsante Stop (quadratino rosso)
-        if is_scuro:
+        if tema_attuale == "scuro":
+            self.btn_stop_audio.setStyleSheet("""
+                QPushButton {
+                    background-color: #141414;
+                    color: #ef4444;
+                    font-weight: bold;
+                    font-size: 11pt;
+                    border: 1px solid #333333;
+                    border-radius: 4px;
+                    padding: 0px;
+                }
+                QPushButton:hover {
+                    background-color: #262626;
+                    border-color: #ef4444;
+                    color: #f87171;
+                }
+            """)
+        elif tema_attuale == "notte":
             self.btn_stop_audio.setStyleSheet("""
                 QPushButton {
                     background-color: #1e293b;
@@ -1988,7 +2201,7 @@ class MainWindow(QMainWindow):
         # 3. Pulsante Play (freccia verde con etichetta Play)
         if is_play:
             self.btn_play_audio.setText("▶ In riproduzione...")
-            if is_scuro:
+            if tema_attuale in ("scuro", "notte"):
                 self.btn_play_audio.setStyleSheet("""
                     QPushButton {
                         background-color: #052e16;
@@ -2020,7 +2233,24 @@ class MainWindow(QMainWindow):
                 """)
         else:
             self.btn_play_audio.setText("▶ Play")
-            if is_scuro:
+            if tema_attuale == "scuro":
+                self.btn_play_audio.setStyleSheet("""
+                    QPushButton {
+                        background-color: #141414;
+                        color: #4ade80;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #333333;
+                        border-radius: 4px;
+                        padding: 2px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #262626;
+                        border-color: #22c55e;
+                        color: #86efac;
+                    }
+                """)
+            elif tema_attuale == "notte":
                 self.btn_play_audio.setStyleSheet("""
                     QPushButton {
                         background-color: #1e293b;
@@ -2062,7 +2292,19 @@ class MainWindow(QMainWindow):
 
             if not salva_abilitato:
                 # Aspetto inattivo e sbiadito
-                if is_scuro:
+                if tema_attuale == "scuro":
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #000000;
+                            color: #555555;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #262626;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                    """)
+                elif tema_attuale == "notte":
                     self.btn_salva.setStyleSheet("""
                         QPushButton {
                             background-color: #0f172a;
@@ -2088,7 +2330,23 @@ class MainWindow(QMainWindow):
                     """)
             else:
                 # Aspetto attivo e nitido
-                if is_scuro:
+                if tema_attuale == "scuro":
+                    self.btn_salva.setStyleSheet("""
+                        QPushButton {
+                            background-color: #141414;
+                            color: #ffffff;
+                            font-weight: bold;
+                            font-size: 8.5pt;
+                            border: 1px solid #333333;
+                            border-radius: 4px;
+                            padding: 2px 10px;
+                        }
+                        QPushButton:hover {
+                            background-color: #262626;
+                            border-color: #555555;
+                        }
+                    """)
+                elif tema_attuale == "notte":
                     self.btn_salva.setStyleSheet("""
                         QPushButton {
                             background-color: #1e293b;
@@ -2128,7 +2386,24 @@ class MainWindow(QMainWindow):
             if is_muto:
                 self.btn_muto.setText("🎵 ✕")
                 self.btn_muto.setToolTip("Suono disattivato (Muto) — Clicca per riattivare il suono")
-                if is_scuro:
+                if tema_attuale == "scuro":
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #260505;
+                            color: #f87171;
+                            font-weight: bold;
+                            font-size: 9pt;
+                            border: 1.5px solid #ef4444;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #450a0a;
+                            border-color: #fca5a5;
+                            color: #ffffff;
+                        }
+                    """)
+                elif tema_attuale == "notte":
                     self.btn_muto.setStyleSheet("""
                         QPushButton {
                             background-color: #450a0a;
@@ -2164,7 +2439,24 @@ class MainWindow(QMainWindow):
             else:
                 self.btn_muto.setText("🎵")
                 self.btn_muto.setToolTip("Disattiva audio durante l'esecuzione (Muto)")
-                if is_scuro:
+                if tema_attuale == "scuro":
+                    self.btn_muto.setStyleSheet("""
+                        QPushButton {
+                            background-color: #141414;
+                            color: #ffffff;
+                            font-weight: bold;
+                            font-size: 10.5pt;
+                            border: 1px solid #333333;
+                            border-radius: 4px;
+                            padding: 0px 4px;
+                        }
+                        QPushButton:hover {
+                            background-color: #262626;
+                            border-color: #666666;
+                            color: #ffffff;
+                        }
+                    """)
+                elif tema_attuale == "notte":
                     self.btn_muto.setStyleSheet("""
                         QPushButton {
                             background-color: #1e293b;
@@ -2776,8 +3068,9 @@ class MainWindow(QMainWindow):
         lay_h.setContentsMargins(8, 2, 8, 2)
         lay_h.setSpacing(6)
 
+        col_t = "#ffffff" if config.TEMA_ATTUALE == "scuro" else ("#f8fafc" if config.TEMA_ATTUALE == "notte" else "#0f172a")
         lbl_t = QLabel(f"📄 <b>{titolo}</b> ({nome_file})")
-        lbl_t.setStyleSheet("font-size: 9pt; font-weight: bold; color: #f8fafc;" if is_scuro else "font-size: 9pt; font-weight: bold; color: #0f172a;")
+        lbl_t.setStyleSheet(f"font-size: 9pt; font-weight: bold; color: {col_t};")
         lay_h.addWidget(lbl_t)
         lay_h.addStretch()
 
@@ -2856,28 +3149,43 @@ class MainWindow(QMainWindow):
 
     def _disattiva_pulsanti_campanile_per_scheda_esterna(self):
         """Disattiva i pulsanti operativi del campanile quando non si è nella scheda Campanile."""
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
-        stile_disabilitato = """
-            QPushButton {
-                background-color: #0f172a;
-                color: #475569;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border: 1px solid #334155;
-                border-radius: 4px;
-                padding: 2px 10px;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #f8fafc;
-                color: #94a3b8;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border: 1px solid #e2e8f0;
-                border-radius: 4px;
-                padding: 2px 10px;
-            }
-        """
+        tema_attuale = config.TEMA_ATTUALE
+        if tema_attuale == "scuro":
+            stile_disabilitato = """
+                QPushButton {
+                    background-color: #000000;
+                    color: #555555;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #222222;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+            """
+        elif tema_attuale == "notte":
+            stile_disabilitato = """
+                QPushButton {
+                    background-color: #0f172a;
+                    color: #475569;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #334155;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+            """
+        else:
+            stile_disabilitato = """
+                QPushButton {
+                    background-color: #f8fafc;
+                    color: #94a3b8;
+                    font-weight: bold;
+                    font-size: 8.5pt;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 4px;
+                    padding: 2px 10px;
+                }
+            """
         for attr in ['btn_registra', 'btn_pausa_audio', 'btn_stop_audio', 'btn_play_audio', 'btn_muto', 'btn_salva']:
             btn = getattr(self, attr, None)
             if btn is not None:
@@ -2885,13 +3193,13 @@ class MainWindow(QMainWindow):
                 btn.setStyleSheet(stile_disabilitato)
 
     def _aggiorna_stili_fianco_e_schede(self):
-        """Aggiorna lo stile del pannello affiancato e del QTabWidget per tema chiaro/scuro."""
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        """Aggiorna lo stile del pannello affiancato e del QTabWidget per tema chiaro/notte/scuro."""
+        tema_attuale = config.TEMA_ATTUALE
 
         # Stile QSplitter
         if hasattr(self, 'splitter_campanile'):
-            col_split = "#334155" if is_scuro else "#cbd5e1"
-            col_split_h = "#2563eb"
+            col_split = "#262626" if tema_attuale == "scuro" else ("#334155" if tema_attuale == "notte" else "#cbd5e1")
+            col_split_h = "#555555" if tema_attuale == "scuro" else "#2563eb"
             self.splitter_campanile.setStyleSheet(f"""
                 QSplitter::handle {{
                     background-color: {col_split};
@@ -2904,7 +3212,33 @@ class MainWindow(QMainWindow):
 
         # Stile QTabWidget
         if hasattr(self, 'tabs_principali'):
-            if is_scuro:
+            if tema_attuale == "scuro":
+                self.tabs_principali.setStyleSheet("""
+                    QTabWidget::pane {
+                        border: 1px solid #2a2a2a;
+                        background-color: #000000;
+                        border-radius: 4px;
+                    }
+                    QTabBar::tab {
+                        background-color: #141414;
+                        color: #888888;
+                        padding: 6px 14px;
+                        border-top-left-radius: 5px;
+                        border-top-right-radius: 5px;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        margin-right: 3px;
+                    }
+                    QTabBar::tab:selected {
+                        background-color: #262626;
+                        color: #ffffff;
+                    }
+                    QTabBar::tab:hover:!selected {
+                        background-color: #1f1f1f;
+                        color: #ffffff;
+                    }
+                """)
+            elif tema_attuale == "notte":
                 self.tabs_principali.setStyleSheet("""
                     QTabWidget::pane {
                         border: 1px solid #334155;
@@ -2957,67 +3291,104 @@ class MainWindow(QMainWindow):
                     }
                 """)
 
-        btn_header_style = """
-            QPushButton {
-                background-color: #1e3a5f;
-                color: #93c5fd;
-                font-weight: bold;
-                font-size: 8pt;
-                border: 1px solid #2563eb;
-                border-radius: 4px;
-                padding: 1px 8px;
-            }
-            QPushButton:hover {
-                background-color: #2563eb;
-                color: #ffffff;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #eff6ff;
-                color: #1d4ed8;
-                font-weight: bold;
-                font-size: 8pt;
-                border: 1px solid #bfdbfe;
-                border-radius: 4px;
-                padding: 1px 8px;
-            }
-            QPushButton:hover {
-                background-color: #dbeafe;
-            }
-        """
-
-        btn_close_style = """
-            QPushButton {
-                background-color: #334155;
-                color: #94a3b8;
-                font-weight: bold;
-                font-size: 8pt;
-                border: 1px solid #475569;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #dc2626;
-                color: #ffffff;
-                border-color: #ef4444;
-            }
-        """ if is_scuro else """
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #64748b;
-                font-weight: bold;
-                font-size: 8pt;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #dc2626;
-                color: #ffffff;
-                border-color: #ef4444;
-            }
-        """
-
-        header_bg = "#1e293b" if is_scuro else "#f1f5f9"
-        header_border = "#334155" if is_scuro else "#cbd5e1"
+        if tema_attuale == "scuro":
+            btn_header_style = """
+                QPushButton {
+                    background-color: #262626;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #444444;
+                    border-radius: 4px;
+                    padding: 1px 8px;
+                }
+                QPushButton:hover {
+                    background-color: #383838;
+                    color: #ffffff;
+                }
+            """
+            btn_close_style = """
+                QPushButton {
+                    background-color: #262626;
+                    color: #888888;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #3a3a3a;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #dc2626;
+                    color: #ffffff;
+                    border-color: #ef4444;
+                }
+            """
+            header_bg = "#141414"
+            header_border = "#2a2a2a"
+        elif tema_attuale == "notte":
+            btn_header_style = """
+                QPushButton {
+                    background-color: #1e3a5f;
+                    color: #93c5fd;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #2563eb;
+                    border-radius: 4px;
+                    padding: 1px 8px;
+                }
+                QPushButton:hover {
+                    background-color: #2563eb;
+                    color: #ffffff;
+                }
+            """
+            btn_close_style = """
+                QPushButton {
+                    background-color: #334155;
+                    color: #94a3b8;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #dc2626;
+                    color: #ffffff;
+                    border-color: #ef4444;
+                }
+            """
+            header_bg = "#1e293b"
+            header_border = "#334155"
+        else:
+            btn_header_style = """
+                QPushButton {
+                    background-color: #eff6ff;
+                    color: #1d4ed8;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #bfdbfe;
+                    border-radius: 4px;
+                    padding: 1px 8px;
+                }
+                QPushButton:hover {
+                    background-color: #dbeafe;
+                }
+            """
+            btn_close_style = """
+                QPushButton {
+                    background-color: #e2e8f0;
+                    color: #64748b;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                }
+                QPushButton:hover {
+                    background-color: #dc2626;
+                    color: #ffffff;
+                    border-color: #ef4444;
+                }
+            """
+            header_bg = "#f1f5f9"
+            header_border = "#cbd5e1"
 
         if hasattr(self, 'header_doc_fianco'):
             self.header_doc_fianco.setStyleSheet(f"""
@@ -3027,12 +3398,13 @@ class MainWindow(QMainWindow):
                     border-radius: 5px;
                 }}
             """)
-            self.lbl_titolo_doc_fianco.setStyleSheet("font-weight: bold; font-size: 9pt; color: #f8fafc;" if is_scuro else "font-weight: bold; font-size: 9pt; color: #0f172a;")
+            col_th = "#ffffff" if tema_attuale == "scuro" else ("#f8fafc" if tema_attuale == "notte" else "#0f172a")
+            self.lbl_titolo_doc_fianco.setStyleSheet(f"font-weight: bold; font-size: 9pt; color: {col_th};")
             self.btn_sgancia_doc_fianco.setStyleSheet(btn_header_style)
             self.btn_chiudi_doc_fianco.setStyleSheet(btn_close_style)
 
         if hasattr(self, 'viewer_doc_fianco') and self.viewer_doc_fianco is not None:
-            self.viewer_doc_fianco.applica_stile_tema(is_scuro)
+            self.viewer_doc_fianco.applica_stile_tema(tema_attuale)
 
         if hasattr(self, 'schede_documenti_aperte'):
             for data in self.schede_documenti_aperte.values():
@@ -3043,10 +3415,10 @@ class MainWindow(QMainWindow):
                         border-radius: 5px;
                     }}
                 """)
-                data["lbl_titolo"].setStyleSheet("font-size: 9pt; font-weight: bold; color: #f8fafc;" if is_scuro else "font-size: 9pt; font-weight: bold; color: #0f172a;")
+                data["lbl_titolo"].setStyleSheet(f"font-size: 9pt; font-weight: bold; color: {col_th};")
                 data["btn_sgancia"].setStyleSheet(btn_header_style)
                 data["btn_chiudi"].setStyleSheet(btn_close_style)
-                data["viewer"].applica_stile_tema(is_scuro)
+                data["viewer"].applica_stile_tema(tema_attuale)
 
     def apri_guida(self):
         """Apre il file Guida.md nella finestra pop-up di lettura documentazione o focalizza se già aperto."""
@@ -3258,7 +3630,7 @@ class MainWindow(QMainWindow):
             for k in ("tema", "theme"):
                 if k in dati:
                     val = str(dati[k]).strip().lower()
-                    if val in ("chiaro", "scuro", "light", "dark"):
+                    if val in ("chiaro", "notte", "scuro", "light", "dark", "night", "nero", "black"):
                         return "tema_config", f"Tema: {val.capitalize()}"
 
             # 3. Colori LED
@@ -3279,8 +3651,13 @@ class MainWindow(QMainWindow):
             desc_testo = f"Colori LED caricati da: <b>{nome_file}</b>"
 
         elif tipo == "tema_config":
-            val_tema = dati.get("tema") or dati.get("theme") or "chiaro"
-            val_tema = "scuro" if str(val_tema).strip().lower() in ("scuro", "dark") else "chiaro"
+            val_raw = str(dati.get("tema") or dati.get("theme") or "chiaro").strip().lower()
+            if val_raw in ("notte", "night"):
+                val_tema = "notte"
+            elif val_raw in ("scuro", "dark", "nero", "black"):
+                val_tema = "scuro"
+            else:
+                val_tema = "chiaro"
             self.imposta_tema(val_tema, salva_su_file=False)
             desc_testo = f"Tema {val_tema.capitalize()} caricato da: <b>{nome_file}</b>"
 
@@ -3344,9 +3721,15 @@ class MainWindow(QMainWindow):
                 config.salva_colori_led(dati)
                 msg = f"I colori LED da '{nome_file_orig}' sono stati salvati come predefiniti in config/colori_led.json."
             elif tipo == "tema_config":
-                val_tema = dati.get("tema") or dati.get("theme") or "chiaro"
-                val_tema = "scuro" if str(val_tema).strip().lower() in ("scuro", "dark") else "chiaro"
+                val_raw = str(dati.get("tema") or dati.get("theme") or "chiaro").strip().lower()
+                if val_raw in ("notte", "night"):
+                    val_tema = "notte"
+                elif val_raw in ("scuro", "dark", "nero", "black"):
+                    val_tema = "scuro"
+                else:
+                    val_tema = "chiaro"
                 salva_tema_salvato(val_tema)
+                self.imposta_tema(val_tema, salva_su_file=False)
                 msg = f"Il tema '{val_tema}' da '{nome_file_orig}' è stato salvato come predefinito in config/tema_config.json."
             elif tipo == "parametri_campane":
                 tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]

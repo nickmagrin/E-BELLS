@@ -38,7 +38,7 @@ def main():
             app.setWindowIcon(QIcon(p_icona))
             break
 
-    # Carica il tema persistito ('chiaro' o 'scuro') e applica lo stile globale
+    # Carica il tema persistito ('chiaro', 'notte' o 'scuro') e applica lo stile globale
     tema = carica_tema_salvato()
     app.setStyleSheet(genera_foglio_stile_globale(tema))
 
