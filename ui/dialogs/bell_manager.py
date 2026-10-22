@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QListWidget, QListWidgetItem,
     QAbstractItemView, QGroupBox, QComboBox, QFormLayout,
-    QSlider, QWidget
+    QSlider, QWidget, QGridLayout
 )
 
 from core import config
@@ -1203,14 +1203,15 @@ class DialogAggiungiCampana(QDialog):
     def __init__(self, parent=None, id_nuova_campana=0, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle(f"EBells26 - Aggiungi Campana {id_nuova_campana + 1}")
-        self.resize(590, 600)
+        self.resize(640, 620)
+        self.setMinimumSize(580, 540)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.id_nuova_campana = id_nuova_campana
         self.on_salva_callback = on_salva_callback
 
-        layout_master = QHBoxLayout(self)
-        layout_master.setSpacing(14)
-        layout_master.setContentsMargins(14, 14, 14, 14)
+        layout_principale = QVBoxLayout(self)
+        layout_principale.setContentsMargins(14, 14, 14, 14)
+        layout_principale.setSpacing(10)
 
         # 1. Riquadro a sinistra: una sola campana con la stessa grafica del pannello di controllo
         note_frequenze = [880, 440, 523, 587, 784, 988]
@@ -1226,10 +1227,11 @@ class DialogAggiungiCampana(QDialog):
             "motore": "NEMA 17"
         }
         self.widget_campana = PannelloParametriCampanaWidget(id_nuova_campana, default_params)
-        layout_master.addWidget(self.widget_campana)
 
-        # 2. Riquadro a destra: spiegazione, pin fisici e comandi di salvataggio
-        layout_destro = QVBoxLayout()
+        # 2. Riquadro a destra: spiegazione, selezione motore e pin fisici
+        self.widget_destro = QWidget()
+        layout_destro = QVBoxLayout(self.widget_destro)
+        layout_destro.setContentsMargins(0, 0, 0, 0)
         layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout_destro.setSpacing(8)
 
@@ -1245,13 +1247,13 @@ class DialogAggiungiCampana(QDialog):
             "• <b>CABLAGGIO.md</b>"
         )
         self.lbl_desc.setWordWrap(True)
-        self.lbl_desc.setFixedWidth(230)
+        self.lbl_desc.setFixedWidth(240)
         layout_destro.addWidget(self.lbl_desc)
 
         # Gruppo selezione Tipo Motore Stepper
         self.box_motore = QGroupBox("Tipo Motore")
         layout_mot_box = QVBoxLayout(self.box_motore)
-        layout_mot_box.setContentsMargins(6, 6, 6, 6)
+        layout_mot_box.setContentsMargins(8, 8, 8, 8)
         layout_mot_box.setSpacing(4)
 
         self.combo_motore = QComboBox()
@@ -1272,71 +1274,138 @@ class DialogAggiungiCampana(QDialog):
         # Gruppo selezione pin fisici Arduino Mega 2560
         self.pins_proposti = ottieni_pin_proposti_campana(id_nuova_campana)
         self.box_pin = QGroupBox("Pin Fisici Arduino Mega")
-        form_pin = QFormLayout(self.box_pin)
-        form_pin.setContentsMargins(6, 6, 6, 6)
-        form_pin.setSpacing(3)
+        lay_pin = QVBoxLayout(self.box_pin)
+        lay_pin.setContentsMargins(8, 8, 8, 8)
+        lay_pin.setSpacing(6)
 
         # Step, Dir, En motore
         layout_mot = QHBoxLayout()
+        layout_mot.setSpacing(4)
+        self.lbl_motore_pin = QLabel("Motore:")
+        self.lbl_motore_pin.setStyleSheet("font-weight: bold;")
         self.edit_step = QLineEdit(self.pins_proposti["step"])
         self.edit_dir = QLineEdit(self.pins_proposti["dir"])
         self.edit_en = QLineEdit(self.pins_proposti["en"])
+        self.edit_step.setToolTip("Pin Arduino Mega per STEP motore")
+        self.edit_dir.setToolTip("Pin Arduino Mega per DIR motore")
+        self.edit_en.setToolTip("Pin Arduino Mega per ENABLE motore")
+
+        layout_mot.addWidget(self.lbl_motore_pin)
         layout_mot.addWidget(QLabel("ST:"))
         layout_mot.addWidget(self.edit_step)
         layout_mot.addWidget(QLabel("DI:"))
         layout_mot.addWidget(self.edit_dir)
         layout_mot.addWidget(QLabel("EN:"))
         layout_mot.addWidget(self.edit_en)
-        form_pin.addRow("Motore:", layout_mot)
+        lay_pin.addLayout(layout_mot)
 
-        # Pulsanti P1-P4
-        layout_btn1 = QHBoxLayout()
+        # Pulsanti P1, P2, P3, P4
+        grid_pulsanti = QGridLayout()
+        grid_pulsanti.setContentsMargins(0, 2, 0, 0)
+        grid_pulsanti.setHorizontalSpacing(6)
+        grid_pulsanti.setVerticalSpacing(4)
+
         self.edit_p1 = QLineEdit(self.pins_proposti["p1"])
         self.edit_p2 = QLineEdit(self.pins_proposti["p2"])
-        layout_btn1.addWidget(QLabel("P1:"))
-        layout_btn1.addWidget(self.edit_p1)
-        layout_btn1.addWidget(QLabel("P2:"))
-        layout_btn1.addWidget(self.edit_p2)
-        form_pin.addRow("P1 / P2:", layout_btn1)
-
-        layout_btn2 = QHBoxLayout()
         self.edit_p3 = QLineEdit(self.pins_proposti["p3"])
         self.edit_p4 = QLineEdit(self.pins_proposti["p4"])
-        layout_btn2.addWidget(QLabel("P3:"))
-        layout_btn2.addWidget(self.edit_p3)
-        layout_btn2.addWidget(QLabel("P4:"))
-        layout_btn2.addWidget(self.edit_p4)
-        form_pin.addRow("P3 / P4:", layout_btn2)
 
+        self.edit_p1.setToolTip("Pin Arduino Mega per pulsante P1")
+        self.edit_p2.setToolTip("Pin Arduino Mega per pulsante P2")
+        self.edit_p3.setToolTip("Pin Arduino Mega per pulsante P3")
+        self.edit_p4.setToolTip("Pin Arduino Mega per pulsante P4")
+
+        self.lbl_p1 = QLabel("P1:")
+        self.lbl_p2 = QLabel("P2:")
+        self.lbl_p3 = QLabel("P3:")
+        self.lbl_p4 = QLabel("P4:")
+
+        grid_pulsanti.addWidget(self.lbl_p1, 0, 0)
+        grid_pulsanti.addWidget(self.edit_p1, 0, 1)
+        grid_pulsanti.addWidget(self.lbl_p2, 0, 2)
+        grid_pulsanti.addWidget(self.edit_p2, 0, 3)
+
+        grid_pulsanti.addWidget(self.lbl_p3, 1, 0)
+        grid_pulsanti.addWidget(self.edit_p3, 1, 1)
+        grid_pulsanti.addWidget(self.lbl_p4, 1, 2)
+        grid_pulsanti.addWidget(self.edit_p4, 1, 3)
+
+        lay_pin.addLayout(grid_pulsanti)
         layout_destro.addWidget(self.box_pin)
+        layout_destro.addStretch(1)
 
-        layout_destro.addSpacing(10)
+        # Area centrale: campana a sinistra (quasi al centro), controlli a destra con proporzioni coerenti
+        layout_centro = QHBoxLayout()
+        layout_centro.setSpacing(18)
+        layout_centro.addStretch(1)
+        layout_centro.addWidget(self.widget_campana, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout_centro.addWidget(self.widget_destro, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout_centro.addStretch(1)
+
+        layout_principale.addLayout(layout_centro, stretch=1)
+
+        # Footer con slider zoom e pulsanti azione (Annulla, Salva)
+        layout_footer = QHBoxLayout()
+        layout_footer.setSpacing(8)
+
+        self.lbl_zoom_icona = QLabel("🔍 Zoom:")
+        self.lbl_zoom_icona.setObjectName("lbl_zoom_icona")
+        self.lbl_zoom_icona.setToolTip("Regola lo zoom della campana e dei parametri (50% - 150%) — Ctrl + Rotella per regolare")
+        layout_footer.addWidget(self.lbl_zoom_icona)
+
+        self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
+        self.slider_zoom.setObjectName("slider_zoom")
+        self.slider_zoom.setRange(50, 150)
+        self.slider_zoom.setValue(100)
+        self.slider_zoom.setFixedWidth(130)
+        self.slider_zoom.setToolTip("Regola lo zoom della campana e dei parametri (50% - 150%) — Ctrl + Rotella per regolare")
+        self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
+        layout_footer.addWidget(self.slider_zoom)
+
+        layout_footer.addSpacing(6)
+
+        self.lbl_zoom_valore = QLabel("100%")
+        self.lbl_zoom_valore.setObjectName("lbl_zoom_valore")
+        self.lbl_zoom_valore.setFixedWidth(46)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout_footer.addWidget(self.lbl_zoom_valore)
+
+        layout_footer.addSpacing(4)
+
+        self.btn_reset_zoom = QPushButton("100%")
+        self.btn_reset_zoom.setObjectName("btn_reset_zoom")
+        self.btn_reset_zoom.setToolTip("Ripristina lo zoom al 100%")
+        self.btn_reset_zoom.setFixedHeight(24)
+        self.btn_reset_zoom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
+        layout_footer.addWidget(self.btn_reset_zoom)
+
+        layout_footer.addStretch(1)
+
+        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla.setFixedSize(90, 34)
+        self.btn_annulla.clicked.connect(self.close)
+        layout_footer.addWidget(self.btn_annulla)
 
         self.btn_salva = QPushButton("💾 Salva ed Aggiungi")
-        self.btn_salva.setMinimumHeight(42)
+        self.btn_salva.setFixedHeight(34)
         self.btn_salva.setStyleSheet("""
             QPushButton {
                 background-color: #16a34a;
                 color: white;
                 font-weight: bold;
-                font-size: 9.5pt;
+                font-size: 9pt;
                 border-radius: 5px;
+                padding: 4px 18px;
             }
             QPushButton:hover {
                 background-color: #15803d;
             }
         """)
         self.btn_salva.clicked.connect(self.salva_campana)
-        layout_destro.addWidget(self.btn_salva)
+        layout_footer.addWidget(self.btn_salva)
 
-        self.btn_annulla = QPushButton("Annulla")
-        self.btn_annulla.setMinimumHeight(34)
-        self.btn_annulla.clicked.connect(self.close)
-        layout_destro.addWidget(self.btn_annulla)
-
-        layout_master.addLayout(layout_destro)
-
-        self.imposta_tema()
+        layout_principale.addLayout(layout_footer)
 
         self._params_iniziali = self.widget_campana.ottieni_parametri()
         self._motore_iniziale = self.combo_motore.currentText()
@@ -1351,6 +1420,368 @@ class DialogAggiungiCampana(QDialog):
             "p4": self.edit_p4.text().strip().upper()
         }
         self._forza_chiusura = False
+        self._ultimo_scala_applicata = None
+
+        self.installEventFilter(self)
+        self.widget_campana.installEventFilter(self)
+        for child in self.widget_campana.findChildren(QWidget):
+            child.installEventFilter(self)
+        self.widget_destro.installEventFilter(self)
+        for child in self.widget_destro.findChildren(QWidget):
+            child.installEventFilter(self)
+
+        self.imposta_tema()
+        self.applica_zoom()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.applica_zoom()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.applica_zoom()
+
+    def wheelEvent(self, event):
+        """Gestisce lo zoom con Ctrl + Rotella del mouse quando l'evento arriva direttamente alla finestra."""
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = 0
+            if hasattr(event, 'angleDelta'):
+                delta = event.angleDelta().y()
+            if delta == 0 and hasattr(event, 'delta'):
+                delta = event.delta()
+            if delta != 0 and hasattr(self, 'slider_zoom'):
+                step = 5 if delta > 0 else -5
+                nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                self.slider_zoom.setValue(nuovo_val)
+                event.accept()
+                return
+        super().wheelEvent(event)
+
+    def eventFilter(self, watched, event):
+        """Intercetta Ctrl + Rotella su qualunque componente interno per regolare lo zoom."""
+        if event.type() == QEvent.Type.Wheel:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                delta = 0
+                if hasattr(event, 'angleDelta'):
+                    delta = event.angleDelta().y()
+                if delta == 0 and hasattr(event, 'delta'):
+                    delta = event.delta()
+                if delta != 0 and hasattr(self, 'slider_zoom'):
+                    step = 5 if delta > 0 else -5
+                    nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                    self.slider_zoom.setValue(nuovo_val)
+                    return True
+        return super().eventFilter(watched, event)
+
+    def on_zoom_cambiato(self, valore):
+        """Regola lo zoom della finestra (campana e riquadro pin)."""
+        if hasattr(self, 'lbl_zoom_valore'):
+            self.lbl_zoom_valore.setText(f"{valore}%")
+        self.applica_zoom()
+
+    def applica_zoom(self):
+        """Applica la scala grafica alla campana, al riquadro pin e al contenitore comandi destro."""
+        t = getattr(self, 'tema', getattr(config, 'TEMA_ATTUALE', 'chiaro'))
+        t = str(t).strip().lower()
+        if t in ("notte", "night"):
+            tema_norm = "notte"
+        elif t in ("scuro", "dark", "nero", "black"):
+            tema_norm = "scuro"
+        else:
+            tema_norm = "chiaro"
+
+        zoom_pct = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
+        fattore_zoom = zoom_pct / 100.0
+
+        is_ampio = self.isMaximized() or self.width() >= 1150
+        fattore_fs = 1.25 if is_ampio else 1.0
+        scala = fattore_zoom * fattore_fs
+
+        if getattr(self, '_ultimo_scala_applicata', None) == (scala, tema_norm):
+            return
+        self._ultimo_scala_applicata = (scala, tema_norm)
+
+        # 1. Scala sulla scheda campana
+        if hasattr(self, 'widget_campana') and hasattr(self.widget_campana, 'imposta_scala'):
+            self.widget_campana.imposta_scala(scala)
+
+        # 2. Dimensioni e proporzioni del widget destro
+        if hasattr(self, 'widget_destro') and self.widget_destro is not None:
+            w_destro = max(240, min(500, int(260 * scala)))
+            self.widget_destro.setFixedWidth(w_destro)
+            if hasattr(self, 'lbl_desc'):
+                self.lbl_desc.setFixedWidth(w_destro - 20)
+
+        # 3. Titolo e descrizione a destra
+        f_titolo = max(11.0, round(13.0 * scala, 1))
+        f_desc = max(7.5, round(8.0 * scala, 1))
+        if hasattr(self, 'lbl_titolo'):
+            col_tit = "#ffffff" if tema_norm == "scuro" else ("#38bdf8" if tema_norm == "notte" else "#1e293b")
+            self.lbl_titolo.setStyleSheet(f"font-size: {f_titolo}pt; font-weight: bold; color: {col_tit}; padding: 4px;")
+        if hasattr(self, 'lbl_desc'):
+            col_desc = "#a3a3a3" if tema_norm == "scuro" else ("#94a3b8" if tema_norm == "notte" else "#475569")
+            self.lbl_desc.setStyleSheet(f"font-size: {f_desc}pt; color: {col_desc}; padding: 2px;")
+
+        # 4. Box motore
+        f_box = max(8.0, round(8.5 * scala, 1))
+        h_combo = max(24, int(28 * scala))
+        f_input = max(8.0, round(8.5 * scala, 1))
+
+        if tema_norm == "scuro":
+            qbox_motore_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #ffffff;
+                    border: 1px solid #333333;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #141414;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #ffffff;
+                }}
+                QComboBox {{
+                    background-color: #000000;
+                    color: #ffffff;
+                    border: 1px solid #383838;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 8px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    min-height: {h_combo}px;
+                }}
+                QComboBox QAbstractItemView {{
+                    background-color: #141414;
+                    color: #ffffff;
+                    selection-background-color: #333333;
+                    selection-color: #ffffff;
+                }}
+                QLineEdit {{
+                    border: 1px solid #383838;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 6px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    color: #ffffff;
+                    background: #000000;
+                    min-height: {h_combo}px;
+                }}
+            """
+        elif tema_norm == "notte":
+            qbox_motore_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #f8fafc;
+                    border: 1px solid #333333;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #1e293b;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }}
+                QComboBox {{
+                    background-color: #0f172a;
+                    color: #f8fafc;
+                    border: 1px solid #475569;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 8px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    min-height: {h_combo}px;
+                }}
+                QComboBox QAbstractItemView {{
+                    background-color: #1e293b;
+                    color: #f8fafc;
+                    selection-background-color: #2563eb;
+                    selection-color: #ffffff;
+                }}
+                QLineEdit {{
+                    border: 1px solid #475569;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 6px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    color: #f8fafc;
+                    background: #0f172a;
+                    min-height: {h_combo}px;
+                }}
+            """
+        else:
+            qbox_motore_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #ffffff;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #2563eb;
+                }}
+                QComboBox {{
+                    background-color: #f8fafc;
+                    color: #0f172a;
+                    border: 1px solid #94a3b8;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 8px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    min-height: {h_combo}px;
+                }}
+                QComboBox QAbstractItemView {{
+                    background-color: #ffffff;
+                    color: #0f172a;
+                    selection-background-color: #2563eb;
+                    selection-color: #ffffff;
+                }}
+                QLineEdit {{
+                    border: 1px solid #94a3b8;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: 3px 6px;
+                    font-weight: bold;
+                    font-size: {f_input}pt;
+                    color: #1e293b;
+                    background: #f8fafc;
+                    min-height: {h_combo}px;
+                }}
+            """
+        if hasattr(self, 'box_motore'):
+            self.box_motore.setStyleSheet(qbox_motore_style)
+
+        # 5. Box Pin Arduino Mega
+        f_lbl_pin = max(7.0, round(7.5 * scala, 1))
+        f_edit_pin = max(7.5, round(8.0 * scala, 1))
+        w_min_pin = max(34, int(38 * scala))
+        w_max_pin = max(44, int(48 * scala))
+        h_pin = max(22, int(24 * scala))
+
+        if tema_norm == "scuro":
+            qbox_pin_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #ffffff;
+                    border: 1px solid #333333;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #141414;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #ffffff;
+                }}
+                QLabel {{
+                    font-size: {f_lbl_pin}pt;
+                    color: #a3a3a3;
+                }}
+                QLineEdit {{
+                    border: 1px solid #383838;
+                    border-radius: 3px;
+                    padding: 1px 3px;
+                    font-weight: bold;
+                    font-size: {f_edit_pin}pt;
+                    color: #ffffff;
+                    background: #000000;
+                    min-width: {w_min_pin}px;
+                    max-width: {w_max_pin}px;
+                    min-height: {h_pin}px;
+                    text-align: center;
+                }}
+            """
+        elif tema_norm == "notte":
+            qbox_pin_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #f8fafc;
+                    border: 1px solid #334155;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #1e293b;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                    color: #93c5fd;
+                }}
+                QLabel {{
+                    font-size: {f_lbl_pin}pt;
+                    color: #cbd5e1;
+                }}
+                QLineEdit {{
+                    border: 1px solid #475569;
+                    border-radius: 3px;
+                    padding: 1px 3px;
+                    font-weight: bold;
+                    font-size: {f_edit_pin}pt;
+                    color: #f8fafc;
+                    background: #0f172a;
+                    min-width: {w_min_pin}px;
+                    max-width: {w_max_pin}px;
+                    min-height: {h_pin}px;
+                    text-align: center;
+                }}
+            """
+        else:
+            qbox_pin_style = f"""
+                QGroupBox {{
+                    font-weight: bold;
+                    font-size: {f_box}pt;
+                    color: #0f172a;
+                    border: 1px solid #cbd5e1;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    margin-top: {max(4, int(6 * scala))}px;
+                    padding-top: {max(6, int(8 * scala))}px;
+                    background: #ffffff;
+                }}
+                QGroupBox::title {{
+                    subcontrol-origin: margin;
+                    left: 8px;
+                    padding: 0 4px;
+                }}
+                QLabel {{
+                    font-size: {f_lbl_pin}pt;
+                    color: #475569;
+                }}
+                QLineEdit {{
+                    border: 1px solid #94a3b8;
+                    border-radius: 3px;
+                    padding: 1px 3px;
+                    font-weight: bold;
+                    font-size: {f_edit_pin}pt;
+                    color: #1e293b;
+                    background: #f8fafc;
+                    min-width: {w_min_pin}px;
+                    max-width: {w_max_pin}px;
+                    min-height: {h_pin}px;
+                    text-align: center;
+                }}
+            """
+        if hasattr(self, 'box_pin'):
+            self.box_pin.setStyleSheet(qbox_pin_style)
 
     def ha_modifiche_non_salvate(self):
         """Verifica se l'utente ha modificato parametri, motore o pin rispetto ai valori proposti."""
@@ -1440,289 +1871,125 @@ class DialogAggiungiCampana(QDialog):
             tema = getattr(config, 'TEMA_ATTUALE', 'chiaro')
         tema = str(tema).lower()
         if tema in ('scuro', 'dark', 'nero', 'black'):
-            tema_norm = 'scuro'
+            self.tema = 'scuro'
         elif tema in ('notte', 'night'):
-            tema_norm = 'notte'
+            self.tema = 'notte'
         else:
-            tema_norm = 'chiaro'
+            self.tema = 'chiaro'
+        tema_norm = self.tema
 
         if hasattr(self, 'widget_campana') and hasattr(self.widget_campana, 'imposta_tema'):
             self.widget_campana.imposta_tema(tema_norm)
 
+        self._ultimo_scala_applicata = None
+        self.applica_zoom()
+
         if tema_norm == 'scuro':
             self.setStyleSheet("background-color: #000000; color: #ffffff;")
-            self.lbl_titolo.setStyleSheet("font-size: 13pt; font-weight: bold; color: #ffffff; padding: 4px;")
-            self.lbl_desc.setStyleSheet("font-size: 8pt; color: #a3a3a3; padding: 2px;")
-            self.box_motore.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #ffffff;
-                    border: 1px solid #333333;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #141414;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #ffffff;
-                }
-                QComboBox {
-                    background-color: #000000;
-                    color: #ffffff;
-                    border: 1px solid #383838;
-                    border-radius: 4px;
-                    padding: 3px 8px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                }
-                QComboBox QAbstractItemView {
-                    background-color: #141414;
-                    color: #ffffff;
-                    selection-background-color: #333333;
-                    selection-color: #ffffff;
-                }
-                QLineEdit {
-                    border: 1px solid #383838;
-                    border-radius: 4px;
-                    padding: 3px 6px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #ffffff;
-                    background: #000000;
-                }
-            """)
-            self.box_pin.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #ffffff;
-                    border: 1px solid #333333;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #141414;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #ffffff;
-                }
-                QLabel {
-                    font-size: 7.5pt;
-                    color: #a3a3a3;
-                }
-                QLineEdit {
-                    border: 1px solid #383838;
-                    border-radius: 3px;
-                    padding: 1px 3px;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    color: #ffffff;
-                    background: #000000;
-                    min-width: 38px;
-                    max-width: 48px;
-                    text-align: center;
-                }
-            """)
-            self.btn_annulla.setStyleSheet("""
-                QPushButton {
-                    background-color: #262626;
-                    color: #ffffff;
-                    font-weight: bold;
-                    font-size: 9pt;
-                    border: 1px solid #383838;
-                    border-radius: 5px;
-                }
-                QPushButton:hover {
-                    background-color: #333333;
-                }
-            """)
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1f1f1f;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border: 1px solid #383838;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #303030;
+                    }
+                """)
+            if hasattr(self, 'lbl_zoom_icona'):
+                self.lbl_zoom_icona.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold;")
+            if hasattr(self, 'lbl_zoom_valore'):
+                self.lbl_zoom_valore.setStyleSheet("color: #ffffff; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+            if hasattr(self, 'btn_reset_zoom'):
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #262626;
+                        color: #ffffff;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #444444;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #383838;
+                        border-color: #666666;
+                    }
+                """)
         elif tema_norm == 'notte':
             self.setStyleSheet("background-color: #0f172a; color: #f8fafc;")
-            self.lbl_titolo.setStyleSheet("font-size: 13pt; font-weight: bold; color: #38bdf8; padding: 4px;")
-            self.lbl_desc.setStyleSheet("font-size: 8pt; color: #94a3b8; padding: 2px;")
-            self.box_motore.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #f8fafc;
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #1e293b;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #93c5fd;
-                }
-                QComboBox {
-                    background-color: #0f172a;
-                    color: #f8fafc;
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                    padding: 3px 8px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                }
-                QComboBox QAbstractItemView {
-                    background-color: #1e293b;
-                    color: #f8fafc;
-                    selection-background-color: #2563eb;
-                    selection-color: #ffffff;
-                }
-                QLineEdit {
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                    padding: 3px 6px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #f8fafc;
-                    background: #0f172a;
-                }
-            """)
-            self.box_pin.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #f8fafc;
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #1e293b;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #93c5fd;
-                }
-                QLabel {
-                    font-size: 7.5pt;
-                    color: #cbd5e1;
-                }
-                QLineEdit {
-                    border: 1px solid #475569;
-                    border-radius: 3px;
-                    padding: 1px 3px;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    color: #f8fafc;
-                    background: #0f172a;
-                    min-width: 38px;
-                    max-width: 48px;
-                    text-align: center;
-                }
-            """)
-            self.btn_annulla.setStyleSheet("""
-                QPushButton {
-                    background-color: #334155;
-                    color: #f8fafc;
-                    font-weight: bold;
-                    font-size: 9pt;
-                    border-radius: 5px;
-                }
-                QPushButton:hover {
-                    background-color: #475569;
-                }
-            """)
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #f8fafc;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #475569;
+                    }
+                """)
+            if hasattr(self, 'lbl_zoom_icona'):
+                self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;")
+            if hasattr(self, 'lbl_zoom_valore'):
+                self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+            if hasattr(self, 'btn_reset_zoom'):
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #334155;
+                        color: #93c5fd;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #475569;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #2563eb;
+                        color: #ffffff;
+                        border-color: #3b82f6;
+                    }
+                """)
         else:
             self.setStyleSheet("background-color: #ffffff; color: #0f172a;")
-            self.lbl_titolo.setStyleSheet("font-size: 13pt; font-weight: bold; color: #1e293b; padding: 4px;")
-            self.lbl_desc.setStyleSheet("font-size: 8pt; color: #475569; padding: 2px;")
-            self.box_motore.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #0f172a;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #ffffff;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #2563eb;
-                }
-                QComboBox {
-                    background-color: #f8fafc;
-                    color: #0f172a;
-                    border: 1px solid #94a3b8;
-                    border-radius: 4px;
-                    padding: 3px 8px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                }
-                QComboBox QAbstractItemView {
-                    background-color: #ffffff;
-                    color: #0f172a;
-                    selection-background-color: #2563eb;
-                    selection-color: #ffffff;
-                }
-                QLineEdit {
-                    border: 1px solid #94a3b8;
-                    border-radius: 4px;
-                    padding: 3px 6px;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #1e293b;
-                    background: #f8fafc;
-                }
-            """)
-            self.box_pin.setStyleSheet("""
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #0f172a;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 8px;
-                    background: #ffffff;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                }
-                QLabel {
-                    font-size: 7.5pt;
-                    color: #475569;
-                }
-                QLineEdit {
-                    border: 1px solid #94a3b8;
-                    border-radius: 3px;
-                    padding: 1px 3px;
-                    font-weight: bold;
-                    font-size: 8pt;
-                    color: #1e293b;
-                    background: #f8fafc;
-                    min-width: 38px;
-                    max-width: 48px;
-                    text-align: center;
-                }
-            """)
-            self.btn_annulla.setStyleSheet("""
-                QPushButton {
-                    background-color: #e2e8f0;
-                    color: #1e293b;
-                    font-weight: bold;
-                    font-size: 9pt;
-                    border-radius: 5px;
-                }
-                QPushButton:hover {
-                    background-color: #cbd5e1;
-                }
-            """)
+            if hasattr(self, 'btn_annulla'):
+                self.btn_annulla.setStyleSheet("""
+                    QPushButton {
+                        background-color: #e2e8f0;
+                        color: #1e293b;
+                        font-weight: bold;
+                        font-size: 8.5pt;
+                        border-radius: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #cbd5e1;
+                    }
+                """)
+            if hasattr(self, 'lbl_zoom_icona'):
+                self.lbl_zoom_icona.setStyleSheet("color: #334155; font-size: 8.5pt; font-weight: bold;")
+            if hasattr(self, 'lbl_zoom_valore'):
+                self.lbl_zoom_valore.setStyleSheet("color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+            if hasattr(self, 'btn_reset_zoom'):
+                self.btn_reset_zoom.setStyleSheet("""
+                    QPushButton {
+                        background-color: #ffffff;
+                        color: #334155;
+                        font-weight: bold;
+                        font-size: 8pt;
+                        border: 1px solid #cbd5e1;
+                        border-radius: 4px;
+                        padding: 1px 6px;
+                    }
+                    QPushButton:hover {
+                        background-color: #e2e8f0;
+                        border-color: #94a3b8;
+                    }
+                """)
+
 
