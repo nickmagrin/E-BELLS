@@ -264,8 +264,8 @@ class DialogRiordinaCampane(QDialog):
     def __init__(self, parent=None, campane_config=None, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle("EBells26 - Riordina Campane")
-        self.resize(780, 660)
-        self.setMinimumSize(700, 580)
+        self.resize(930, 660)
+        self.setMinimumSize(760, 580)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.on_salva_callback = on_salva_callback
 
@@ -1203,8 +1203,8 @@ class DialogAggiungiCampana(QDialog):
     def __init__(self, parent=None, id_nuova_campana=0, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle(f"EBells26 - Aggiungi Campana {id_nuova_campana + 1}")
-        self.resize(640, 620)
-        self.setMinimumSize(580, 540)
+        self.resize(730, 630)
+        self.setMinimumSize(620, 540)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.id_nuova_campana = id_nuova_campana
         self.on_salva_callback = on_salva_callback
