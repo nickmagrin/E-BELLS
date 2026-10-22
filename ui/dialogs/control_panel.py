@@ -1,7 +1,8 @@
 import math
 from PyQt6.QtWidgets import (
     QDialog, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-    QScrollArea, QMessageBox, QFormLayout, QSpinBox, QDoubleSpinBox, QComboBox
+    QScrollArea, QMessageBox, QFormLayout, QSpinBox, QDoubleSpinBox, QComboBox,
+    QSlider
 )
 from PyQt6.QtCore import Qt, QEvent
 from core import config
@@ -15,6 +16,7 @@ class PannelloParametriCampanaWidget(QFrame):
         super().__init__()
         self.id_campana = id_campana
         self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.scala = 1.0
         self.setMinimumWidth(235)
         self.setMaximumWidth(285)
         self.setMaximumHeight(470)
@@ -22,6 +24,7 @@ class PannelloParametriCampanaWidget(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(6)
+        self.main_layout = layout
 
         self.nome_campana = params.get("nome", f"Campana {id_campana + 1}")
         self.motore = params.get("motore", "NEMA 17")
@@ -44,6 +47,7 @@ class PannelloParametriCampanaWidget(QFrame):
         form.setSpacing(6)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        self.layout_form = form
 
         # 1. Rintocchi Salita
         self.spin_rintocchi_salita = QSpinBox()
@@ -116,58 +120,117 @@ class PannelloParametriCampanaWidget(QFrame):
         self.combo_riduzione.currentIndexChanged.connect(lambda: self.verifica_rintocchi_calata(mostra_popup=True))
         self._aggiorna_tooltip_calata()
         self._aggiorna_anteprima(self.spin_angolo_distesa.value())
-        self.imposta_tema(config.TEMA_ATTUALE)
+        self.imposta_scala(1.0)
+
+    def imposta_scala(self, scala=1.0):
+        """Applica la scala grafica alle dimensioni, ai font e ai controlli del riquadro."""
+        self.scala = float(scala)
+        min_w = max(170, int(235 * self.scala))
+        max_w = max(200, int(285 * self.scala))
+        min_h = max(350, int(430 * self.scala))
+        max_h = max(420, int(560 * self.scala))
+        self.setMinimumWidth(min_w)
+        self.setMaximumWidth(max_w)
+        self.setMinimumHeight(min_h)
+        self.setMaximumHeight(max_h)
+
+        if hasattr(self, 'widget_grafico'):
+            dim_min = max(50, int(75 * self.scala))
+            dim_max = max(70, int(105 * self.scala))
+            self.widget_grafico.setMinimumSize(dim_min, dim_min)
+            self.widget_grafico.setMaximumSize(dim_max, dim_max)
+            self.widget_grafico.update()
+
+        h_input = max(22, int(26 * self.scala))
+        f_input = max(8.0, round(9.0 * self.scala, 1))
+        controlli = [
+            getattr(self, 'spin_rintocchi_salita', None),
+            getattr(self, 'spin_angolo_distesa', None),
+            getattr(self, 'spin_rintocchi_calata', None),
+            getattr(self, 'spin_angolo_bicchiere', None),
+            getattr(self, 'spin_periodo_t', None),
+            getattr(self, 'combo_riduzione', None),
+            getattr(self, 'spin_frequenza', None)
+        ]
+        for c in controlli:
+            if c:
+                c.setFixedHeight(h_input)
+                f = c.font()
+                f.setPointSizeF(f_input)
+                c.setFont(f)
+
+        if hasattr(self, 'layout_form') and self.layout_form:
+            self.layout_form.setSpacing(max(3, int(6 * self.scala)))
+            m = max(2, int(4 * self.scala))
+            self.layout_form.setContentsMargins(m, m, m, m)
+
+        if hasattr(self, 'main_layout') and self.main_layout:
+            m_h = max(6, int(10 * self.scala))
+            m_v = max(4, int(8 * self.scala))
+            self.main_layout.setContentsMargins(m_h, m_v, m_h, m_v)
+            self.main_layout.setSpacing(max(3, int(6 * self.scala)))
+
+        self.imposta_tema(getattr(self, 'tema', config.TEMA_ATTUALE))
 
     def imposta_tema(self, tema="chiaro"):
         """Aggiorna lo stile del riquadro parametri e delle sue etichette in base al tema."""
         self.tema = str(tema).strip().lower() if tema else "chiaro"
+        scala = getattr(self, 'scala', 1.0)
+        f_label = max(7.5, round(8.5 * scala, 1))
+        f_title = max(9.0, round(11.0 * scala, 1))
+        f_freq = max(7.0, round(8.0 * scala, 1))
+        r_card = max(5, int(8 * scala))
+        r_badge = max(3, int(4 * scala))
+        pad_badge_v = max(1, int(1 * scala))
+        pad_badge_h = max(3, int(6 * scala))
+
         if self.tema == "scuro":
-            self.setStyleSheet("""
-                QFrame {
+            self.setStyleSheet(f"""
+                QFrame {{
                     border: 2px solid #334155;
-                    border-radius: 8px;
+                    border-radius: {r_card}px;
                     background: #1e293b;
-                }
-                QLabel {
+                }}
+                QLabel {{
                     color: #f8fafc;
-                    font-size: 8.5pt;
-                }
+                    font-size: {f_label}pt;
+                }}
             """)
-            self.lbl_titolo.setStyleSheet("font-size: 11pt; color: #f8fafc;")
-            self.lbl_freq_header.setStyleSheet("""
-                QLabel {
-                    font-size: 8pt;
+            self.lbl_titolo.setStyleSheet(f"font-size: {f_title}pt; color: #f8fafc;")
+            self.lbl_freq_header.setStyleSheet(f"""
+                QLabel {{
+                    font-size: {f_freq}pt;
                     color: #93c5fd;
                     font-weight: bold;
                     background-color: #1e3a5f;
                     border: 1px solid #2563eb;
-                    border-radius: 4px;
-                    padding: 1px 6px;
-                }
+                    border-radius: {r_badge}px;
+                    padding: {pad_badge_v}px {pad_badge_h}px;
+                }}
             """)
         else:
-            self.setStyleSheet("""
-                QFrame {
+            self.setStyleSheet(f"""
+                QFrame {{
                     border: 2px solid #a0a0a0;
-                    border-radius: 8px;
+                    border-radius: {r_card}px;
                     background: #f8f9fa;
-                }
-                QLabel {
+                }}
+                QLabel {{
                     color: #1e293b;
-                    font-size: 8.5pt;
-                }
+                    font-size: {f_label}pt;
+                }}
             """)
-            self.lbl_titolo.setStyleSheet("font-size: 11pt; color: #0f172a;")
-            self.lbl_freq_header.setStyleSheet("""
-                QLabel {
-                    font-size: 8pt;
+            self.lbl_titolo.setStyleSheet(f"font-size: {f_title}pt; color: #0f172a;")
+            self.lbl_freq_header.setStyleSheet(f"""
+                QLabel {{
+                    font-size: {f_freq}pt;
                     color: #2563eb;
                     font-weight: bold;
                     background-color: #eff6ff;
                     border: 1px solid #bfdbfe;
-                    border-radius: 4px;
-                    padding: 1px 6px;
-                }
+                    border-radius: {r_badge}px;
+                    padding: {pad_badge_v}px {pad_badge_h}px;
+                }}
             """)
         if hasattr(self, 'widget_grafico'):
             self.widget_grafico.update()
@@ -329,14 +392,96 @@ class FinestraPannelloControllo(QDialog):
         self.campane_container = QWidget()
         self.campane_container.setLayout(self.campane_box_layout)
         
-        scroll = QScrollArea()
-        scroll.setWidget(self.campane_container)
-        scroll.setWidgetResizable(True)
-        scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.scroll = QScrollArea()
+        self.scroll.setWidget(self.campane_container)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
         bg_scroll = "#0f172a" if config.TEMA_ATTUALE == "scuro" else "#f8fafc"
-        scroll.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
+        self.scroll.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
         self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
-        layout_master.addWidget(scroll, stretch=1)
+
+        # Colonna sinistra: area scroll dei parametri + barra inferiore con slider zoom
+        layout_sinistro = QVBoxLayout()
+        layout_sinistro.setContentsMargins(0, 0, 0, 0)
+        layout_sinistro.setSpacing(6)
+        layout_sinistro.addWidget(self.scroll, stretch=1)
+
+        # Barra inferiore Zoom (50% - 150%) con reset rapido
+        layout_barra_zoom = QHBoxLayout()
+        layout_barra_zoom.setContentsMargins(10, 4, 10, 6)
+        layout_barra_zoom.setSpacing(6)
+        layout_barra_zoom.addStretch(1)
+
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+
+        self.lbl_zoom_icona = QLabel("🔍 Zoom:")
+        self.lbl_zoom_icona.setObjectName("lbl_zoom_icona")
+        self.lbl_zoom_icona.setToolTip("Regola lo zoom dei riquadri dei parametri (50% - 150%) — Ctrl + Rotella per regolare")
+        self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
+        layout_barra_zoom.addWidget(self.lbl_zoom_icona)
+
+        self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
+        self.slider_zoom.setObjectName("slider_zoom")
+        self.slider_zoom.setRange(50, 150)
+        self.slider_zoom.setValue(100)
+        self.slider_zoom.setFixedWidth(130)
+        self.slider_zoom.setToolTip("Regola lo zoom dei riquadri dei parametri (50% - 150%) — Ctrl + Rotella per regolare")
+        self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
+        layout_barra_zoom.addWidget(self.slider_zoom)
+
+        layout_barra_zoom.addSpacing(6)
+
+        self.lbl_zoom_valore = QLabel("100%")
+        self.lbl_zoom_valore.setObjectName("lbl_zoom_valore")
+        self.lbl_zoom_valore.setFixedWidth(46)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;" if is_scuro else "color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+        layout_barra_zoom.addWidget(self.lbl_zoom_valore)
+
+        layout_barra_zoom.addSpacing(4)
+
+        self.btn_reset_zoom = QPushButton("100%")
+        self.btn_reset_zoom.setObjectName("btn_reset_zoom")
+        self.btn_reset_zoom.setToolTip("Ripristina lo zoom al 100%")
+        self.btn_reset_zoom.setFixedHeight(24)
+        self.btn_reset_zoom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_reset_zoom.setStyleSheet("""
+            QPushButton {
+                background-color: #334155;
+                color: #93c5fd;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #475569;
+                border-radius: 4px;
+                padding: 1px 6px;
+            }
+            QPushButton:hover {
+                background-color: #2563eb;
+                color: #ffffff;
+                border-color: #3b82f6;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #ffffff;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 1px 6px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+                border-color: #94a3b8;
+            }
+        """)
+        self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
+        layout_barra_zoom.addWidget(self.btn_reset_zoom)
+
+        layout_barra_zoom.addStretch(1)
+
+        layout_sinistro.addLayout(layout_barra_zoom)
+        layout_master.addLayout(layout_sinistro, stretch=1)
 
         self.widgets_parametri = []
         for i in range(len(config.CAMPANE_CONFIG)):
@@ -344,7 +489,17 @@ class FinestraPannelloControllo(QDialog):
             w = PannelloParametriCampanaWidget(i, p)
             self.widgets_parametri.append(w)
 
+        self.installEventFilter(self)
+        self.scroll.installEventFilter(self)
+        self.scroll.viewport().installEventFilter(self)
+        self.campane_container.installEventFilter(self)
+        for w in self.widgets_parametri:
+            w.installEventFilter(self)
+            for child in w.findChildren(QWidget):
+                child.installEventFilter(self)
+
         self.riorganizza_griglia_campane(forza=True)
+        self.applica_zoom()
 
         layout_destro = QVBoxLayout()
         layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -356,6 +511,7 @@ class FinestraPannelloControllo(QDialog):
             lbl_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;")
         else:
             lbl_titolo_destro.setStyleSheet("font-size: 11pt; color: #0f172a;")
+        self.lbl_titolo_destro = lbl_titolo_destro
         layout_destro.addWidget(lbl_titolo_destro)
 
         lbl_desc = QLabel("Modifica le caratteristiche fisiche e dinamiche delle campane.<br><br>"
@@ -366,6 +522,7 @@ class FinestraPannelloControllo(QDialog):
         else:
             lbl_desc.setStyleSheet("color: #475569; font-size: 8.5pt;")
         lbl_desc.setFixedWidth(160)
+        self.lbl_desc = lbl_desc
         layout_destro.addWidget(lbl_desc)
 
         layout_destro.addSpacing(15)
@@ -520,7 +677,10 @@ class FinestraPannelloControllo(QDialog):
             return
 
         num_campane = len(self.widgets_parametri)
-        usa_due_file = (num_campane >= 4) and (self.isMaximized() or (self.height() >= 720 and self.width() >= 650))
+        zoom_pct = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
+        scala = zoom_pct / 100.0
+        h_soglia = max(500, int(720 * min(1.0, scala)))
+        usa_due_file = (num_campane >= 4) and (self.isMaximized() or (self.height() >= h_soglia and self.width() >= 650))
 
         modalita_attuale = getattr(self, '_modalita_due_file_attiva', None)
         if not forza and modalita_attuale == usa_due_file:
@@ -545,6 +705,114 @@ class FinestraPannelloControllo(QDialog):
         else:
             for pw in self.widgets_parametri:
                 self.fila_sopra_layout.addWidget(pw)
+
+    def on_zoom_cambiato(self, valore):
+        """Regola lo zoom dei riquadri parametri delle campane."""
+        if hasattr(self, 'lbl_zoom_valore'):
+            self.lbl_zoom_valore.setText(f"{valore}%")
+        self.applica_zoom()
+
+    def applica_zoom(self):
+        """Applica la scala grafica ai riquadri dei parametri campana e riorganizza la griglia."""
+        zoom_pct = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
+        scala = zoom_pct / 100.0
+
+        for pw in self.widgets_parametri:
+            if hasattr(pw, 'imposta_scala'):
+                pw.imposta_scala(scala)
+
+        self.riorganizza_griglia_campane(forza=True)
+
+    def wheelEvent(self, event):
+        """Gestisce lo zoom con Ctrl + Rotella del mouse quando l'evento arriva direttamente alla finestra."""
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = 0
+            if hasattr(event, 'angleDelta'):
+                delta = event.angleDelta().y()
+            if delta == 0 and hasattr(event, 'delta'):
+                delta = event.delta()
+            if delta != 0 and hasattr(self, 'slider_zoom'):
+                step = 5 if delta > 0 else -5
+                nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                self.slider_zoom.setValue(nuovo_val)
+                event.accept()
+                return
+        super().wheelEvent(event)
+
+    def eventFilter(self, watched, event):
+        """Intercetta Ctrl + Rotella su qualunque componente (scroll, contenitore, schede campana) per regolare lo zoom."""
+        if event.type() == QEvent.Type.Wheel:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                delta = 0
+                if hasattr(event, 'angleDelta'):
+                    delta = event.angleDelta().y()
+                if delta == 0 and hasattr(event, 'delta'):
+                    delta = event.delta()
+                if delta != 0 and hasattr(self, 'slider_zoom'):
+                    step = 5 if delta > 0 else -5
+                    nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                    self.slider_zoom.setValue(nuovo_val)
+                    return True
+        return super().eventFilter(watched, event)
+
+    def imposta_tema(self, tema=None):
+        """Aggiorna lo stile del pannello di controllo e dei relativi controlli zoom in base al tema."""
+        tema_norm = "scuro" if (str(tema).strip().lower() == "scuro" if tema else config.TEMA_ATTUALE == "scuro") else "chiaro"
+        is_scuro = (tema_norm == "scuro")
+        bg_scroll = "#0f172a" if is_scuro else "#f8fafc"
+
+        if hasattr(self, 'scroll'):
+            self.scroll.setStyleSheet(f"background-color: {bg_scroll}; border: none;")
+        if hasattr(self, 'campane_container'):
+            self.campane_container.setStyleSheet(f"background-color: {bg_scroll};")
+
+        if hasattr(self, 'lbl_titolo_destro'):
+            self.lbl_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;" if is_scuro else "font-size: 11pt; color: #0f172a;")
+        if hasattr(self, 'lbl_desc'):
+            self.lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        if hasattr(self, 'btn_chiudi'):
+            self.btn_chiudi.setStyleSheet("background-color: #334155; color: #f8fafc; font-weight: bold; font-size: 9pt; border-radius: 5px;" if is_scuro else "background-color: #e2e8f0; color: #1e293b; font-weight: bold; font-size: 9pt; border-radius: 5px;")
+
+        if hasattr(self, 'lbl_zoom_icona'):
+            self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
+        if hasattr(self, 'lbl_zoom_valore'):
+            self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;" if is_scuro else "color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+        if hasattr(self, 'btn_reset_zoom'):
+            self.btn_reset_zoom.setStyleSheet("""
+                QPushButton {
+                    background-color: #334155;
+                    color: #93c5fd;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #475569;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                }
+                QPushButton:hover {
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    border-color: #3b82f6;
+                }
+            """ if is_scuro else """
+                QPushButton {
+                    background-color: #ffffff;
+                    color: #334155;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                }
+                QPushButton:hover {
+                    background-color: #e2e8f0;
+                    border-color: #94a3b8;
+                }
+            """)
+
+        if hasattr(self, 'widgets_parametri'):
+            for pw in self.widgets_parametri:
+                if hasattr(pw, 'imposta_tema'):
+                    pw.imposta_tema(tema_norm)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

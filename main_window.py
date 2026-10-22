@@ -1081,6 +1081,11 @@ class MainWindow(QMainWindow):
         if hasattr(self, '_aggiorna_stili_fianco_e_schede'):
             self._aggiorna_stili_fianco_e_schede()
 
+        for attr in ['dialog_pannello_controllo', 'dialog_cablaggio', 'dialog_aggiungi_campana', 'dialog_riordina_campane']:
+            d = getattr(self, attr, None)
+            if d and d.isVisible() and hasattr(d, 'imposta_tema'):
+                d.imposta_tema(tema_norm)
+
 
     def on_zoom_cambiato(self, valore):
         """Aggiorna la percentuale di zoom e applica la scala a tutti i riquadri delle campane."""

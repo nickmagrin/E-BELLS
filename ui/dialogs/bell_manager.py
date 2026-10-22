@@ -7,11 +7,12 @@ Contiene:
 """
 
 import copy
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QListWidget, QListWidgetItem,
-    QAbstractItemView, QGroupBox, QComboBox, QFormLayout
+    QAbstractItemView, QGroupBox, QComboBox, QFormLayout,
+    QSlider, QWidget
 )
 
 from core import config
@@ -197,8 +198,8 @@ class DialogRiordinaCampane(QDialog):
     def __init__(self, parent=None, campane_config=None, on_salva_callback=None):
         super().__init__(parent)
         self.setWindowTitle("EBells26 - Riordina Campane")
-        self.resize(740, 560)
-        self.setMinimumSize(640, 480)
+        self.resize(780, 660)
+        self.setMinimumSize(700, 580)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.on_salva_callback = on_salva_callback
 
@@ -295,9 +296,11 @@ class DialogRiordinaCampane(QDialog):
         self.list_widget.currentRowChanged.connect(self._aggiorna_stato_pulsanti_sposta)
         layout_centro.addWidget(self.list_widget, stretch=3)
 
-        # 2. Pannello comandi a destra
-        layout_destro = QVBoxLayout()
-        layout_destro.setSpacing(10)
+        # 2. Pannello comandi a destra con contenitore centrato e proporzioni stabili
+        self.widget_destro = QWidget()
+        self.lay_destro = QVBoxLayout(self.widget_destro)
+        self.lay_destro.setContentsMargins(0, 0, 0, 0)
+        self.lay_destro.setSpacing(10)
 
         # Stile comune per QGroupBox
         if is_scuro:
@@ -367,10 +370,11 @@ class DialogRiordinaCampane(QDialog):
             btn_mini_style = "font-size: 8pt; background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 4px;"
 
         # Gruppo Sposta selezione
-        box_sposta = QGroupBox("Sposta Selezione")
-        box_sposta.setStyleSheet(qbox_style)
-        lay_sposta = QVBoxLayout(box_sposta)
-        lay_sposta.setContentsMargins(12, 16, 12, 12)
+        self.box_sposta = QGroupBox("Sposta Selezione")
+        self.box_sposta.setStyleSheet(qbox_style)
+        self.box_sposta.setMinimumHeight(105)
+        lay_sposta = QVBoxLayout(self.box_sposta)
+        lay_sposta.setContentsMargins(12, 14, 12, 12)
         lay_sposta.setSpacing(6)
 
         self.btn_su = QPushButton("▲ Sposta Su")
@@ -385,15 +389,15 @@ class DialogRiordinaCampane(QDialog):
         self.btn_giu.clicked.connect(self.sposta_giu)
         lay_sposta.addWidget(self.btn_giu)
 
-        layout_destro.addWidget(box_sposta)
+        self.lay_destro.addWidget(self.box_sposta)
 
         # Gruppo Scambia 2 campane
-        box_scambia = QGroupBox("Scambia 2 Campane")
-        box_scambia.setStyleSheet(qbox_style)
-        box_scambia.setMinimumHeight(195)
-        lay_scambia = QVBoxLayout(box_scambia)
-        lay_scambia.setContentsMargins(12, 16, 12, 12)
-        lay_scambia.setSpacing(6)
+        self.box_scambia = QGroupBox("Scambia 2 Campane")
+        self.box_scambia.setStyleSheet(qbox_style)
+        self.box_scambia.setMinimumHeight(220)
+        lay_scambia = QVBoxLayout(self.box_scambia)
+        lay_scambia.setContentsMargins(12, 14, 12, 12)
+        lay_scambia.setSpacing(5)
 
         combo_style = """
             QComboBox {
@@ -415,23 +419,23 @@ class DialogRiordinaCampane(QDialog):
             }
         """
 
-        lbl_prima = QLabel("Prima campana:")
-        lbl_prima.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        self.lbl_prima = QLabel("Prima campana:")
+        self.lbl_prima.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_a = QComboBox()
         self.combo_campana_a.setStyleSheet(combo_style)
         self.combo_campana_a.setFixedHeight(28)
         self.combo_campana_a.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
-        lbl_seconda = QLabel("Seconda campana:")
-        lbl_seconda.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
+        self.lbl_seconda = QLabel("Seconda campana:")
+        self.lbl_seconda.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_b = QComboBox()
         self.combo_campana_b.setStyleSheet(combo_style)
         self.combo_campana_b.setFixedHeight(28)
         self.combo_campana_b.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
-        lay_scambia.addWidget(lbl_prima)
+        lay_scambia.addWidget(self.lbl_prima)
         lay_scambia.addWidget(self.combo_campana_a)
-        lay_scambia.addWidget(lbl_seconda)
+        lay_scambia.addWidget(self.lbl_seconda)
         lay_scambia.addWidget(self.combo_campana_b)
 
         self.btn_scambia = QPushButton("⇄ Scambia Posizioni")
@@ -451,34 +455,41 @@ class DialogRiordinaCampane(QDialog):
         self.btn_scambia.clicked.connect(self.scambia_campane)
         lay_scambia.addWidget(self.btn_scambia)
 
-        layout_destro.addWidget(box_scambia)
+        self.lay_destro.addWidget(self.box_scambia)
 
         # Ordinamento rapido per frequenza (crescente / decrescente)
-        box_rapido = QGroupBox("Ordinamento Rapido")
-        box_rapido.setStyleSheet(qbox_style)
-        lay_rapido = QVBoxLayout(box_rapido)
-        lay_rapido.setContentsMargins(12, 16, 12, 12)
+        self.box_rapido = QGroupBox("Ordinamento Rapido")
+        self.box_rapido.setStyleSheet(qbox_style)
+        self.box_rapido.setMinimumHeight(105)
+        lay_rapido = QVBoxLayout(self.box_rapido)
+        lay_rapido.setContentsMargins(12, 14, 12, 12)
         lay_rapido.setSpacing(6)
 
-        btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")
-        btn_ordina_freq_asc.setFixedHeight(26)
-        btn_ordina_freq_asc.setStyleSheet(btn_mini_style)
-        btn_ordina_freq_asc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=True))
-        lay_rapido.addWidget(btn_ordina_freq_asc)
+        self.btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")
+        self.btn_ordina_freq_asc.setFixedHeight(26)
+        self.btn_ordina_freq_asc.setStyleSheet(btn_mini_style)
+        self.btn_ordina_freq_asc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=True))
+        lay_rapido.addWidget(self.btn_ordina_freq_asc)
 
-        btn_ordina_freq_desc = QPushButton("♫ Freq. Decrescente (Acuto → Grave)")
-        btn_ordina_freq_desc.setFixedHeight(26)
-        btn_ordina_freq_desc.setStyleSheet(btn_mini_style)
-        btn_ordina_freq_desc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=False))
-        lay_rapido.addWidget(btn_ordina_freq_desc)
+        self.btn_ordina_freq_desc = QPushButton("♫ Freq. Decrescente (Acuto → Grave)")
+        self.btn_ordina_freq_desc.setFixedHeight(26)
+        self.btn_ordina_freq_desc.setStyleSheet(btn_mini_style)
+        self.btn_ordina_freq_desc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=False))
+        lay_rapido.addWidget(self.btn_ordina_freq_desc)
 
-        layout_destro.addWidget(box_rapido)
-        layout_destro.addStretch()
+        self.lay_destro.addWidget(self.box_rapido)
+        self.lay_destro.addStretch(1)
 
-        layout_centro.addLayout(layout_destro, stretch=2)
-        layout.addLayout(layout_centro)
+        layout_colonna_destra = QHBoxLayout()
+        layout_colonna_destra.setContentsMargins(0, 0, 0, 0)
+        layout_colonna_destra.addStretch(1)
+        layout_colonna_destra.addWidget(self.widget_destro)
+        layout_colonna_destra.addStretch(1)
 
-        # Footer con pulsanti azione
+        layout_centro.addLayout(layout_colonna_destra, stretch=2)
+        layout.addLayout(layout_centro, stretch=1)
+
+        # Footer con pulsanti azione e slider zoom
         layout_footer = QHBoxLayout()
         btn_reset = QPushButton("↺ Ripristina Originale")
         btn_reset.setFixedHeight(34)
@@ -498,7 +509,74 @@ class DialogRiordinaCampane(QDialog):
         btn_reset.clicked.connect(self.ripristina_originale)
         layout_footer.addWidget(btn_reset)
 
-        layout_footer.addStretch()
+        layout_footer.addStretch(1)
+
+        # Sezione Zoom (50% - 150%) con slider e reset, coordinata con MainWindow e DocViewer
+        self.lbl_zoom_icona = QLabel("🔍 Zoom:")
+        self.lbl_zoom_icona.setObjectName("lbl_zoom_icona")
+        self.lbl_zoom_icona.setToolTip("Regola lo zoom dei comandi e dell'elenco campane (50% - 150%) — Ctrl + Rotella per regolare")
+        self.lbl_zoom_icona.setStyleSheet("color: #e2e8f0; font-size: 8.5pt; font-weight: bold;" if is_scuro else "color: #334155; font-size: 8.5pt; font-weight: bold;")
+        layout_footer.addWidget(self.lbl_zoom_icona)
+
+        self.slider_zoom = QSlider(Qt.Orientation.Horizontal)
+        self.slider_zoom.setObjectName("slider_zoom")
+        self.slider_zoom.setRange(50, 150)
+        self.slider_zoom.setValue(100)
+        self.slider_zoom.setFixedWidth(130)
+        self.slider_zoom.setToolTip("Regola lo zoom dei comandi e dell'elenco campane (50% - 150%) — Ctrl + Rotella per regolare")
+        self.slider_zoom.valueChanged.connect(self.on_zoom_cambiato)
+        layout_footer.addWidget(self.slider_zoom)
+
+        layout_footer.addSpacing(6)
+
+        self.lbl_zoom_valore = QLabel("100%")
+        self.lbl_zoom_valore.setObjectName("lbl_zoom_valore")
+        self.lbl_zoom_valore.setFixedWidth(46)
+        self.lbl_zoom_valore.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_zoom_valore.setStyleSheet("color: #93c5fd; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;" if is_scuro else "color: #2563eb; font-size: 8.5pt; font-weight: bold; padding: 0px 2px;")
+        layout_footer.addWidget(self.lbl_zoom_valore)
+
+        layout_footer.addSpacing(4)
+
+        self.btn_reset_zoom = QPushButton("100%")
+        self.btn_reset_zoom.setObjectName("btn_reset_zoom")
+        self.btn_reset_zoom.setToolTip("Ripristina lo zoom al 100%")
+        self.btn_reset_zoom.setFixedHeight(24)
+        self.btn_reset_zoom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_reset_zoom.setStyleSheet("""
+            QPushButton {
+                background-color: #334155;
+                color: #93c5fd;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #475569;
+                border-radius: 4px;
+                padding: 1px 6px;
+            }
+            QPushButton:hover {
+                background-color: #2563eb;
+                color: #ffffff;
+                border-color: #3b82f6;
+            }
+        """ if is_scuro else """
+            QPushButton {
+                background-color: #ffffff;
+                color: #334155;
+                font-weight: bold;
+                font-size: 8pt;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 1px 6px;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+                border-color: #94a3b8;
+            }
+        """)
+        self.btn_reset_zoom.clicked.connect(lambda: self.slider_zoom.setValue(100))
+        layout_footer.addWidget(self.btn_reset_zoom)
+
+        layout_footer.addStretch(1)
 
         btn_annulla = QPushButton("Annulla")
         btn_annulla.setFixedSize(90, 34)
@@ -538,7 +616,11 @@ class DialogRiordinaCampane(QDialog):
         layout.addLayout(layout_footer)
         self._forza_chiusura = False
 
+        self.list_widget.installEventFilter(self)
+        self.installEventFilter(self)
+
         self.popola_interfaccia()
+        self.applica_zoom()
 
     def ha_modifiche_non_salvate(self):
         """Verifica se la disposizione delle campane è diversa da quella iniziale."""
@@ -578,6 +660,259 @@ class DialogRiordinaCampane(QDialog):
         else:
             # Annulla o croce del pop-up: chiude il popup ma non la scheda
             event.ignore()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.applica_zoom()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.applica_zoom()
+
+    def wheelEvent(self, event):
+        """Gestisce lo zoom con Ctrl + Rotella del mouse quando l'evento arriva direttamente alla finestra."""
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = 0
+            if hasattr(event, 'angleDelta'):
+                delta = event.angleDelta().y()
+            if delta == 0 and hasattr(event, 'delta'):
+                delta = event.delta()
+            if delta != 0 and hasattr(self, 'slider_zoom'):
+                step = 5 if delta > 0 else -5
+                nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                self.slider_zoom.setValue(nuovo_val)
+                event.accept()
+                return
+        super().wheelEvent(event)
+
+    def eventFilter(self, watched, event):
+        """Intercetta Ctrl + Rotella anche se il cursore si trova sopra la lista campane."""
+        if event.type() == QEvent.Type.Wheel:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                delta = 0
+                if hasattr(event, 'angleDelta'):
+                    delta = event.angleDelta().y()
+                if delta == 0 and hasattr(event, 'delta'):
+                    delta = event.delta()
+                if delta != 0 and hasattr(self, 'slider_zoom'):
+                    step = 5 if delta > 0 else -5
+                    nuovo_val = max(self.slider_zoom.minimum(), min(self.slider_zoom.maximum(), self.slider_zoom.value() + step))
+                    self.slider_zoom.setValue(nuovo_val)
+                    return True
+        return super().eventFilter(watched, event)
+
+    def on_zoom_cambiato(self, valore):
+        """Regola lo zoom della finestra (lista campane e comandi a destra)."""
+        if hasattr(self, 'lbl_zoom_valore'):
+            self.lbl_zoom_valore.setText(f"{valore}%")
+        self.applica_zoom()
+
+    def applica_zoom(self):
+        """Applica la scala grafica alla lista, ai box comandi e ai relativi pulsanti."""
+        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        zoom_pct = self.slider_zoom.value() if hasattr(self, 'slider_zoom') else 100
+        fattore_zoom = zoom_pct / 100.0
+
+        # In tutto schermo (o a larghezza ampia) aumentiamo proporzionalmente le dimensioni di base
+        # per mantenere i pulsanti grandi, proporzionati e non sottili, rimanendo centrati.
+        is_ampio = self.isMaximized() or self.width() >= 1150
+        fattore_fs = 1.25 if is_ampio else 1.0
+        scala = fattore_zoom * fattore_fs
+
+        if getattr(self, '_ultimo_scala_applicata', None) == (scala, is_scuro):
+            return
+        self._ultimo_scala_applicata = (scala, is_scuro)
+
+        # 1. Larghezza e dimensioni del contenitore comandi destro
+        if hasattr(self, 'widget_destro') and self.widget_destro is not None:
+            w_destro = max(260, min(520, int(320 * scala)))
+            self.widget_destro.setFixedWidth(w_destro)
+
+        # 2. Aggiornamento stili e dimensioni di box_sposta
+        if hasattr(self, 'box_sposta'):
+            self.box_sposta.setMinimumHeight(int(105 * scala))
+            h_btn_sposta = max(28, int(30 * scala))
+            f_btn_sposta = max(8.0, round(8.5 * scala, 1))
+            self.btn_su.setFixedHeight(h_btn_sposta)
+            self.btn_giu.setFixedHeight(h_btn_sposta)
+            btn_neutral_style = f"""
+                QPushButton {{
+                    background-color: {"#334155" if is_scuro else "#f1f5f9"};
+                    color: {"#f8fafc" if is_scuro else "#1e293b"};
+                    font-weight: bold;
+                    font-size: {f_btn_sposta}pt;
+                    border: 1px solid {"#475569" if is_scuro else "#cbd5e1"};
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: {max(2, int(4 * scala))}px;
+                }}
+                QPushButton:hover {{
+                    background-color: {"#475569" if is_scuro else "#e2e8f0"};
+                }}
+                QPushButton:disabled {{
+                    background-color: {"#1e293b" if is_scuro else "#f8fafc"};
+                    color: {"#64748b" if is_scuro else "#94a3b8"};
+                    border-color: {"#334155" if is_scuro else "#e2e8f0"};
+                }}
+            """
+            self.btn_su.setStyleSheet(btn_neutral_style)
+            self.btn_giu.setStyleSheet(btn_neutral_style)
+
+        # 3. Aggiornamento stili e dimensioni di box_scambia
+        if hasattr(self, 'box_scambia'):
+            self.box_scambia.setMinimumHeight(int(220 * scala))
+            h_combo = max(26, int(28 * scala))
+            f_combo = max(8.0, round(8.5 * scala, 1))
+            self.combo_campana_a.setFixedHeight(h_combo)
+            self.combo_campana_b.setFixedHeight(h_combo)
+            combo_style = f"""
+                QComboBox {{
+                    padding: {max(2, int(4 * scala))}px {max(4, int(8 * scala))}px;
+                    font-size: {f_combo}pt;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    background-color: {"#334155" if is_scuro else "#ffffff"};
+                    color: {"#f8fafc" if is_scuro else "#0f172a"};
+                    border: 1px solid {"#475569" if is_scuro else "#cbd5e1"};
+                }}
+            """
+            self.combo_campana_a.setStyleSheet(combo_style)
+            self.combo_campana_b.setStyleSheet(combo_style)
+
+            lbl_style = f"color: {'#cbd5e1' if is_scuro else '#475569'}; font-size: {f_combo}pt;"
+            if hasattr(self, 'lbl_prima'):
+                self.lbl_prima.setStyleSheet(lbl_style)
+            if hasattr(self, 'lbl_seconda'):
+                self.lbl_seconda.setStyleSheet(lbl_style)
+
+            h_btn_scambia = max(30, int(34 * scala))
+            f_btn_scambia = max(8.0, round(9.0 * scala, 1))
+            self.btn_scambia.setFixedHeight(h_btn_scambia)
+            self.btn_scambia.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: #0284c7;
+                    color: #ffffff;
+                    font-weight: bold;
+                    font-size: {f_btn_scambia}pt;
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: {max(2, int(4 * scala))}px;
+                }}
+                QPushButton:hover {{
+                    background-color: #0369a1;
+                }}
+            """)
+
+        # 4. Aggiornamento stili e dimensioni di box_rapido
+        if hasattr(self, 'box_rapido'):
+            self.box_rapido.setMinimumHeight(int(105 * scala))
+            h_mini = max(24, int(28 * scala))
+            f_mini = max(7.5, round(8.0 * scala, 1))
+            btn_mini_style = f"""
+                QPushButton {{
+                    font-size: {f_mini}pt;
+                    background: {"#334155" if is_scuro else "#f8fafc"};
+                    color: {"#f8fafc" if is_scuro else "#0f172a"};
+                    border: 1px solid {"#475569" if is_scuro else "#cbd5e1"};
+                    border-radius: {max(3, int(4 * scala))}px;
+                    padding: {max(1, int(3 * scala))}px;
+                }}
+                QPushButton:hover {{
+                    background: {"#475569" if is_scuro else "#e2e8f0"};
+                }}
+            """
+            self.btn_ordina_freq_asc.setFixedHeight(h_mini)
+            self.btn_ordina_freq_asc.setStyleSheet(btn_mini_style)
+            self.btn_ordina_freq_desc.setFixedHeight(h_mini)
+            self.btn_ordina_freq_desc.setStyleSheet(btn_mini_style)
+
+        # 5. Aggiornamento QGroupBox titolo
+        f_title = max(8.0, round(8.5 * scala, 1))
+        qbox_style = f"""
+            QGroupBox {{
+                font-weight: bold;
+                font-size: {f_title}pt;
+                color: {"#f8fafc" if is_scuro else "#0f172a"};
+                border: 1px solid {"#334155" if is_scuro else "#cbd5e1"};
+                border-radius: {max(4, int(6 * scala))}px;
+                margin-top: {max(4, int(6 * scala))}px;
+                padding-top: {max(6, int(10 * scala))}px;
+                background: {"#1e293b" if is_scuro else "#ffffff"};
+            }}
+            QGroupBox::title {{
+                subcontrol-origin: margin;
+                left: {max(6, int(8 * scala))}px;
+                padding: 0 4px;
+                color: {"#93c5fd" if is_scuro else "#0f172a"};
+            }}
+        """
+        if hasattr(self, 'box_sposta'):
+            self.box_sposta.setStyleSheet(qbox_style)
+        if hasattr(self, 'box_scambia'):
+            self.box_scambia.setStyleSheet(qbox_style)
+        if hasattr(self, 'box_rapido'):
+            self.box_rapido.setStyleSheet(qbox_style)
+
+        # 6. Aggiornamento scala lista sinistra
+        f_list = max(8.0, round(9.5 * scala, 1))
+        pad_v = max(5, int(8 * scala))
+        pad_h = max(6, int(10 * scala))
+        mar_v = max(2, int(3 * scala))
+        if is_scuro:
+            self.list_widget.setStyleSheet(f"""
+                QListWidget {{
+                    border: 1px solid #334155;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    background-color: #1e293b;
+                    padding: 4px;
+                    font-size: {f_list}pt;
+                    color: #f8fafc;
+                }}
+                QListWidget::item {{
+                    border: 1px solid #334155;
+                    border-radius: {max(3, int(5 * scala))}px;
+                    padding: {pad_v}px {pad_h}px;
+                    margin: {mar_v}px 2px;
+                    background-color: #0f172a;
+                    color: #f8fafc;
+                }}
+                QListWidget::item:hover {{
+                    background-color: #334155;
+                    border-color: #475569;
+                }}
+                QListWidget::item:selected {{
+                    background-color: #1e3a8a;
+                    border-color: #3b82f6;
+                    color: #ffffff;
+                    font-weight: bold;
+                }}
+            """)
+        else:
+            self.list_widget.setStyleSheet(f"""
+                QListWidget {{
+                    border: 1px solid #cbd5e1;
+                    border-radius: {max(4, int(6 * scala))}px;
+                    background-color: #ffffff;
+                    padding: 4px;
+                    font-size: {f_list}pt;
+                }}
+                QListWidget::item {{
+                    border: 1px solid #e2e8f0;
+                    border-radius: {max(3, int(5 * scala))}px;
+                    padding: {pad_v}px {pad_h}px;
+                    margin: {mar_v}px 2px;
+                    background-color: #f8fafc;
+                    color: #0f172a;
+                }}
+                QListWidget::item:hover {{
+                    background-color: #f1f5f9;
+                    border-color: #94a3b8;
+                }}
+                QListWidget::item:selected {{
+                    background-color: #eff6ff;
+                    border-color: #3b82f6;
+                    color: #1d4ed8;
+                    font-weight: bold;
+                }}
+            """)
 
     def popola_interfaccia(self, riga_selezionata=0):
         """Ricarica la lista degli elementi e i menu a tendina secondo self.lista_lavoro."""
