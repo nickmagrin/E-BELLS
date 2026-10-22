@@ -103,6 +103,13 @@ if QT_VERSION == 6:
         QtWidgets.QAction = QtGui.QAction
     if not hasattr(QtWidgets, "QActionGroup") and hasattr(QtGui, "QActionGroup"):
         QtWidgets.QActionGroup = QtGui.QActionGroup
+    if hasattr(QtWidgets, "QSizePolicy") and hasattr(QtWidgets.QSizePolicy, "Policy"):
+        for attr in dir(QtWidgets.QSizePolicy.Policy):
+            if not attr.startswith("_") and not hasattr(QtWidgets.QSizePolicy, attr):
+                try:
+                    setattr(QtWidgets.QSizePolicy, attr, getattr(QtWidgets.QSizePolicy.Policy, attr))
+                except Exception:
+                    pass
 
     # 3. Registrazione di PyQt5 fittizio in sys.modules per codice che importa PyQt5
     p5 = types.ModuleType("PyQt5")
@@ -167,6 +174,9 @@ else:
 
     if not hasattr(QtWidgets.QFrame, "Shadow"):
         QtWidgets.QFrame.Shadow = _EnumProxy(QtWidgets.QFrame)
+
+    if hasattr(QtWidgets, "QSizePolicy") and not hasattr(QtWidgets.QSizePolicy, "Policy"):
+        QtWidgets.QSizePolicy.Policy = _EnumProxy(QtWidgets.QSizePolicy)
 
     if not hasattr(QtWidgets.QHeaderView, "ResizeMode"):
         QtWidgets.QHeaderView.ResizeMode = _EnumProxy(QtWidgets.QHeaderView)

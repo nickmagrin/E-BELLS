@@ -5,11 +5,11 @@ Contiene:
 - DialogConfigurazioneCablaggio: Finestra per configurare interattivamente tutti i pin con layout Arduino Mega
 """
 
-from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtCore import Qt, QEvent, QSize
 from PyQt6.QtWidgets import (
     QDialog, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
     QGroupBox, QFormLayout, QComboBox, QWidget, QScrollArea,
-    QPushButton, QMessageBox
+    QPushButton, QMessageBox, QSizePolicy
 )
 
 from core import config
@@ -38,9 +38,10 @@ class PannelloCablaggioCampanaWidget(QFrame):
 
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setObjectName("riquadro_cablaggio")
-        self.setMinimumWidth(190)
-        self.setMaximumWidth(240)
-        self.setMaximumHeight(390)
+        self.setMinimumWidth(180)
+        self.setMaximumWidth(360)
+        self.setMaximumHeight(420)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.imposta_stile_base(conflitto=False)
 
         layout = QVBoxLayout(self)
@@ -95,6 +96,9 @@ class PannelloCablaggioCampanaWidget(QFrame):
         lay_pulsanti.addRow("P3 (CONCERTO):", self.combo_p3)
         lay_pulsanti.addRow("P4 (CALATA):", self.combo_p4)
         layout.addWidget(grp_pulsanti)
+
+    def sizeHint(self):
+        return QSize(260, 390)
 
     def ottieni_dict_combos(self):
         return {
@@ -172,10 +176,9 @@ class DialogConfigurazioneCablaggio(QDialog):
         box_scheda.addWidget(lbl_titolo_scheda)
 
         self.scheda_widget = SchedaArduinoMegaWidget(self)
-        box_scheda.addWidget(self.scheda_widget, alignment=Qt.AlignmentFlag.AlignCenter)
-        box_scheda.addStretch()
+        box_scheda.addWidget(self.scheda_widget, stretch=1)
 
-        layout_principale.addLayout(box_scheda)
+        layout_principale.addLayout(box_scheda, stretch=1)
 
         # 2. ZONA DESTRA: Pannello configurazione pin, legenda, status, campane e pulsante Salva
         box_destro = QVBoxLayout()
@@ -268,18 +271,16 @@ class DialogConfigurazioneCablaggio(QDialog):
         }
         box_destro.addWidget(box_servizi)
 
-        # Area scrollabile con i riquadri delle campane (disposte su 1 o 2 file centrate)
+        # Area scrollabile con i riquadri delle campane (disposte su 1 o 2 file)
         self.campane_box_layout = QVBoxLayout()
         self.campane_box_layout.setSpacing(10)
-        self.campane_box_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.campane_box_layout.setContentsMargins(4, 4, 4, 4)
 
         self.fila_sopra_layout = QHBoxLayout()
-        self.fila_sopra_layout.setSpacing(8)
-        self.fila_sopra_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.fila_sopra_layout.setSpacing(10)
 
         self.fila_sotto_layout = QHBoxLayout()
-        self.fila_sotto_layout.setSpacing(8)
-        self.fila_sotto_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.fila_sotto_layout.setSpacing(10)
 
         self.campane_box_layout.addLayout(self.fila_sopra_layout)
         self.campane_box_layout.addLayout(self.fila_sotto_layout)
@@ -394,11 +395,14 @@ class DialogConfigurazioneCablaggio(QDialog):
 
         if usa_due_file:
             n_sopra = (num_campane + 1) // 2
+            n_sotto = num_campane - n_sopra
             for i, pw in enumerate(self.widgets_cablaggio):
                 if i < n_sopra:
-                    self.fila_sopra_layout.addWidget(pw)
+                    self.fila_sopra_layout.addWidget(pw, stretch=1)
                 else:
-                    self.fila_sotto_layout.addWidget(pw)
+                    self.fila_sotto_layout.addWidget(pw, stretch=1)
+            if n_sotto > 0 and n_sotto < n_sopra:
+                self.fila_sotto_layout.addStretch(n_sopra - n_sotto)
         else:
             for pw in self.widgets_cablaggio:
                 self.fila_sopra_layout.addWidget(pw)

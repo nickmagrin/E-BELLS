@@ -1,28 +1,32 @@
-from PyQt6.QtWidgets import QWidget, QToolTip
+from PyQt6.QtWidgets import QWidget, QToolTip, QSizePolicy
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
-from PyQt6.QtCore import Qt, QRectF, QPointF
+from PyQt6.QtCore import Qt, QRectF, QPointF, QSize
 from core.codegen import formatta_pin_standard
 
 class SchedaArduinoMegaWidget(QWidget):
     """Rappresentazione grafica e interattiva della scheda Arduino Mega 2560."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(530, 570)
+        self.setMinimumSize(450, 450)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
         self.mappa_pin_occupati = {}
         self.pin_hover = None
         self._inizializza_layout_pin()
 
+    def sizeHint(self):
+        return QSize(570, 570)
+
     def _inizializza_layout_pin(self):
         self.pin_defs = []
 
-        # 1. Header Superiore Digitale (18 pin, cy = 36)
+        # 1. Header Superiore Digitale (18 pin, cy = 36) - SCL..D10 allargati a 25px, D7..D0 spostati a destra
         top_pins = [
-            ("SCL", 138), ("SDA", 153), ("AREF", 168), ("GND", 183),
-            ("D13", 198), ("D12", 213), ("D11", 228), ("D10", 243),
-            ("D9", 258), ("D8", 273),
-            ("D7", 296), ("D6", 311), ("D5", 326), ("D4", 341),
-            ("D3", 356), ("D2", 371), ("D1", 386), ("D0", 401)
+            ("SCL", 86), ("SDA", 111), ("AREF", 136), ("GND", 161),
+            ("D13", 186), ("D12", 211), ("D11", 236), ("D10", 261),
+            ("D9", 283), ("D8", 304),
+            ("D7", 328), ("D6", 348), ("D5", 368), ("D4", 388),
+            ("D3", 408), ("D2", 428), ("D1", 448), ("D0", 468)
         ]
         for name, cx in top_pins:
             self.pin_defs.append({
@@ -30,10 +34,10 @@ class SchedaArduinoMegaWidget(QWidget):
                 "label": name, "lx": cx, "ly": 20, "align": "center"
             })
 
-        # 2. Header Superiore Comunicazione (D14..D21, cy = 78)
+        # 2. Header Superiore Comunicazione (D14..D21, cy = 78) - Allargato con passo 22px
         comm_pins = [
-            ("D14", 285), ("D15", 301), ("D16", 317), ("D17", 333),
-            ("D18", 349), ("D19", 365), ("D20", 381), ("D21", 397)
+            ("D14", 260), ("D15", 282), ("D16", 304), ("D17", 326),
+            ("D18", 348), ("D19", 370), ("D20", 392), ("D21", 414)
         ]
         for name, cx in comm_pins:
             self.pin_defs.append({
@@ -41,10 +45,10 @@ class SchedaArduinoMegaWidget(QWidget):
                 "label": name, "lx": cx, "ly": 98, "align": "center"
             })
 
-        # 3. Header Inferiore Power (7 pin, cy = 520)
+        # 3. Header Inferiore Power (7 pin, cy = 520) - Spostati a sinistra con passo 26px
         power_pins = [
-            ("IOREF", 138), ("RESET", 154), ("3.3V", 170), ("5V", 186),
-            ("GND", 202), ("GND", 218), ("VIN", 234)
+            ("IOREF", 70), ("RESET", 96), ("3.3V", 122), ("5V", 148),
+            ("GND", 174), ("GND", 200), ("VIN", 226)
         ]
         for name, cx in power_pins:
             self.pin_defs.append({
@@ -52,12 +56,12 @@ class SchedaArduinoMegaWidget(QWidget):
                 "label": name, "lx": cx, "ly": 502, "align": "center"
             })
 
-        # 4. Header Inferiore Analogico (A0..A15, cy = 520)
+        # 4. Header Inferiore Analogico (A0..A15, cy = 520) - A8..A15 allargati con passo 19px
         analog_pins = [
             ("A0", 265), ("A1", 279), ("A2", 293), ("A3", 307),
             ("A4", 321), ("A5", 335), ("A6", 349), ("A7", 363),
-            ("A8", 383), ("A9", 397), ("A10", 411), ("A11", 425),
-            ("A12", 439), ("A13", 453), ("A14", 467), ("A15", 481)
+            ("A8", 381), ("A9", 400), ("A10", 419), ("A11", 438),
+            ("A12", 457), ("A13", 476), ("A14", 495), ("A15", 514)
         ]
         for name, cx in analog_pins:
             self.pin_defs.append({
@@ -97,15 +101,28 @@ class SchedaArduinoMegaWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+
+        w = self.width()
+        h = self.height()
+        scale = min(w / 570.0, h / 570.0)
+        if scale <= 0:
+            return
+        offset_x = (w - 570.0 * scale) / 2.0
+        offset_y = (h - 570.0 * scale) / 2.0
+
+        painter.save()
+        painter.translate(offset_x, offset_y)
+        painter.scale(scale, scale)
 
         # 1. Sfondo PCB Arduino Mega (Teal scuro #005C5F)
-        pcb_rect = QRectF(15, 12, 500, 542)
+        pcb_rect = QRectF(15, 12, 540, 542)
         painter.setPen(QPen(QColor("#00878F"), 2.5))
         painter.setBrush(QBrush(QColor("#005C5F")))
         painter.drawRoundedRect(pcb_rect, 14, 14)
 
         # 2. Fori di montaggio dorati negli angoli
-        for hx, hy in [(35, 32), (35, 534), (495, 32), (495, 534)]:
+        for hx, hy in [(35, 32), (35, 534), (535, 32), (535, 534)]:
             painter.setPen(QPen(QColor("#d97706"), 2))
             painter.setBrush(QBrush(QColor("#0f172a")))
             painter.drawEllipse(QPointF(hx, hy), 7, 7)
@@ -134,7 +151,7 @@ class SchedaArduinoMegaWidget(QWidget):
 
         painter.setPen(QPen(QColor("#ca8a04"), 1.5))
         painter.setBrush(QBrush(QColor("#eab308")))
-        painter.drawRoundedRect(QRectF(65, 24, 20, 20), 4, 4)
+        painter.drawRoundedRect(QRectF(54, 24, 20, 20), 4, 4)
 
         # 4. Serigrafie bianche sul circuito stampato
         painter.setPen(QColor("#ffffff"))
@@ -145,18 +162,18 @@ class SchedaArduinoMegaWidget(QWidget):
 
         painter.setPen(QColor("#99f6e4"))
         painter.setFont(QFont("Arial", 7, QFont.Weight.Bold))
-        painter.drawText(QRectF(130, 42, 280, 14), Qt.AlignmentFlag.AlignCenter, "DIGITAL (PWM ~)")
-        painter.drawText(QRectF(280, 68, 130, 12), Qt.AlignmentFlag.AlignCenter, "COMMUNICATION")
-        painter.drawText(QRectF(130, 492, 115, 12), Qt.AlignmentFlag.AlignCenter, "POWER")
-        painter.drawText(QRectF(265, 492, 225, 12), Qt.AlignmentFlag.AlignCenter, "ANALOG IN")
+        painter.drawText(QRectF(78, 50, 172, 14), Qt.AlignmentFlag.AlignCenter, "DIGITAL (PWM ~)")
+        painter.drawText(QRectF(252, 52, 170, 12), Qt.AlignmentFlag.AlignCenter, "COMMUNICATION")
+        painter.drawText(QRectF(62, 478, 172, 12), Qt.AlignmentFlag.AlignCenter, "POWER")
+        painter.drawText(QRectF(257, 478, 265, 12), Qt.AlignmentFlag.AlignCenter, "ANALOG IN")
 
         # 5. Riquadri scuri delle strisce connettori (Header Sockets)
         painter.setPen(QPen(QColor("#000000"), 1))
         painter.setBrush(QBrush(QColor("#111827")))
-        painter.drawRoundedRect(QRectF(130, 26, 280, 20), 2, 2)
-        painter.drawRoundedRect(QRectF(277, 68, 128, 20), 2, 2)
-        painter.drawRoundedRect(QRectF(130, 510, 114, 20), 2, 2)
-        painter.drawRoundedRect(QRectF(258, 510, 232, 20), 2, 2)
+        painter.drawRoundedRect(QRectF(78, 26, 398, 20), 2, 2)
+        painter.drawRoundedRect(QRectF(252, 68, 170, 20), 2, 2)
+        painter.drawRoundedRect(QRectF(62, 510, 172, 20), 2, 2)
+        painter.drawRoundedRect(QRectF(257, 510, 265, 20), 2, 2)
         painter.drawRoundedRect(QRectF(457, 106, 38, 370), 2, 2)
 
         # 6. Disegno dei singoli pin con colorazione di stato
@@ -210,11 +227,24 @@ class SchedaArduinoMegaWidget(QWidget):
             elif p["align"] == "left":
                 painter.drawText(QRectF(lx + 2, ly - 6, 26, 12), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, p["label"])
 
+        painter.restore()
+
     def mouseMoveEvent(self, event):
         pos = event.position() if hasattr(event, "position") else event.pos()
+        w = self.width()
+        h = self.height()
+        scale = min(w / 570.0, h / 570.0)
+        if scale <= 0:
+            return
+        offset_x = (w - 570.0 * scale) / 2.0
+        offset_y = (h - 570.0 * scale) / 2.0
+
+        vx = (pos.x() - offset_x) / scale
+        vy = (pos.y() - offset_y) / scale
+
         hovered = None
         for p in self.pin_defs:
-            dist_sq = (pos.x() - p["cx"])**2 + (pos.y() - p["cy"])**2
+            dist_sq = (vx - p["cx"])**2 + (vy - p["cy"])**2
             if dist_sq <= (p["r"] + 4.5)**2:
                 hovered = p
                 break
