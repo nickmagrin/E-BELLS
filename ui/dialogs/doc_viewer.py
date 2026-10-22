@@ -61,7 +61,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
 
         # Intestazione con info documento, toggle formule e campo di ricerca rapida
         layout_header = QHBoxLayout()
@@ -178,7 +178,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         layout.addLayout(self.layout_footer)
 
         self.setMinimumWidth(180)
-        self.applica_stile_tema(is_scuro)
+        self.applica_stile_tema()
 
     def applica_stile_tema(self, tema=None):
         """Applica gli stili visivi coerenti con il tema chiaro, notte o scuro."""
@@ -579,7 +579,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
 
         if totale == 0:
             self.indice_occorrenza_attuale = -1
-            is_scuro = (config.TEMA_ATTUALE == "scuro")
+            is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
             col_chiaroscuro_err = "#f87171" if is_scuro else "#ef4444"
             self.lbl_conteggio.setText("0/0")
             self.lbl_conteggio.setStyleSheet(
@@ -613,7 +613,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         numero_corrente = self.indice_occorrenza_attuale + 1
         self.lbl_conteggio.setText(f"{numero_corrente}/{totale}")
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
         col_chiaroscuro = "#94a3b8" if is_scuro else "#64748b"
         self.lbl_conteggio.setStyleSheet(
             f"color: {col_chiaroscuro}; font-size: 8pt; font-weight: bold; background: transparent; border: none;"

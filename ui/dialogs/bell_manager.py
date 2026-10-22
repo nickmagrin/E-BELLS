@@ -298,63 +298,6 @@ class DialogRiordinaCampane(QDialog):
         self.list_widget = QListWidget()
         self.list_widget.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.list_widget.setDefaultDropAction(Qt.DropAction.MoveAction)
-        if is_scuro:
-            self.list_widget.setStyleSheet("""
-                QListWidget {
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    background-color: #1e293b;
-                    padding: 4px;
-                    font-size: 9.5pt;
-                    color: #f8fafc;
-                }
-                QListWidget::item {
-                    border: 1px solid #334155;
-                    border-radius: 5px;
-                    padding: 8px 10px;
-                    margin: 3px 2px;
-                    background-color: #0f172a;
-                    color: #f8fafc;
-                }
-                QListWidget::item:hover {
-                    background-color: #334155;
-                    border-color: #475569;
-                }
-                QListWidget::item:selected {
-                    background-color: #1e3a8a;
-                    border-color: #3b82f6;
-                    color: #ffffff;
-                    font-weight: bold;
-                }
-            """)
-        else:
-            self.list_widget.setStyleSheet("""
-                QListWidget {
-                    border: 1px solid #cbd5e1;
-                    border-radius: 6px;
-                    background-color: #ffffff;
-                    padding: 4px;
-                    font-size: 9.5pt;
-                }
-                QListWidget::item {
-                    border: 1px solid #e2e8f0;
-                    border-radius: 5px;
-                    padding: 8px 10px;
-                    margin: 3px 2px;
-                    background-color: #f8fafc;
-                    color: #0f172a;
-                }
-                QListWidget::item:hover {
-                    background-color: #f1f5f9;
-                    border-color: #94a3b8;
-                }
-                QListWidget::item:selected {
-                    background-color: #eff6ff;
-                    border-color: #3b82f6;
-                    color: #1d4ed8;
-                    font-weight: bold;
-                }
-            """)
         self.list_widget.model().rowsMoved.connect(self._on_rows_moved_drag_drop)
         self.list_widget.currentRowChanged.connect(self._aggiorna_stato_pulsanti_sposta)
         layout_centro.addWidget(self.list_widget, stretch=3)
@@ -365,76 +308,8 @@ class DialogRiordinaCampane(QDialog):
         self.lay_destro.setContentsMargins(0, 0, 0, 0)
         self.lay_destro.setSpacing(10)
 
-        # Stile comune per QGroupBox
-        if is_scuro:
-            qbox_style = """
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #f8fafc;
-                    border: 1px solid #334155;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 10px;
-                    background: #1e293b;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                    color: #93c5fd;
-                }
-            """
-            btn_neutral_style = """
-                QPushButton {
-                    background-color: #334155;
-                    color: #f8fafc;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    border: 1px solid #475569;
-                    border-radius: 4px;
-                }
-                QPushButton:hover {
-                    background-color: #475569;
-                }
-            """
-            btn_mini_style = "font-size: 8pt; background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 4px;"
-        else:
-            qbox_style = """
-                QGroupBox {
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    color: #0f172a;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 6px;
-                    margin-top: 6px;
-                    padding-top: 10px;
-                    background: #ffffff;
-                }
-                QGroupBox::title {
-                    subcontrol-origin: margin;
-                    left: 8px;
-                    padding: 0 4px;
-                }
-            """
-            btn_neutral_style = """
-                QPushButton {
-                    background-color: #f1f5f9;
-                    color: #1e293b;
-                    font-weight: bold;
-                    font-size: 8.5pt;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 4px;
-                }
-                QPushButton:hover {
-                    background-color: #e2e8f0;
-                }
-            """
-            btn_mini_style = "font-size: 8pt; background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 4px;"
-
         # Gruppo Sposta selezione
         self.box_sposta = QGroupBox("Sposta Selezione")
-        self.box_sposta.setStyleSheet(qbox_style)
         self.box_sposta.setMinimumHeight(105)
         lay_sposta = QVBoxLayout(self.box_sposta)
         lay_sposta.setContentsMargins(12, 14, 12, 12)
@@ -442,13 +317,11 @@ class DialogRiordinaCampane(QDialog):
 
         self.btn_su = QPushButton("▲ Sposta Su")
         self.btn_su.setFixedHeight(30)
-        self.btn_su.setStyleSheet(btn_neutral_style)
         self.btn_su.clicked.connect(self.sposta_su)
         lay_sposta.addWidget(self.btn_su)
 
         self.btn_giu = QPushButton("▼ Sposta Giù")
         self.btn_giu.setFixedHeight(30)
-        self.btn_giu.setStyleSheet(btn_neutral_style)
         self.btn_giu.clicked.connect(self.sposta_giu)
         lay_sposta.addWidget(self.btn_giu)
 
@@ -456,43 +329,18 @@ class DialogRiordinaCampane(QDialog):
 
         # Gruppo Scambia 2 campane
         self.box_scambia = QGroupBox("Scambia 2 Campane")
-        self.box_scambia.setStyleSheet(qbox_style)
         self.box_scambia.setMinimumHeight(220)
         lay_scambia = QVBoxLayout(self.box_scambia)
         lay_scambia.setContentsMargins(12, 14, 12, 12)
         lay_scambia.setSpacing(5)
 
-        combo_style = """
-            QComboBox {
-                padding: 4px 8px;
-                font-size: 8.5pt;
-                border-radius: 4px;
-                background-color: #334155;
-                color: #f8fafc;
-                border: 1px solid #475569;
-            }
-        """ if is_scuro else """
-            QComboBox {
-                padding: 4px 8px;
-                font-size: 8.5pt;
-                border-radius: 4px;
-                background-color: #ffffff;
-                color: #0f172a;
-                border: 1px solid #cbd5e1;
-            }
-        """
-
         self.lbl_prima = QLabel("Prima campana:")
-        self.lbl_prima.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_a = QComboBox()
-        self.combo_campana_a.setStyleSheet(combo_style)
         self.combo_campana_a.setFixedHeight(28)
         self.combo_campana_a.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
         self.lbl_seconda = QLabel("Seconda campana:")
-        self.lbl_seconda.setStyleSheet("color: #cbd5e1; font-size: 8.5pt;" if is_scuro else "color: #475569; font-size: 8.5pt;")
         self.combo_campana_b = QComboBox()
-        self.combo_campana_b.setStyleSheet(combo_style)
         self.combo_campana_b.setFixedHeight(28)
         self.combo_campana_b.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
@@ -503,18 +351,6 @@ class DialogRiordinaCampane(QDialog):
 
         self.btn_scambia = QPushButton("⇄ Scambia Posizioni")
         self.btn_scambia.setFixedHeight(32)
-        self.btn_scambia.setStyleSheet("""
-            QPushButton {
-                background-color: #0284c7;
-                color: #ffffff;
-                font-weight: bold;
-                font-size: 8.5pt;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background-color: #0369a1;
-            }
-        """)
         self.btn_scambia.clicked.connect(self.scambia_campane)
         lay_scambia.addWidget(self.btn_scambia)
 
@@ -522,7 +358,6 @@ class DialogRiordinaCampane(QDialog):
 
         # Ordinamento rapido per frequenza (crescente / decrescente)
         self.box_rapido = QGroupBox("Ordinamento Rapido")
-        self.box_rapido.setStyleSheet(qbox_style)
         self.box_rapido.setMinimumHeight(105)
         lay_rapido = QVBoxLayout(self.box_rapido)
         lay_rapido.setContentsMargins(12, 14, 12, 12)
@@ -530,13 +365,11 @@ class DialogRiordinaCampane(QDialog):
 
         self.btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")
         self.btn_ordina_freq_asc.setFixedHeight(26)
-        self.btn_ordina_freq_asc.setStyleSheet(btn_mini_style)
         self.btn_ordina_freq_asc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=True))
         lay_rapido.addWidget(self.btn_ordina_freq_asc)
 
         self.btn_ordina_freq_desc = QPushButton("♫ Freq. Decrescente (Acuto → Grave)")
         self.btn_ordina_freq_desc.setFixedHeight(26)
-        self.btn_ordina_freq_desc.setStyleSheet(btn_mini_style)
         self.btn_ordina_freq_desc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=False))
         lay_rapido.addWidget(self.btn_ordina_freq_desc)
 

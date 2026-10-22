@@ -443,7 +443,7 @@ class FinestraPannelloControllo(QDialog):
         layout_barra_zoom.setSpacing(6)
         layout_barra_zoom.addStretch(1)
 
-        is_scuro = (config.TEMA_ATTUALE == "scuro")
+        is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
 
         self.lbl_zoom_icona = QLabel("🔍 Zoom:")
         self.lbl_zoom_icona.setObjectName("lbl_zoom_icona")
