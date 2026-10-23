@@ -18,3 +18,4 @@ dist/
 Registrazioni/
 *.zip
 config 1/
+.pytest_cache/
