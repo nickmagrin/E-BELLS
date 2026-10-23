@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import config
+from core.locale import tr
 from core.config import (
     NOTE_FREQUENZE_DEFAULT, CAMPANE_CONFIG, PIN_DEFAULT_BASE_CAMPANE,
     PIN_MEGA_TUTTI, formatta_pin_standard, ottieni_pin_proposti_campana,
@@ -33,7 +34,7 @@ class PannelloCablaggioCampanaWidget(QFrame):
         self.idx = idx
         self.cfg = cfg
         self.parent_dialog = parent_dialog
-        self.nome_base = cfg.get("nome", f"Campana {idx + 1}")
+        self.nome_base = cfg.get("nome", f"{tr('campana')} {idx + 1}")
         self.freq = cfg.get("freq_hz", NOTE_FREQUENZE_DEFAULT[idx] if idx < len(NOTE_FREQUENZE_DEFAULT) else 659)
         self.rid = int(cfg.get("rapportoRiduzione", 4.0))
 
@@ -54,7 +55,7 @@ class PannelloCablaggioCampanaWidget(QFrame):
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lbl_titolo)
 
-        self.lbl_sottotitolo = QLabel(f"{self.freq} Hz | Riduzione {self.rid}:1")
+        self.lbl_sottotitolo = QLabel(f"{self.freq} Hz | {tr('riordina_riduzione')} {self.rid}:1")
         self.lbl_sottotitolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lbl_sottotitolo)
 
@@ -62,7 +63,7 @@ class PannelloCablaggioCampanaWidget(QFrame):
         pins_attuali = self.parent_dialog.ottieni_pin_iniziali_campana(idx, cfg)
 
         # Gruppo Driver Motore Stepper
-        self.grp_motore = QGroupBox("Driver Stepper")
+        self.grp_motore = QGroupBox(tr("cablaggio_driver_stepper"))
         lay_motore = QFormLayout(self.grp_motore)
         lay_motore.setContentsMargins(6, 10, 6, 6)
         lay_motore.setSpacing(4)
@@ -77,7 +78,7 @@ class PannelloCablaggioCampanaWidget(QFrame):
         layout.addWidget(self.grp_motore)
 
         # Gruppo Pulsanti di Comando
-        self.grp_pulsanti = QGroupBox("Pulsanti (PULLUP)")
+        self.grp_pulsanti = QGroupBox(tr("cablaggio_pulsanti"))
         lay_pulsanti = QFormLayout(self.grp_pulsanti)
         lay_pulsanti.setContentsMargins(6, 10, 6, 6)
         lay_pulsanti.setSpacing(4)
@@ -87,10 +88,14 @@ class PannelloCablaggioCampanaWidget(QFrame):
         self.combo_p3 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p3", "A2"))
         self.combo_p4 = self.parent_dialog._crea_combo_pin(pins_attuali.get("p4", "A3"))
 
-        lay_pulsanti.addRow("P1 (DISTESA):", self.combo_p1)
-        lay_pulsanti.addRow("P2 (SALITA):", self.combo_p2)
-        lay_pulsanti.addRow("P3 (CONCERTO):", self.combo_p3)
-        lay_pulsanti.addRow("P4 (CALATA):", self.combo_p4)
+        self.lbl_p1 = QLabel(f"P1 ({tr('stato_distesa').upper()}):")
+        self.lbl_p2 = QLabel(f"P2 ({tr('stato_salita').upper()}):")
+        self.lbl_p3 = QLabel(f"P3 ({tr('stato_concerto').upper()}):")
+        self.lbl_p4 = QLabel(f"P4 ({tr('stato_calata').upper()}):")
+        lay_pulsanti.addRow(self.lbl_p1, self.combo_p1)
+        lay_pulsanti.addRow(self.lbl_p2, self.combo_p2)
+        lay_pulsanti.addRow(self.lbl_p3, self.combo_p3)
+        lay_pulsanti.addRow(self.lbl_p4, self.combo_p4)
         layout.addWidget(self.grp_pulsanti)
 
         self.ha_conflitto = False
@@ -192,12 +197,29 @@ class PannelloCablaggioCampanaWidget(QFrame):
         if hasattr(self, 'grp_pulsanti'):
             self.grp_pulsanti.setStyleSheet(f"QGroupBox {{ font-weight: bold; font-size: 8pt; color: {col_grp}; }}")
 
+    def retranslate_ui(self):
+        """Aggiorna i testi del riquadro cablaggio al cambio lingua."""
+        if hasattr(self, 'lbl_sottotitolo'):
+            self.lbl_sottotitolo.setText(f"{self.freq} Hz | {tr('riordina_riduzione')} {self.rid}:1")
+        if hasattr(self, 'grp_motore'):
+            self.grp_motore.setTitle(tr("cablaggio_driver_stepper"))
+        if hasattr(self, 'grp_pulsanti'):
+            self.grp_pulsanti.setTitle(tr("cablaggio_pulsanti"))
+        if hasattr(self, 'lbl_p1'):
+            self.lbl_p1.setText(f"P1 ({tr('stato_distesa').upper()}):")
+        if hasattr(self, 'lbl_p2'):
+            self.lbl_p2.setText(f"P2 ({tr('stato_salita').upper()}):")
+        if hasattr(self, 'lbl_p3'):
+            self.lbl_p3.setText(f"P3 ({tr('stato_concerto').upper()}):")
+        if hasattr(self, 'lbl_p4'):
+            self.lbl_p4.setText(f"P4 ({tr('stato_calata').upper()}):")
+
 
 class DialogConfigurazioneCablaggio(QDialog):
     """Finestra pop-up per configurare interattivamente i pin di tutte le campane su Arduino Mega."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("EBells26 - Configurazione Cablaggio Arduino Mega")
+        self.setWindowTitle(tr("cablaggio_titolo_finestra"))
         self.resize(1180, 700)
         self.setMinimumSize(1000, 600)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
@@ -217,7 +239,7 @@ class DialogConfigurazioneCablaggio(QDialog):
         box_scheda.setSpacing(8)
 
         is_scuro = (config.TEMA_ATTUALE in ("scuro", "notte"))
-        self.lbl_titolo_scheda = QLabel("<b>ARDUINO MEGA 2560 — SCHEMA PIN INTERATTIVO</b>")
+        self.lbl_titolo_scheda = QLabel(f"<b>{tr('cablaggio_titolo_scheda')}</b>")
         self.lbl_titolo_scheda.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box_scheda.addWidget(self.lbl_titolo_scheda)
 
@@ -230,13 +252,10 @@ class DialogConfigurazioneCablaggio(QDialog):
         box_destro = QVBoxLayout()
         box_destro.setSpacing(8)
 
-        self.lbl_titolo_conf = QLabel("<b>CONFIGURAZIONE PIN CAMPANE</b>")
+        self.lbl_titolo_conf = QLabel(f"<b>{tr('cablaggio_titolo_conf')}</b>")
         box_destro.addWidget(self.lbl_titolo_conf)
 
-        self.lbl_info = QLabel(
-            "Modifica i pin assegnati ai driver stepper e ai pulsanti fisici.<br>"
-            "I pin sulla scheda a sinistra si aggiornano istantaneamente in tempo reale."
-        )
+        self.lbl_info = QLabel(tr("cablaggio_info"))
         self.lbl_info.setWordWrap(True)
         box_destro.addWidget(self.lbl_info)
 
@@ -248,26 +267,26 @@ class DialogConfigurazioneCablaggio(QDialog):
         layout_leg = QHBoxLayout(self.box_legenda)
         layout_leg.setContentsMargins(6, 3, 6, 3)
 
-        lbl_leg_blu = QLabel("🔵 <b>Occupato</b>")
+        lbl_leg_blu = QLabel(f"🔵 <b>{tr('cablaggio_occupato')}</b>")
         lbl_leg_blu.setStyleSheet("color: #1d4ed8; font-size: 8pt;")
         layout_leg.addWidget(lbl_leg_blu)
 
-        lbl_leg_rosso = QLabel("🔴 <b>Conflitto</b>")
+        lbl_leg_rosso = QLabel(f"🔴 <b>{tr('cablaggio_conflitto')}</b>")
         lbl_leg_rosso.setStyleSheet("color: #b91c1c; font-size: 8pt;")
         layout_leg.addWidget(lbl_leg_rosso)
 
-        self.lbl_leg_grigio = QLabel("⚪ <b>Libero</b>")
+        self.lbl_leg_grigio = QLabel(f"⚪ <b>{tr('cablaggio_libero')}</b>")
         layout_leg.addWidget(self.lbl_leg_grigio)
 
         layout_leg_status.addWidget(self.box_legenda)
 
-        self.lbl_conteggio_pin = QLabel("Pin utilizzati: 0 / 70")
+        self.lbl_conteggio_pin = QLabel(tr("cablaggio_pin_usati", usati=0, totali=70))
         layout_leg_status.addWidget(self.lbl_conteggio_pin, alignment=Qt.AlignmentFlag.AlignRight)
 
         box_destro.addLayout(layout_leg_status)
 
         # Banner di stato conflitti
-        self.lbl_stato_conflitti = QLabel("✅ Nessun conflitto rilevato")
+        self.lbl_stato_conflitti = QLabel(tr("cablaggio_nessun_conflitto"))
         box_destro.addWidget(self.lbl_stato_conflitti)
 
         # Barra Servizi Comuni (Buzzer, Sgancio)
@@ -276,7 +295,7 @@ class DialogConfigurazioneCablaggio(QDialog):
         lay_serv.setContentsMargins(8, 4, 8, 4)
         lay_serv.setSpacing(8)
 
-        self.lbl_titolo_serv = QLabel("<b>⚙️ Servizi Comuni:</b>")
+        self.lbl_titolo_serv = QLabel(f"<b>{tr('cablaggio_servizi')}</b>")
         lay_serv.addWidget(self.lbl_titolo_serv)
 
         combo_buzzer = self._crea_combo_pin("D9")
@@ -329,19 +348,19 @@ class DialogConfigurazioneCablaggio(QDialog):
         layout_bot = QHBoxLayout()
         layout_bot.setSpacing(10)
 
-        self.btn_default = QPushButton("↺ Ripristina Default")
+        self.btn_default = QPushButton(tr("ctrl_default"))
         self.btn_default.setFixedHeight(34)
         self.btn_default.clicked.connect(self.ripristina_default)
         layout_bot.addWidget(self.btn_default)
 
         layout_bot.addStretch()
 
-        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla = QPushButton(tr("btn_annulla"))
         self.btn_annulla.setFixedHeight(34)
         self.btn_annulla.clicked.connect(self.close)
         layout_bot.addWidget(self.btn_annulla)
 
-        self.btn_salva = QPushButton("💾 Salva impostazioni")
+        self.btn_salva = QPushButton(tr("cablaggio_salva"))
         self.btn_salva.setFixedHeight(34)
         self.btn_salva.setStyleSheet("""
             QPushButton {
@@ -559,7 +578,7 @@ class DialogConfigurazioneCablaggio(QDialog):
 
         # Banner di stato
         if n_conflitti > 0:
-            self.lbl_stato_conflitti.setText(f"⚠️ {n_conflitti} CONFLITTO/I RILEVATI!")
+            self.lbl_stato_conflitti.setText(tr("cablaggio_conflitti_rilevati", num=n_conflitti))
             if tema_norm == "scuro":
                 self.lbl_stato_conflitti.setStyleSheet(
                     "background-color: #2a0808; color: #fca5a5; font-weight: bold; "
@@ -576,7 +595,7 @@ class DialogConfigurazioneCablaggio(QDialog):
                     "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #f87171;"
                 )
         else:
-            self.lbl_stato_conflitti.setText("✅ Nessun conflitto rilevato — Tutti i pin sono univoci")
+            self.lbl_stato_conflitti.setText(tr("cablaggio_nessun_conflitto"))
             if tema_norm == "scuro":
                 self.lbl_stato_conflitti.setStyleSheet(
                     "background-color: #052e16; color: #4ade80; font-weight: bold; "
@@ -593,7 +612,7 @@ class DialogConfigurazioneCablaggio(QDialog):
                     "border-radius: 6px; padding: 6px 12px; font-size: 9pt; border: 1px solid #a7f3d0;"
                 )
 
-        self.lbl_conteggio_pin.setText(f"Pin utilizzati: <b>{n_usati}</b> / 70 disponibili su Arduino Mega")
+        self.lbl_conteggio_pin.setText(tr("cablaggio_pin_usati", usati=n_usati, totali=70))
 
     def imposta_tema(self, tema=None):
         """Aggiorna lo stile del dialog di configurazione cablaggio in base al tema chiaro, notte o scuro."""
@@ -774,10 +793,8 @@ class DialogConfigurazioneCablaggio(QDialog):
                 elenco.append(f"• Pin {p}: usato contemporaneamente da {', '.join(usi)}")
             QMessageBox.warning(
                 self,
-                "Conflitto Pin Rilevato",
-                "⚠️ ATTENZIONE: Ci sono pin collegati a più funzioni contemporaneamente!\n\n"
-                + "\n".join(elenco)
-                + "\n\nRisolvi i conflitti contrassegnati in rosso prima di salvare la configurazione."
+                tr("popup_conflitto_pin_titolo"),
+                tr("popup_conflitto_pin_msg", elenco="\n".join(elenco))
             )
             return False
 
@@ -804,12 +821,34 @@ class DialogConfigurazioneCablaggio(QDialog):
 
         QMessageBox.information(
             self,
-            "Cablaggio Salvato",
-            "Mappatura dei pin salvata con successo!\n\n"
-            "• Parametri aggiornati in parametri_campane.json\n"
-            "• File CABLAGGIO.md sincronizzato con i nuovi pin\n"
-            "• File sorgente src/main.cpp aggiornato per Arduino Mega\n\n"
-            "Puoi ora caricare il nuovo firmware sulla scheda tramite 'Impostazioni ➔ Carica codice'."
+            tr("popup_cablaggio_salvato_titolo"),
+            tr("popup_cablaggio_salvato_msg")
         )
         self.accept()
         return True
+
+    def retranslate_ui(self):
+        """Aggiorna le etichette della finestra di cablaggio al cambio lingua."""
+        self.setWindowTitle(tr("cablaggio_titolo_finestra"))
+        if hasattr(self, 'lbl_titolo_scheda'):
+            self.lbl_titolo_scheda.setText(f"<b>{tr('cablaggio_titolo_scheda')}</b>")
+        if hasattr(self, 'lbl_titolo_conf'):
+            self.lbl_titolo_conf.setText(f"<b>{tr('cablaggio_titolo_conf')}</b>")
+        if hasattr(self, 'lbl_info'):
+            self.lbl_info.setText(tr("cablaggio_info"))
+        if hasattr(self, 'lbl_titolo_serv'):
+            self.lbl_titolo_serv.setText(f"<b>{tr('cablaggio_servizi')}</b>")
+        if hasattr(self, 'lbl_leg_grigio'):
+            self.lbl_leg_grigio.setText(f"⚪ <b>{tr('cablaggio_libero')}</b>")
+        if hasattr(self, 'btn_default'):
+            self.btn_default.setText(tr("ctrl_default"))
+        if hasattr(self, 'btn_annulla'):
+            self.btn_annulla.setText(tr("btn_annulla"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(tr("cablaggio_salva"))
+        self.aggiorna_stato_conflitti()
+        if hasattr(self, 'widgets_cablaggio'):
+            for w in self.widgets_cablaggio:
+                if hasattr(w, 'retranslate_ui'):
+                    w.retranslate_ui()
+

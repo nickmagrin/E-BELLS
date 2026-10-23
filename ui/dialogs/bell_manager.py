@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import config
+from core.locale import tr
 from core.config import NOTE_FREQUENZE_DEFAULT, ottieni_pin_proposti_campana
 from ui.dialogs.control_panel import PannelloParametriCampanaWidget
 from ui.base_dialog import chiedi_salvataggio_modifiche
@@ -28,7 +29,7 @@ class DialogModificaNomeCampana(QDialog):
         self.id_campana = id_campana
         self.nome_attuale = nome_attuale
         self.nuovo_nome = nome_attuale
-        self.setWindowTitle(f"EBells26 - Rinomina Campana {id_campana + 1}")
+        self.setWindowTitle(tr("rinomina_titolo_finestra", id=id_campana + 1))
         self.resize(360, 165)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.setModal(False)
@@ -65,22 +66,23 @@ class DialogModificaNomeCampana(QDialog):
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
 
-        lbl_titolo = QLabel(f"<b>RINOMINA CAMPANA {id_campana + 1}</b>")
-        lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_titolo = QLabel(f"<b>{tr('rinomina_titolo', id=id_campana + 1)}</b>")
+        self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if tema_norm == "scuro":
-            lbl_titolo.setStyleSheet("font-size: 11pt; color: #ffffff;")
+            self.lbl_titolo.setStyleSheet("font-size: 11pt; color: #ffffff;")
         elif tema_norm == "notte":
-            lbl_titolo.setStyleSheet("font-size: 11pt; color: #3b82f6;")
+            self.lbl_titolo.setStyleSheet("font-size: 11pt; color: #3b82f6;")
         else:
-            lbl_titolo.setStyleSheet("font-size: 11pt; color: #1d4ed8;")
-        layout.addWidget(lbl_titolo)
+            self.lbl_titolo.setStyleSheet("font-size: 11pt; color: #1d4ed8;")
+        layout.addWidget(self.lbl_titolo)
 
-        lbl_info = QLabel("Inserisci il nuovo nome da visualizzare per questa campana:")
+        self.lbl_info = QLabel(tr("rinomina_info"))
         col_info = "#a3a3a3" if tema_norm == "scuro" else ("#94a3b8" if tema_norm == "notte" else "#475569")
-        lbl_info.setStyleSheet(f"color: {col_info}; font-size: 8.5pt;")
-        layout.addWidget(lbl_info)
+        self.lbl_info.setStyleSheet(f"color: {col_info}; font-size: 8.5pt;")
+        layout.addWidget(self.lbl_info)
 
         self.edit_nome = QLineEdit(nome_attuale)
+        self.edit_nome.setPlaceholderText(tr("rinomina_placeholder"))
         self.edit_nome.setMinimumHeight(32)
         if tema_norm == "scuro":
             self.edit_nome.setStyleSheet("""
@@ -134,7 +136,7 @@ class DialogModificaNomeCampana(QDialog):
         layout_btn = QHBoxLayout()
         layout_btn.setSpacing(8)
 
-        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla = QPushButton(tr("btn_annulla"))
         self.btn_annulla.setMinimumHeight(32)
         self.btn_annulla.clicked.connect(self.close)
         if tema_norm == "scuro":
@@ -184,7 +186,7 @@ class DialogModificaNomeCampana(QDialog):
             """)
         layout_btn.addWidget(self.btn_annulla)
 
-        self.btn_salva = QPushButton("💾 Salva")
+        self.btn_salva = QPushButton(f"💾 {tr('btn_salva')}")
         self.btn_salva.setMinimumHeight(32)
         self.btn_salva.setStyleSheet("""
             QPushButton {
@@ -247,7 +249,7 @@ class DialogModificaNomeCampana(QDialog):
     def conferma_salvataggio(self):
         nome_ins = self.edit_nome.text().strip()
         if not nome_ins:
-            QMessageBox.warning(self, "Nome non valido", "Il nome della campana non può essere vuoto.")
+            QMessageBox.warning(self, tr("popup_nome_non_valido_titolo"), tr("popup_nome_non_valido_msg"))
             return False
         self.nuovo_nome = nome_ins
         self.nome_attuale = nome_ins
@@ -258,12 +260,26 @@ class DialogModificaNomeCampana(QDialog):
     def ottieni_nuovo_nome(self):
         return self.nuovo_nome
 
+    def retranslate_ui(self):
+        """Aggiorna i testi del dialog rinomina a caldo."""
+        self.setWindowTitle(tr("rinomina_titolo_finestra", id=self.id_campana + 1))
+        if hasattr(self, 'lbl_titolo'):
+            self.lbl_titolo.setText(f"<b>{tr('rinomina_titolo', id=self.id_campana + 1)}</b>")
+        if hasattr(self, 'lbl_info'):
+            self.lbl_info.setText(tr("rinomina_info"))
+        if hasattr(self, 'edit_nome'):
+            self.edit_nome.setPlaceholderText(tr("rinomina_placeholder"))
+        if hasattr(self, 'btn_annulla'):
+            self.btn_annulla.setText(tr("btn_annulla"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(f"💾 {tr('btn_salva')}")
+
 
 class DialogRiordinaCampane(QDialog):
     """Finestra pop-up per riordinare la disposizione delle campane o scambiare posizioni."""
     def __init__(self, parent=None, campane_config=None, on_salva_callback=None):
         super().__init__(parent)
-        self.setWindowTitle("EBells26 - Riordina Campane")
+        self.setWindowTitle(tr("riordina_titolo_finestra"))
         self.resize(930, 660)
         self.setMinimumSize(760, 580)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
@@ -278,15 +294,11 @@ class DialogRiordinaCampane(QDialog):
         layout.setSpacing(12)
 
         # Header
-        self.lbl_titolo = QLabel("<b>RIORDINA DISPOSIZIONE CAMPANE</b>")
+        self.lbl_titolo = QLabel(f"<b>{tr('riordina_titolo')}</b>")
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lbl_titolo)
 
-        self.lbl_desc = QLabel(
-            "Trascina le campane nell'elenco per riordinarle, usa i pulsanti <b>▲ / ▼</b>, "
-            "oppure seleziona due campane per scambiarne direttamente la posizione.<br>"
-            "Al termine, premi <b>Salva impostazioni</b> per applicare le modifiche al quadro comandi."
-        )
+        self.lbl_desc = QLabel(tr("riordina_desc"))
         self.lbl_desc.setWordWrap(True)
         layout.addWidget(self.lbl_desc)
 
@@ -309,18 +321,18 @@ class DialogRiordinaCampane(QDialog):
         self.lay_destro.setSpacing(10)
 
         # Gruppo Sposta selezione
-        self.box_sposta = QGroupBox("Sposta Selezione")
+        self.box_sposta = QGroupBox(tr("riordina_box_sposta"))
         self.box_sposta.setMinimumHeight(105)
         lay_sposta = QVBoxLayout(self.box_sposta)
         lay_sposta.setContentsMargins(12, 14, 12, 12)
         lay_sposta.setSpacing(6)
 
-        self.btn_su = QPushButton("▲ Sposta Su")
+        self.btn_su = QPushButton(f"▲ {tr('riordina_sposta_su')}")
         self.btn_su.setFixedHeight(30)
         self.btn_su.clicked.connect(self.sposta_su)
         lay_sposta.addWidget(self.btn_su)
 
-        self.btn_giu = QPushButton("▼ Sposta Giù")
+        self.btn_giu = QPushButton(f"▼ {tr('riordina_sposta_giu')}")
         self.btn_giu.setFixedHeight(30)
         self.btn_giu.clicked.connect(self.sposta_giu)
         lay_sposta.addWidget(self.btn_giu)
@@ -328,18 +340,18 @@ class DialogRiordinaCampane(QDialog):
         self.lay_destro.addWidget(self.box_sposta)
 
         # Gruppo Scambia 2 campane
-        self.box_scambia = QGroupBox("Scambia 2 Campane")
+        self.box_scambia = QGroupBox(tr("riordina_box_scambia"))
         self.box_scambia.setMinimumHeight(220)
         lay_scambia = QVBoxLayout(self.box_scambia)
         lay_scambia.setContentsMargins(12, 14, 12, 12)
         lay_scambia.setSpacing(5)
 
-        self.lbl_prima = QLabel("Prima campana:")
+        self.lbl_prima = QLabel(tr("riordina_prima_campana"))
         self.combo_campana_a = QComboBox()
         self.combo_campana_a.setFixedHeight(28)
         self.combo_campana_a.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
-        self.lbl_seconda = QLabel("Seconda campana:")
+        self.lbl_seconda = QLabel(tr("riordina_seconda_campana"))
         self.combo_campana_b = QComboBox()
         self.combo_campana_b.setFixedHeight(28)
         self.combo_campana_b.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
@@ -349,7 +361,7 @@ class DialogRiordinaCampane(QDialog):
         lay_scambia.addWidget(self.lbl_seconda)
         lay_scambia.addWidget(self.combo_campana_b)
 
-        self.btn_scambia = QPushButton("⇄ Scambia Posizioni")
+        self.btn_scambia = QPushButton(f"⇄ {tr('riordina_scambia_posizioni')}")
         self.btn_scambia.setFixedHeight(32)
         self.btn_scambia.clicked.connect(self.scambia_campane)
         lay_scambia.addWidget(self.btn_scambia)
@@ -357,18 +369,18 @@ class DialogRiordinaCampane(QDialog):
         self.lay_destro.addWidget(self.box_scambia)
 
         # Ordinamento rapido per frequenza (crescente / decrescente)
-        self.box_rapido = QGroupBox("Ordinamento Rapido")
+        self.box_rapido = QGroupBox(tr("riordina_box_rapido"))
         self.box_rapido.setMinimumHeight(105)
         lay_rapido = QVBoxLayout(self.box_rapido)
         lay_rapido.setContentsMargins(12, 14, 12, 12)
         lay_rapido.setSpacing(6)
 
-        self.btn_ordina_freq_asc = QPushButton("♪ Freq. Crescente (Grave → Acuto)")
+        self.btn_ordina_freq_asc = QPushButton(tr("riordina_freq_asc"))
         self.btn_ordina_freq_asc.setFixedHeight(26)
         self.btn_ordina_freq_asc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=True))
         lay_rapido.addWidget(self.btn_ordina_freq_asc)
 
-        self.btn_ordina_freq_desc = QPushButton("♫ Freq. Decrescente (Acuto → Grave)")
+        self.btn_ordina_freq_desc = QPushButton(tr("riordina_freq_desc"))
         self.btn_ordina_freq_desc.setFixedHeight(26)
         self.btn_ordina_freq_desc.clicked.connect(lambda: self.ordina_per_frequenza(crescente=False))
         lay_rapido.addWidget(self.btn_ordina_freq_desc)
@@ -387,7 +399,7 @@ class DialogRiordinaCampane(QDialog):
 
         # Footer con pulsanti azione e slider zoom
         layout_footer = QHBoxLayout()
-        self.btn_reset = QPushButton("↺ Ripristina Originale")
+        self.btn_reset = QPushButton(f"↺ {tr('riordina_ripristina_originale')}")
         self.btn_reset.setFixedHeight(34)
         self.btn_reset.clicked.connect(self.ripristina_originale)
         layout_footer.addWidget(self.btn_reset)
@@ -429,12 +441,12 @@ class DialogRiordinaCampane(QDialog):
 
         layout_footer.addStretch(1)
 
-        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla = QPushButton(tr("btn_annulla"))
         self.btn_annulla.setFixedSize(90, 34)
         self.btn_annulla.clicked.connect(self.close)
         layout_footer.addWidget(self.btn_annulla)
 
-        self.btn_salva = QPushButton("💾 Salva impostazioni")
+        self.btn_salva = QPushButton(f"💾 {tr('btn_salva_impostazioni')}")
         self.btn_salva.setFixedHeight(34)
         self.btn_salva.setStyleSheet("""
             QPushButton {
@@ -1108,7 +1120,7 @@ class DialogRiordinaCampane(QDialog):
 
             testo_item = (
                 f"  [{idx + 1}]   {nome}   —   {freq} Hz   "
-                f"(Riduzione {rid}:1)"
+                f"({tr('riordina_riduzione')} {rid}:1)"
             )
             item = QListWidgetItem(testo_item)
             item.setData(Qt.ItemDataRole.UserRole, cfg)
@@ -1116,6 +1128,41 @@ class DialogRiordinaCampane(QDialog):
 
         if 0 <= riga_selezionata < self.list_widget.count():
             self.list_widget.setCurrentRow(riga_selezionata)
+
+    def retranslate_ui(self):
+        """Aggiorna i testi del dialog riordina a caldo."""
+        self.setWindowTitle(tr("riordina_titolo_finestra"))
+        if hasattr(self, 'lbl_titolo'):
+            self.lbl_titolo.setText(f"<b>{tr('riordina_titolo')}</b>")
+        if hasattr(self, 'lbl_desc'):
+            self.lbl_desc.setText(tr("riordina_desc"))
+        if hasattr(self, 'box_sposta'):
+            self.box_sposta.setTitle(tr("riordina_box_sposta"))
+        if hasattr(self, 'btn_su'):
+            self.btn_su.setText(f"▲ {tr('riordina_sposta_su')}")
+        if hasattr(self, 'btn_giu'):
+            self.btn_giu.setText(f"▼ {tr('riordina_sposta_giu')}")
+        if hasattr(self, 'box_scambia'):
+            self.box_scambia.setTitle(tr("riordina_box_scambia"))
+        if hasattr(self, 'lbl_prima'):
+            self.lbl_prima.setText(tr("riordina_prima_campana"))
+        if hasattr(self, 'lbl_seconda'):
+            self.lbl_seconda.setText(tr("riordina_seconda_campana"))
+        if hasattr(self, 'btn_scambia'):
+            self.btn_scambia.setText(f"⇄ {tr('riordina_scambia_posizioni')}")
+        if hasattr(self, 'box_rapido'):
+            self.box_rapido.setTitle(tr("riordina_box_rapido"))
+        if hasattr(self, 'btn_ordina_freq_asc'):
+            self.btn_ordina_freq_asc.setText(tr("riordina_freq_asc"))
+        if hasattr(self, 'btn_ordina_freq_desc'):
+            self.btn_ordina_freq_desc.setText(tr("riordina_freq_desc"))
+        if hasattr(self, 'btn_reset'):
+            self.btn_reset.setText(f"↺ {tr('riordina_ripristina_originale')}")
+        if hasattr(self, 'btn_annulla'):
+            self.btn_annulla.setText(tr("btn_annulla"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(f"💾 {tr('btn_salva_impostazioni')}")
+        self.popola_interfaccia()
 
         self.list_widget.blockSignals(False)
         self._aggiorna_combobox_scambio()
@@ -1202,7 +1249,7 @@ class DialogAggiungiCampana(QDialog):
     """Finestra pop-up per aggiungere una nuova campana con la stessa grafica del pannello di controllo."""
     def __init__(self, parent=None, id_nuova_campana=0, on_salva_callback=None):
         super().__init__(parent)
-        self.setWindowTitle(f"EBells26 - Aggiungi Campana {id_nuova_campana + 1}")
+        self.setWindowTitle(f"EBells26 - {tr('aggiungi_titolo_finestra', id=id_nuova_campana + 1)}")
         self.resize(730, 630)
         self.setMinimumSize(620, 540)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
@@ -1235,23 +1282,17 @@ class DialogAggiungiCampana(QDialog):
         layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout_destro.setSpacing(8)
 
-        self.lbl_titolo = QLabel(f"<b>AGGIUNGI<br>CAMPANA {id_nuova_campana + 1}</b>")
+        self.lbl_titolo = QLabel(f"<b>{tr('aggiungi_titolo', id=id_nuova_campana + 1)}</b>")
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout_destro.addWidget(self.lbl_titolo)
 
-        self.lbl_desc = QLabel(
-            "Configura le caratteristiche fisiche e dinamiche.<br>"
-            "I dati e i pin fisici verranno registrati in:<br>"
-            "• <b>parametri_campane.json</b><br>"
-            "• <b>include/campane.h</b><br>"
-            "• <b>CABLAGGIO.md</b>"
-        )
+        self.lbl_desc = QLabel(tr("aggiungi_desc"))
         self.lbl_desc.setWordWrap(True)
         self.lbl_desc.setFixedWidth(240)
         layout_destro.addWidget(self.lbl_desc)
 
         # Gruppo selezione Tipo Motore Stepper
-        self.box_motore = QGroupBox("Tipo Motore")
+        self.box_motore = QGroupBox(tr("aggiungi_tipo_motore"))
         layout_mot_box = QVBoxLayout(self.box_motore)
         layout_mot_box.setContentsMargins(8, 8, 8, 8)
         layout_mot_box.setSpacing(4)
@@ -1263,7 +1304,7 @@ class DialogAggiungiCampana(QDialog):
         layout_mot_box.addWidget(self.combo_motore)
 
         self.edit_motore_altro = QLineEdit()
-        self.edit_motore_altro.setPlaceholderText("Es. NEMA 34, Brushless...")
+        self.edit_motore_altro.setPlaceholderText(tr("aggiungi_motore_altro_placeholder"))
         self.edit_motore_altro.setToolTip("Inserisci il modello personalizzato del motore")
         self.edit_motore_altro.setVisible(False)
         layout_mot_box.addWidget(self.edit_motore_altro)
@@ -1273,7 +1314,7 @@ class DialogAggiungiCampana(QDialog):
 
         # Gruppo selezione pin fisici Arduino Mega 2560
         self.pins_proposti = ottieni_pin_proposti_campana(id_nuova_campana)
-        self.box_pin = QGroupBox("Pin Fisici Arduino Mega")
+        self.box_pin = QGroupBox(tr("aggiungi_pin_mega"))
         lay_pin = QVBoxLayout(self.box_pin)
         lay_pin.setContentsMargins(8, 8, 8, 8)
         lay_pin.setSpacing(6)
@@ -1281,7 +1322,7 @@ class DialogAggiungiCampana(QDialog):
         # Step, Dir, En motore
         layout_mot = QHBoxLayout()
         layout_mot.setSpacing(4)
-        self.lbl_motore_pin = QLabel("Motore:")
+        self.lbl_motore_pin = QLabel(tr("aggiungi_lbl_motore"))
         self.lbl_motore_pin.setStyleSheet("font-weight: bold;")
         self.edit_step = QLineEdit(self.pins_proposti["step"])
         self.edit_dir = QLineEdit(self.pins_proposti["dir"])
@@ -1382,12 +1423,12 @@ class DialogAggiungiCampana(QDialog):
 
         layout_footer.addStretch(1)
 
-        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla = QPushButton(tr("btn_annulla"))
         self.btn_annulla.setFixedSize(90, 34)
         self.btn_annulla.clicked.connect(self.close)
         layout_footer.addWidget(self.btn_annulla)
 
-        self.btn_salva = QPushButton("💾 Salva ed Aggiungi")
+        self.btn_salva = QPushButton(tr("aggiungi_salva"))
         self.btn_salva.setFixedHeight(34)
         self.btn_salva.setStyleSheet("""
             QPushButton {
@@ -1991,5 +2032,28 @@ class DialogAggiungiCampana(QDialog):
                         border-color: #94a3b8;
                     }
                 """)
+
+    def retranslate_ui(self):
+        """Aggiorna i testi dell'interfaccia di aggiunta campana al cambio di lingua."""
+        self.setWindowTitle(f"EBells26 - {tr('aggiungi_titolo_finestra', id=self.id_nuova_campana + 1)}")
+        if hasattr(self, 'lbl_titolo'):
+            self.lbl_titolo.setText(f"<b>{tr('aggiungi_titolo', id=self.id_nuova_campana + 1)}</b>")
+        if hasattr(self, 'lbl_desc'):
+            self.lbl_desc.setText(tr("aggiungi_desc"))
+        if hasattr(self, 'box_motore'):
+            self.box_motore.setTitle(tr("aggiungi_tipo_motore"))
+        if hasattr(self, 'edit_motore_altro'):
+            self.edit_motore_altro.setPlaceholderText(tr("aggiungi_motore_altro_placeholder"))
+        if hasattr(self, 'box_pin'):
+            self.box_pin.setTitle(tr("aggiungi_pin_mega"))
+        if hasattr(self, 'lbl_motore_pin'):
+            self.lbl_motore_pin.setText(tr("aggiungi_lbl_motore"))
+        if hasattr(self, 'btn_annulla'):
+            self.btn_annulla.setText(tr("btn_annulla"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(tr("aggiungi_salva"))
+        if hasattr(self, 'widget_campana') and hasattr(self.widget_campana, 'retranslate_ui'):
+            self.widget_campana.retranslate_ui()
+
 
 

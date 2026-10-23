@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import config
+from core.locale import tr
 from core.audio_export import carica_file_sequenza
 
 
@@ -56,7 +57,8 @@ class DialogPlayerRegistrazione(QDialog):
         self.eventi_unificati = []
         self.prossimo_indice_evento = 0
 
-        self.setWindowTitle(f"EBells26 - {'Esecuzione Sequenza' if self.is_sequenza else 'Riproduzione Audio'}: {self.nome_file}")
+        titolo_fmt = tr("player_titolo_sequenza", nome=self.nome_file) if self.is_sequenza else tr("player_titolo_audio", nome=self.nome_file)
+        self.setWindowTitle(titolo_fmt)
         if self.is_sequenza:
             self.resize(680, 520)
             self.setMinimumSize(540, 400)
@@ -141,7 +143,7 @@ class DialogPlayerRegistrazione(QDialog):
 
                 self.eventi_unificati = sorted(lista_temp, key=lambda x: x["tempo"])
             except Exception as e:
-                QMessageBox.critical(self, "Errore Lettura Sequenza", f"Impossibile leggere il file di sequenza:\n{e}")
+                QMessageBox.critical(self, tr("popup_errore_lettura_seq_titolo"), tr("popup_errore_lettura_seq_msg", err=e))
                 self.dati_sequenza = {}
                 self.eventi_unificati = []
 
@@ -341,10 +343,10 @@ class DialogPlayerRegistrazione(QDialog):
         layout_controlli.addWidget(self.btn_stop)
 
         # Pulsante Riprendi posizionato tra Stop e 2x
-        self.btn_riprendi = QPushButton("⏯ Riprendi")
+        self.btn_riprendi = QPushButton(f"⏯ {tr('player_riprendi')}")
         self.btn_riprendi.setFixedHeight(32)
         self.btn_riprendi.setEnabled(False)
-        self.btn_riprendi.setToolTip("Riprende la riproduzione dal punto esatto in cui è stata fermata con Stop")
+        self.btn_riprendi.setToolTip(tr("tooltip_player_riprendi"))
         self.btn_riprendi.setStyleSheet("""
             QPushButton {
                 background-color: #0284c7;
@@ -922,3 +924,18 @@ class DialogPlayerRegistrazione(QDialog):
         """Intercetta la chiusura della finestra ('X') arrestando audio e comandi."""
         self.ferma_esecuzione(resetta=True)
         event.accept()
+
+    def retranslate_ui(self):
+        """Aggiorna le etichette della finestra player al cambio lingua."""
+        titolo_fmt = tr("player_titolo_sequenza", nome=self.nome_file) if self.is_sequenza else tr("player_titolo_audio", nome=self.nome_file)
+        self.setWindowTitle(titolo_fmt)
+        if hasattr(self, 'btn_chiudi'):
+            self.btn_chiudi.setText(tr("btn_chiudi"))
+        if hasattr(self, 'btn_stop'):
+            self.btn_stop.setText(f"■ {tr('player_ferma')}")
+        if hasattr(self, 'btn_play'):
+            self.btn_play.setText(f"▶ {tr('player_esegui')}")
+        if hasattr(self, 'btn_riprendi'):
+            self.btn_riprendi.setText(f"⏯ {tr('player_riprendi')}")
+            self.btn_riprendi.setToolTip(tr("tooltip_player_riprendi"))
+

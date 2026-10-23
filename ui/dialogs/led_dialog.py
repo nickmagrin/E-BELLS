@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import Qt
 from core import config
+from core.locale import tr
 from ui.widgets.led_widget import LedWidget
 from ui.base_dialog import chiedi_salvataggio_modifiche
 
@@ -12,7 +13,7 @@ class DialogColoriLed(QDialog):
     """Finestra pop-up per personalizzare i colori dei LED di stato delle campane."""
     def __init__(self, parent=None, on_salva_callback=None):
         super().__init__(parent)
-        self.setWindowTitle("EBells26 - Personalizzazione Colori LED")
+        self.setWindowTitle(tr("led_titolo_finestra"))
         self.resize(520, 520)
         self.setMinimumSize(480, 480)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
@@ -24,26 +25,23 @@ class DialogColoriLed(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(12)
 
-        self.lbl_titolo = QLabel("<b>CONFIGURAZIONE COLORI LED</b>")
+        self.lbl_titolo = QLabel(f"<b>{tr('led_titolo_banner')}</b>")
         self.lbl_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lbl_titolo)
 
-        self.lbl_desc = QLabel(
-            "Personalizza i colori dei LED per le diverse modalità operative delle campane.\n"
-            "Puoi cliccare su ciascun colore o sul pulsante 'Scegli...' per selezionare qualsiasi tonalità."
-        )
+        self.lbl_desc = QLabel(tr("led_descrizione"))
         self.lbl_desc.setWordWrap(True)
         layout.addWidget(self.lbl_desc)
 
-        self.group = QGroupBox("Stati Operativi e Colori LED")
+        self.group = QGroupBox(tr("led_gruppo_stati"))
         grid = QGridLayout(self.group)
         grid.setContentsMargins(14, 14, 14, 14)
         grid.setSpacing(10)
 
-        lbl_h_stato = QLabel("<b>Modalità / Tasto</b>")
-        lbl_h_led   = QLabel("<b>LED Acceso</b>")
-        lbl_h_col   = QLabel("<b>Colore Attuale</b>")
-        lbl_h_act   = QLabel("<b>Azione</b>")
+        lbl_h_stato = QLabel(f"<b>{tr('led_hdr_modalita')}</b>")
+        lbl_h_led   = QLabel(f"<b>{tr('led_hdr_acceso')}</b>")
+        lbl_h_col   = QLabel(f"<b>{tr('led_hdr_colore')}</b>")
+        lbl_h_act   = QLabel(f"<b>{tr('led_hdr_azione')}</b>")
         self.headers = [lbl_h_stato, lbl_h_led, lbl_h_col, lbl_h_act]
         for h, c in [(lbl_h_stato, 0), (lbl_h_led, 1), (lbl_h_col, 2), (lbl_h_act, 3)]:
             grid.addWidget(h, 0, c)
@@ -79,7 +77,7 @@ class DialogColoriLed(QDialog):
             self.swatches[chiave] = btn_swatch
             grid.addWidget(btn_swatch, row_idx, 2)
 
-            btn_scegli = QPushButton("🎨 Scegli...")
+            btn_scegli = QPushButton(tr("led_btn_scegli"))
             btn_scegli.setFixedHeight(28)
             btn_scegli.clicked.connect(lambda checked, k=chiave: self.scegli_colore(k))
             self.buttons_scegli.append(btn_scegli)
@@ -89,7 +87,7 @@ class DialogColoriLed(QDialog):
 
         box_palette = QHBoxLayout()
         box_palette.setSpacing(6)
-        self.lbl_pal = QLabel("<b>Temi rapidi:</b>")
+        self.lbl_pal = QLabel(f"<b>{tr('led_lbl_temi')}</b>")
         box_palette.addWidget(self.lbl_pal)
 
         temi = [
@@ -109,14 +107,14 @@ class DialogColoriLed(QDialog):
         box_palette.addStretch()
         layout.addLayout(box_palette)
 
-        self.chk_pulsanti = QCheckBox("Sincronizza i colori anche sui pulsanti di comando (P1..P4)")
+        self.chk_pulsanti = QCheckBox(tr("led_chk_pulsanti"))
         self.chk_pulsanti.setChecked(self.colori_temp.get("applica_a_pulsanti", True))
         layout.addWidget(self.chk_pulsanti)
 
         layout_footer = QHBoxLayout()
-        btn_reset = QPushButton("↺ Ripristina Default")
-        btn_reset.setFixedHeight(32)
-        btn_reset.setStyleSheet("""
+        self.btn_reset = QPushButton(tr("led_btn_reset"))
+        self.btn_reset.setFixedHeight(32)
+        self.btn_reset.setStyleSheet("""
             QPushButton {
                 background-color: #64748b;
                 color: #ffffff;
@@ -129,19 +127,19 @@ class DialogColoriLed(QDialog):
                 background-color: #475569;
             }
         """)
-        btn_reset.clicked.connect(self.ripristina_default)
-        layout_footer.addWidget(btn_reset)
+        self.btn_reset.clicked.connect(self.ripristina_default)
+        layout_footer.addWidget(self.btn_reset)
 
         layout_footer.addStretch()
 
-        self.btn_annulla = QPushButton("Annulla")
+        self.btn_annulla = QPushButton(tr("btn_annulla"))
         self.btn_annulla.setFixedSize(85, 32)
         self.btn_annulla.clicked.connect(self.close)
         layout_footer.addWidget(self.btn_annulla)
 
-        btn_salva = QPushButton("💾 Salva ed Applica")
-        btn_salva.setFixedHeight(32)
-        btn_salva.setStyleSheet("""
+        self.btn_salva = QPushButton(tr("led_btn_salva"))
+        self.btn_salva.setFixedHeight(32)
+        self.btn_salva.setStyleSheet("""
             QPushButton {
                 background-color: #16a34a;
                 color: #ffffff;
@@ -154,8 +152,8 @@ class DialogColoriLed(QDialog):
                 background-color: #15803d;
             }
         """)
-        btn_salva.clicked.connect(self.salva_colori)
-        layout_footer.addWidget(btn_salva)
+        self.btn_salva.clicked.connect(self.salva_colori)
+        layout_footer.addWidget(self.btn_salva)
 
         layout.addLayout(layout_footer)
         self.imposta_tema()
@@ -461,7 +459,7 @@ class DialogColoriLed(QDialog):
 
     def scegli_colore(self, chiave):
         col_attuale = QColor(self.colori_temp.get(chiave, "gray"))
-        col_scelto = QColorDialog.getColor(col_attuale, self, f"Seleziona colore LED per {chiave.upper()}")
+        col_scelto = QColorDialog.getColor(col_attuale, self, tr("led_dialog_colore", chiave=chiave.upper()))
         if col_scelto.isValid():
             self.colori_temp[chiave] = col_scelto.name()
             self.aggiorna_anteprime()
@@ -508,3 +506,32 @@ class DialogColoriLed(QDialog):
         self._forza_chiusura = True
         self.accept()
         return True
+
+    def retranslate_ui(self):
+        """Aggiorna le etichette della finestra colori LED al cambio di lingua."""
+        self.setWindowTitle(tr("led_titolo_finestra"))
+        if hasattr(self, 'lbl_titolo'):
+            self.lbl_titolo.setText(f"<b>{tr('led_titolo_banner')}</b>")
+        if hasattr(self, 'lbl_desc'):
+            self.lbl_desc.setText(tr("led_descrizione"))
+        if hasattr(self, 'group'):
+            self.group.setTitle(tr("led_gruppo_stati"))
+        if hasattr(self, 'headers') and len(self.headers) >= 4:
+            self.headers[0].setText(f"<b>{tr('led_hdr_modalita')}</b>")
+            self.headers[1].setText(f"<b>{tr('led_hdr_acceso')}</b>")
+            self.headers[2].setText(f"<b>{tr('led_hdr_colore')}</b>")
+            self.headers[3].setText(f"<b>{tr('led_hdr_azione')}</b>")
+        if hasattr(self, 'buttons_scegli'):
+            for btn in self.buttons_scegli:
+                btn.setText(tr("led_btn_scegli"))
+        if hasattr(self, 'lbl_pal'):
+            self.lbl_pal.setText(f"<b>{tr('led_lbl_temi')}</b>")
+        if hasattr(self, 'chk_pulsanti'):
+            self.chk_pulsanti.setText(tr("led_chk_pulsanti"))
+        if hasattr(self, 'btn_reset'):
+            self.btn_reset.setText(tr("led_btn_reset"))
+        if hasattr(self, 'btn_annulla'):
+            self.btn_annulla.setText(tr("btn_annulla"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(tr("led_btn_salva"))
+

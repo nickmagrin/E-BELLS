@@ -2,6 +2,7 @@ import os
 import subprocess
 from PyQt6.QtWidgets import QLabel, QPushButton, QMessageBox
 from ui.base_dialog import BaseProcessDialog
+from core.locale import tr
 
 class DialogCaricamento(BaseProcessDialog):
     """Finestra di avanzamento e log per il flashing del firmware su Arduino."""
@@ -9,8 +10,8 @@ class DialogCaricamento(BaseProcessDialog):
         self.tipo_scheda = tipo_scheda
         super().__init__(
             parent=parent,
-            titolo=f"Caricamento Codice su Arduino {tipo_scheda}",
-            testo_iniziale=f"Compilazione e caricamento in corso su Arduino {tipo_scheda}..."
+            titolo=tr("upload_titolo", scheda=tipo_scheda),
+            testo_iniziale=tr("upload_iniziale", scheda=tipo_scheda)
         )
 
     def set_finito(self, successo, messaggio):
@@ -20,8 +21,8 @@ class DialogCaricamento(BaseProcessDialog):
         if self.in_corso:
             risp = QMessageBox.question(
                 self,
-                "Conferma interruzione",
-                "Il caricamento del firmware è ancora in corso.\nVuoi interromperlo?",
+                tr("conferma"),
+                tr("upload_conferma_interruzione"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
             if risp == QMessageBox.StandardButton.Yes:
@@ -38,8 +39,8 @@ class DialogEstraiExe(BaseProcessDialog):
     def __init__(self, parent=None):
         super().__init__(
             parent=parent,
-            titolo="Estrai Eseguibile (.exe)",
-            testo_iniziale="Creazione del pacchetto eseguibile (.exe) in corso..."
+            titolo=tr("exe_titolo"),
+            testo_iniziale=tr("exe_iniziale")
         )
         self.resize(650, 450)
         self.dist_dir = ""
@@ -55,7 +56,7 @@ class DialogEstraiExe(BaseProcessDialog):
         )
         self.layout_principale.insertWidget(3, self.lbl_avviso)
 
-        self.btn_apri_cartella = QPushButton("📁 Apri cartella con .exe")
+        self.btn_apri_cartella = QPushButton(tr("exe_apri_cartella"))
         self.btn_apri_cartella.setStyleSheet("font-weight: bold; padding: 6px 14px; background-color: #2563eb; color: white; border-radius: 4px;")
         self.btn_apri_cartella.setEnabled(False)
         self.btn_apri_cartella.clicked.connect(self.apri_cartella_destinazione)
@@ -77,8 +78,8 @@ class DialogEstraiExe(BaseProcessDialog):
         if self.in_corso:
             risp = QMessageBox.question(
                 self,
-                "Conferma interruzione",
-                "L'estrazione dell'eseguibile è ancora in corso.\nVuoi interromperla?",
+                tr("conferma"),
+                tr("exe_conferma_interruzione"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
             if risp == QMessageBox.StandardButton.Yes:

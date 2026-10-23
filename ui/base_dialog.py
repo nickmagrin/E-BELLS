@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 from core import config
+from core.locale import tr
 
 def chiedi_salvataggio_modifiche(parent=None):
     """
@@ -16,8 +17,8 @@ def chiedi_salvataggio_modifiche(parent=None):
         'si' | 'no' | 'annulla'
     """
     box = QMessageBox(parent)
-    box.setWindowTitle("Salvare le modifiche?")
-    box.setText("<b>Salvare le modifiche?</b>")
+    box.setWindowTitle(tr("btn_salva_modifiche_domanda"))
+    box.setText(tr("btn_salva_modifiche_corpo"))
     box.setIcon(QMessageBox.Icon.Question)
     box.setWindowFlags(
         Qt.WindowType.Dialog |
@@ -25,9 +26,9 @@ def chiedi_salvataggio_modifiche(parent=None):
         Qt.WindowType.WindowCloseButtonHint
     )
 
-    btn_si = box.addButton("Sì", QMessageBox.ButtonRole.YesRole)
-    btn_no = box.addButton("No", QMessageBox.ButtonRole.NoRole)
-    btn_annulla = box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+    btn_si = box.addButton(tr("btn_si"), QMessageBox.ButtonRole.YesRole)
+    btn_no = box.addButton(tr("btn_no"), QMessageBox.ButtonRole.NoRole)
+    btn_annulla = box.addButton(tr("btn_annulla"), QMessageBox.ButtonRole.RejectRole)
 
     box.setDefaultButton(btn_si)
     box.setEscapeButton(btn_annulla)
@@ -148,7 +149,7 @@ class BaseProcessDialog(QDialog):
 
         self.btn_layout = QHBoxLayout()
         self.btn_layout.addStretch()
-        self.btn_azione = QPushButton("Annulla")
+        self.btn_azione = QPushButton(tr("btn_annulla"))
         self.btn_azione.clicked.connect(self.azione_cliccata)
         self.btn_layout.addWidget(self.btn_azione)
         self.layout_principale.addLayout(self.btn_layout)
@@ -241,7 +242,7 @@ class BaseProcessDialog(QDialog):
         colore = "#16a34a" if successo else "#dc2626"
         icona = "✔" if successo else "✖"
         self.lbl_stato.setText(f"<b style='color: {colore};'>{icona} {messaggio}</b>")
-        self.btn_azione.setText("Chiudi")
+        self.btn_azione.setText(tr("btn_chiudi"))
         self.btn_azione.setEnabled(True)
 
     def azione_cliccata(self):
@@ -249,7 +250,7 @@ class BaseProcessDialog(QDialog):
         if self.in_corso:
             if self.annulla_callback:
                 self.annulla_callback()
-            self.lbl_stato.setText("<b style='color: #ea580c;'>Annullamento in corso...</b>")
+            self.lbl_stato.setText(f"<b style='color: #ea580c;'>{tr('annullamento_in_corso')}</b>")
             self.btn_azione.setEnabled(False)
         else:
             self.accept()

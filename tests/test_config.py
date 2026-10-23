@@ -103,3 +103,45 @@ def test_salva_e_carica_colori_led(tmp_path, monkeypatch):
     assert config.COLORI_LED_ATTUALI["salita"] == "yellow"
     assert config.COLORI_LED_ATTUALI["distesa"] == "cyan"
     assert config.COLORI_LED_ATTUALI["applica_a_pulsanti"] is False
+
+
+def test_salva_e_carica_lingua(tmp_path, monkeypatch):
+    """Verifica salvataggio e ripristino della lingua dell'interfaccia in tema_lingua.json."""
+    fake_config_dir = tmp_path / "config"
+    fake_config_dir.mkdir()
+    monkeypatch.setattr(config, "CONFIG_DIR", str(fake_config_dir))
+    monkeypatch.setattr(config, "TEMA_LINGUA_FILE", str(fake_config_dir / "tema_lingua.json"))
+    monkeypatch.setattr(config, "TEMA_FILE", str(fake_config_dir / "tema_lingua.json"))
+
+    config.salva_lingua_salvata("en")
+    assert config.carica_lingua_salvata() == "en"
+
+    config.salva_tema_salvato("scuro")
+    # Verifichiamo che salvare il tema non resetti la lingua
+    tema, lingua = config.carica_tema_lingua_salvati()
+    assert tema == "scuro"
+    assert lingua == "en"
+
+    config.salva_lingua_salvata("it")
+    tema, lingua = config.carica_tema_lingua_salvati()
+    assert tema == "scuro"
+    assert lingua == "it"
+
+
+def test_locale_tr_funzionamento():
+    """Verifica le traduzioni base e il fallback di core.locale."""
+    from core import locale as loc
+    loc.imposta_lingua("it")
+    assert loc.tr("btn_salva") == "Salva"
+    assert loc.tr("btn_chiudi") == "Chiudi"
+    assert loc.tr("chiave_inesistente_xyz") == "chiave_inesistente_xyz"
+
+    loc.imposta_lingua("en")
+    assert loc.tr("btn_salva") == "Save"
+    assert loc.tr("btn_chiudi") == "Close"
+    # Fallback se una chiave manca in en
+    loc.STRINGS["it"]["chiave_solo_it"] = "Solo Italiano"
+    assert loc.tr("chiave_solo_it") == "Solo Italiano"
+
+    # Reset in italiano
+    loc.imposta_lingua("it")

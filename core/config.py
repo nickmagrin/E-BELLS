@@ -30,23 +30,60 @@ def trova_file_risorsa(nome_file):
                 return p
     return nome_file
 
+MAPPA_DOCUMENTI_EN = {
+    "guida.md": ["Guide_en.md", "Guida_en.md", "Guide.md"],
+    "guide.md": ["Guide_en.md", "Guida_en.md", "Guide.md"],
+    "cablaggio.md": ["WIRING_en.md", "CABLAGGIO_en.md", "WIRING.md"],
+    "wiring.md": ["WIRING_en.md", "CABLAGGIO_en.md", "WIRING.md"],
+    "upgrade_codice.md": ["Code_Upgrade_en.md", "Upgrade_Codice_en.md", "Code_Upgrade.md"],
+    "code_upgrade.md": ["Code_Upgrade_en.md", "Upgrade_Codice_en.md", "Code_Upgrade.md"],
+    "readme.md": ["README_en.md", "Readme_en.md"],
+}
+
 def cerca_file_documento(nome_file):
-    """Cerca un file di documentazione (.md o testo) nella cartella docs, base o corrente con controllo di sicurezza."""
+    """Cerca un file di documentazione (.md o testo) nella cartella docs, base o corrente con supporto multilingua."""
     if os.path.isabs(nome_file) and os.path.isfile(nome_file):
         return nome_file
-    nomi_da_cercare = [nome_file, nome_file.lower(), nome_file.upper()]
+
+    base_name = os.path.basename(nome_file)
+    base_lower = base_name.lower()
+
+    # Controlla lingua attiva
+    lingua = globals().get("LINGUA_ATTUALE", "it")
+    try:
+        from core.locale import is_inglese
+        if is_inglese():
+            lingua = "en"
+    except Exception:
+        pass
+
+    nomi_da_cercare = []
+    if lingua == "en" and base_lower in MAPPA_DOCUMENTI_EN:
+        for en_name in MAPPA_DOCUMENTI_EN[base_lower]:
+            if en_name not in nomi_da_cercare:
+                nomi_da_cercare.append(en_name)
+
+    # Aggiungi sempre il nome originale e le sue varianti di case come fallback
+    for fallback_n in [nome_file, base_name, base_lower, base_name.upper()]:
+        if fallback_n not in nomi_da_cercare:
+            nomi_da_cercare.append(fallback_n)
+
     cartelle = [
         os.path.join(BASE_DIR, "docs"),
         BASE_DIR,
         os.path.join(os.getcwd(), "docs"),
         os.getcwd()
     ]
+    dist_docs = os.path.join(BASE_DIR, "dist", "docs")
+    if os.path.isdir(dist_docs) and dist_docs not in cartelle:
+        cartelle.append(dist_docs)
+
     if hasattr(sys, '_MEIPASS'):
         cartelle.append(os.path.join(sys._MEIPASS, "docs"))
         cartelle.append(sys._MEIPASS)
 
-    for c in cartelle:
-        for n in nomi_da_cercare:
+    for n in nomi_da_cercare:
+        for c in cartelle:
             p = os.path.join(c, n)
             if os.path.isfile(p):
                 return p
@@ -116,7 +153,8 @@ def _risolvi_file_config(nome_file):
 # Percorsi file di configurazione con risoluzione automatica
 PARAMETRI_JSON_FILE  = _risolvi_file_config("parametri_campane.json")
 COLORI_LED_FILE      = _risolvi_file_config("colori_led.json")
-TEMA_FILE            = _risolvi_file_config("tema_config.json")
+TEMA_LINGUA_FILE     = _risolvi_file_config("tema_lingua.json")
+TEMA_FILE            = TEMA_LINGUA_FILE
 CONFIG_PIO_PATH_FILE = _risolvi_file_config(".pio_config")
 
 COLORI_LED_DEFAULT = {
@@ -163,50 +201,121 @@ def salva_colori_led(nuovi_colori):
 
 TEMA_DEFAULT = "chiaro"
 TEMA_ATTUALE = "chiaro"
+LINGUA_DEFAULT = "it"
+LINGUA_ATTUALE = "it"
 
-def carica_tema_salvato():
-    """Carica l'impostazione del tema da file JSON, restituendo 'chiaro', 'notte' o 'scuro'."""
-    global TEMA_ATTUALE
-    f_path = _risolvi_file_config("tema_config.json")
+def _trova_percorso_tema_lingua_lettura():
+    """Individua il percorso da cui leggere tema e lingua, supportando tema_lingua.json e fallback tema_config.json."""
+    if globals().get("TEMA_FILE") and os.path.isfile(globals()["TEMA_FILE"]):
+        return globals()["TEMA_FILE"]
+    p_tl = _risolvi_file_config("tema_lingua.json")
+    if os.path.isfile(p_tl):
+        return p_tl
+    p_vecchio = _risolvi_file_config("tema_config.json")
+    if os.path.isfile(p_vecchio):
+        return p_vecchio
+    return p_tl
+
+def carica_tema_lingua_salvati():
+    """Carica sia il tema sia la lingua salvati da tema_lingua.json (o tema_config.json legacy)."""
+    global TEMA_ATTUALE, LINGUA_ATTUALE
+    f_path = _trova_percorso_tema_lingua_lettura()
     if os.path.isfile(f_path):
         try:
             with open(f_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                if isinstance(data, dict) and "tema" in data:
-                    t = str(data["tema"]).strip().lower()
-                    if t in ("chiaro", "notte", "scuro"):
-                        TEMA_ATTUALE = t
-                        return t
-                    elif t == "night":
-                        TEMA_ATTUALE = "notte"
-                        return "notte"
-                    elif t == "dark":
-                        TEMA_ATTUALE = "scuro"
-                        return "scuro"
+                if isinstance(data, dict):
+                    if "tema" in data:
+                        t = str(data["tema"]).strip().lower()
+                        if t in ("chiaro", "notte", "scuro"):
+                            TEMA_ATTUALE = t
+                        elif t == "night":
+                            TEMA_ATTUALE = "notte"
+                        elif t == "dark":
+                            TEMA_ATTUALE = "scuro"
+                    if "lingua" in data:
+                        l = str(data["lingua"]).strip().lower()
+                        if l in ("it", "en"):
+                            LINGUA_ATTUALE = l
         except Exception as e:
-            print(f"Avviso caricamento tema: {e}")
-    TEMA_ATTUALE = TEMA_DEFAULT
-    return TEMA_DEFAULT
+            print(f"Avviso caricamento tema e lingua: {e}")
 
-def salva_tema_salvato(tema):
-    """Salva il tema scelto nel file JSON per conservarlo ai successivi riavvii."""
-    global TEMA_ATTUALE
-    TEMA_ATTUALE = str(tema).strip().lower()
+    try:
+        from core import locale as loc
+        loc.imposta_lingua(LINGUA_ATTUALE)
+    except Exception:
+        pass
+
+    return TEMA_ATTUALE, LINGUA_ATTUALE
+
+def carica_tema_salvato():
+    """Carica l'impostazione del tema da file JSON, restituendo 'chiaro', 'notte' o 'scuro'."""
+    carica_tema_lingua_salvati()
+    return TEMA_ATTUALE
+
+def carica_lingua_salvata():
+    """Carica l'impostazione della lingua da file JSON, restituendo 'it' o 'en'."""
+    carica_tema_lingua_salvati()
+    return LINGUA_ATTUALE
+
+def salva_tema_lingua_salvati(tema=None, lingua=None):
+    """Salva tema e lingua scelti in tema_lingua.json per conservarli ai successivi riavvii."""
+    global TEMA_ATTUALE, LINGUA_ATTUALE
+    if tema is not None:
+        t_str = str(tema).strip().lower()
+        if t_str == "dark":
+            t_str = "scuro"
+        elif t_str == "night":
+            t_str = "notte"
+        TEMA_ATTUALE = t_str
+    if lingua is not None:
+        l_str = str(lingua).strip().lower()
+        if l_str in ("en", "english", "inglese"):
+            LINGUA_ATTUALE = "en"
+        else:
+            LINGUA_ATTUALE = "it"
+        try:
+            from core import locale as loc
+            loc.imposta_lingua(LINGUA_ATTUALE)
+        except Exception:
+            pass
+
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    dest_file = os.path.join(CONFIG_DIR, "tema_config.json")
+    nome_target = os.path.basename(globals().get("TEMA_FILE", "tema_lingua.json"))
+    dest_file = os.path.join(CONFIG_DIR, nome_target)
     percorsi = [dest_file]
+
+    # Salva sempre anche come tema_lingua.json esplicito
+    if nome_target != "tema_lingua.json":
+        percorsi.append(os.path.join(CONFIG_DIR, "tema_lingua.json"))
+
     dist_dir = os.path.join(BASE_DIR, "dist")
     if os.path.isdir(dist_dir):
         dist_cfg_dir = os.path.join(dist_dir, "config")
         os.makedirs(dist_cfg_dir, exist_ok=True)
-        percorsi.append(os.path.join(dist_cfg_dir, "tema_config.json"))
+        percorsi.append(os.path.join(dist_cfg_dir, nome_target))
+        if nome_target != "tema_lingua.json":
+            percorsi.append(os.path.join(dist_cfg_dir, "tema_lingua.json"))
+
+    payload = {
+        "tema": TEMA_ATTUALE,
+        "lingua": LINGUA_ATTUALE
+    }
 
     for p in set(percorsi):
         try:
             with open(p, "w", encoding="utf-8") as f:
-                json.dump({"tema": TEMA_ATTUALE}, f, indent=2)
+                json.dump(payload, f, indent=2)
         except Exception as e:
-            print(f"Errore salvataggio tema {p}: {e}")
+            print(f"Errore salvataggio tema e lingua {p}: {e}")
+
+def salva_tema_salvato(tema):
+    """Salva il tema scelto mantenendo inalterata la lingua."""
+    salva_tema_lingua_salvati(tema=tema)
+
+def salva_lingua_salvata(lingua):
+    """Salva la lingua scelta mantenendo inalterato il tema."""
+    salva_tema_lingua_salvati(lingua=lingua)
 
 CAMPANE_CONFIG = [
     {

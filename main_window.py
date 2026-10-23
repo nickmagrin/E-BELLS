@@ -21,13 +21,15 @@ from PyQt6.QtWidgets import (
 from core import config
 from core.config import (
     BASE_DIR, PI, PARAMETRI_JSON_FILE, NOTE_FREQUENZE_DEFAULT,
-    salva_tema_salvato, carica_tema_salvato, carica_parametri_salvati, carica_colori_led,
+    salva_tema_salvato, carica_tema_salvato, salva_lingua_salvata, carica_lingua_salvata,
+    carica_parametri_salvati, carica_colori_led,
     calcola_parametri_campana, salva_file_parametri_json,
     applica_parametri_campana, crea_config_base_campana,
     cerca_file_documento, ottieni_pin_proposti_campana,
     ottieni_cartella_registrazioni,
     SPINTA, RIPOSO
 )
+from core.locale import tr, imposta_lingua as locale_imposta_lingua, ottieni_lingua_corrente
 from core.physics import CampanaSimulata
 from core.serial_comm import SerialThread
 from core.codegen import (
@@ -212,6 +214,28 @@ class MainWindow(QMainWindow):
         self.gruppo_azioni_tema.addAction(self.azione_tema_scuro)
         self.azione_tema_scuro.triggered.connect(lambda: self.imposta_tema("scuro"))
 
+        # Sottomenu "Lingua" con selezione "Italiano" o "English"
+        self.menu_lingua = self.menu_impostazioni.addMenu("🌐 " + tr("label_lingua"))
+        self.menu_lingua.setStyleSheet(self.menu_impostazioni.styleSheet())
+        self.menu_lingua.setToolTip(tr("label_lingua_menu"))
+
+        self.gruppo_azioni_lingua = QActionGroup(self)
+        self.gruppo_azioni_lingua.setExclusive(True)
+
+        self.azione_lingua_it = self.menu_lingua.addAction("Italiano")
+        self.azione_lingua_it.setCheckable(True)
+        self.gruppo_azioni_lingua.addAction(self.azione_lingua_it)
+        self.azione_lingua_it.triggered.connect(lambda: self.imposta_lingua("it"))
+
+        self.azione_lingua_en = self.menu_lingua.addAction("English")
+        self.azione_lingua_en.setCheckable(True)
+        self.gruppo_azioni_lingua.addAction(self.azione_lingua_en)
+        self.azione_lingua_en.triggered.connect(lambda: self.imposta_lingua("en"))
+
+        lingua_att = ottieni_lingua_corrente()
+        self.azione_lingua_it.setChecked(lingua_att == "it")
+        self.azione_lingua_en.setChecked(lingua_att == "en")
+
         # Pulsante File con menu a tendina (posizionato a sinistra di Impostazioni)
         self.btn_file = QPushButton("📁 File")
         self.btn_file.setFixedHeight(26)
@@ -339,17 +363,17 @@ class MainWindow(QMainWindow):
             }
         """)
 
-        self.azione_info_guida = self.menu_info.addAction("❓ Guida all'uso (Guida.md)")
+        self.azione_info_guida = self.menu_info.addAction(tr("menu_info_guida"))
         self.azione_info_guida.triggered.connect(self.apri_guida)
 
-        self.azione_info_intro = self.menu_info.addAction("Introduzione")
-        self.azione_info_intro.triggered.connect(lambda: self.mostra_documento_md("README.md", "Introduzione"))
+        self.azione_info_intro = self.menu_info.addAction(tr("menu_info_intro"))
+        self.azione_info_intro.triggered.connect(lambda: self.mostra_documento_md("README.md", tr("doc_intro_titolo")))
 
-        self.azione_info_cablaggio = self.menu_info.addAction("Materiali e Cablaggio")
-        self.azione_info_cablaggio.triggered.connect(lambda: self.mostra_documento_md("CABLAGGIO.md", "Cablaggio"))
+        self.azione_info_cablaggio = self.menu_info.addAction(tr("menu_info_cablaggio"))
+        self.azione_info_cablaggio.triggered.connect(lambda: self.mostra_documento_md("CABLAGGIO.md", tr("doc_cablaggio_titolo")))
 
-        self.azione_info_codice = self.menu_info.addAction("Codice")
-        self.azione_info_codice.triggered.connect(lambda: self.mostra_documento_md("Upgrade_Codice.md", "Codice"))
+        self.azione_info_codice = self.menu_info.addAction(tr("menu_info_codice"))
+        self.azione_info_codice.triggered.connect(lambda: self.mostra_documento_md("Upgrade_Codice.md", tr("doc_codice_titolo")))
 
         self.menu_info.addSeparator()
         self.azione_info_altro = self.menu_info.addAction("Altro...")
@@ -359,87 +383,87 @@ class MainWindow(QMainWindow):
         layout_top.addWidget(self.btn_info)
 
         # Pulsanti Registrazione e Riproduzione Audio Campane
-        self.btn_registra = QPushButton("🔴 Registra")
+        self.btn_registra = QPushButton(tr("btn_top_registra"))
         self.btn_registra.setFixedHeight(26)
-        self.btn_registra.setToolTip("Avvia la registrazione audio del suono delle campane")
+        self.btn_registra.setToolTip(tr("tooltip_registra"))
         self.btn_registra.clicked.connect(self.avvia_registrazione_audio)
         layout_top.addWidget(self.btn_registra)
 
-        self.btn_pausa_audio = QPushButton("⏸ Pausa")
+        self.btn_pausa_audio = QPushButton(tr("btn_top_pausa"))
         self.btn_pausa_audio.setFixedHeight(26)
         self.btn_pausa_audio.setEnabled(False)
-        self.btn_pausa_audio.setToolTip("Mette in pausa o riprende la registrazione audio in corso")
+        self.btn_pausa_audio.setToolTip(tr("tooltip_pausa"))
         self.btn_pausa_audio.clicked.connect(self.toggle_pausa_registrazione_audio)
         layout_top.addWidget(self.btn_pausa_audio)
 
         self.btn_stop_audio = QPushButton("■")
         self.btn_stop_audio.setFixedHeight(26)
         self.btn_stop_audio.setFixedWidth(28)
-        self.btn_stop_audio.setToolTip("Interrompe la registrazione o la riproduzione audio")
+        self.btn_stop_audio.setToolTip(tr("tooltip_stop_audio"))
         self.btn_stop_audio.clicked.connect(self.ferma_audio)
         layout_top.addWidget(self.btn_stop_audio)
 
-        self.btn_play_audio = QPushButton("▶ Play")
+        self.btn_play_audio = QPushButton(tr("btn_top_play"))
         self.btn_play_audio.setFixedHeight(26)
-        self.btn_play_audio.setToolTip("Riproduce la traccia audio registrata")
+        self.btn_play_audio.setToolTip(tr("tooltip_play_audio"))
         self.btn_play_audio.clicked.connect(self.avvia_riproduzione_audio)
         layout_top.addWidget(self.btn_play_audio)
 
         # Pulsante Muto (Icona nota musicale) posizionato tra Play e Salva
-        self.btn_muto = QPushButton("🎵")
+        self.btn_muto = QPushButton(tr("btn_top_muto"))
         self.btn_muto.setFixedHeight(26)
         self.btn_muto.setFixedWidth(32)
-        self.btn_muto.setToolTip("Disattiva audio durante l'esecuzione (Muto)")
+        self.btn_muto.setToolTip(tr("tooltip_muto"))
         self.btn_muto.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_muto.clicked.connect(self.toggle_audio_muto)
         layout_top.addWidget(self.btn_muto)
 
         # Pulsante Salva con menu a tendina (disabilitato e sbiadito se non ci sono registrazioni)
-        self.btn_salva = QPushButton("💾 Salva")
+        self.btn_salva = QPushButton(tr("btn_top_salva"))
         self.btn_salva.setFixedHeight(26)
-        self.btn_salva.setToolTip("Salva la registrazione corrente (Audio, Sequenza comandi o Entrambi)")
+        self.btn_salva.setToolTip(tr("tooltip_salva"))
         self.btn_salva.setEnabled(False)
 
         self.menu_salva = QMenu(self)
 
         # Sottomenu Solo audio con selezione formati
-        self.menu_audio = self.menu_salva.addMenu("🎵 Solo audio")
-        self.menu_audio.setToolTip("Esporta la registrazione audio dei rintocchi nel formato desiderato")
+        self.menu_audio = self.menu_salva.addMenu(tr("menu_salva_audio"))
+        self.menu_audio.setToolTip(tr("tooltip_salva_audio"))
 
-        self.azione_audio_dialog = self.menu_audio.addAction("📁 Scegli formato al salvataggio (MP3, MP4, WAV, ecc.)...")
+        self.azione_audio_dialog = self.menu_audio.addAction(tr("azione_audio_dialog"))
         self.azione_audio_dialog.triggered.connect(lambda: self.salva_solo_audio(None))
         self.menu_audio.addSeparator()
 
-        self.azione_audio_mp3 = self.menu_audio.addAction("🎵 Salva come MP3 (.mp3)")
+        self.azione_audio_mp3 = self.menu_audio.addAction(tr("azione_audio_mp3"))
         self.azione_audio_mp3.triggered.connect(lambda: self.salva_solo_audio(".mp3"))
 
-        self.azione_audio_mp4 = self.menu_audio.addAction("🎬 Salva come MP4 (.mp4)")
+        self.azione_audio_mp4 = self.menu_audio.addAction(tr("azione_audio_mp4"))
         self.azione_audio_mp4.triggered.connect(lambda: self.salva_solo_audio(".mp4"))
 
-        self.azione_audio_wav = self.menu_audio.addAction("🎼 Salva come WAV (.wav)")
+        self.azione_audio_wav = self.menu_audio.addAction(tr("azione_audio_wav"))
         self.azione_audio_wav.triggered.connect(lambda: self.salva_solo_audio(".wav"))
 
-        self.azione_audio_ogg = self.menu_audio.addAction("🎶 Salva come OGG (.ogg)")
+        self.azione_audio_ogg = self.menu_audio.addAction(tr("azione_audio_ogg"))
         self.azione_audio_ogg.triggered.connect(lambda: self.salva_solo_audio(".ogg"))
 
-        self.azione_audio_flac = self.menu_audio.addAction("💿 Salva come FLAC (.flac)")
+        self.azione_audio_flac = self.menu_audio.addAction(tr("azione_audio_flac"))
         self.azione_audio_flac.triggered.connect(lambda: self.salva_solo_audio(".flac"))
 
-        self.azione_salva_sequenza = self.menu_salva.addAction("📜 Solo sequenza (.ebells)")
-        self.azione_salva_sequenza.setToolTip("Esporta il file sequenza dei comandi per muovere le campane (.ebells / .json)")
+        self.azione_salva_sequenza = self.menu_salva.addAction(tr("menu_salva_sequenza"))
+        self.azione_salva_sequenza.setToolTip(tr("tooltip_salva_sequenza"))
         self.azione_salva_sequenza.triggered.connect(self.salva_solo_sequenza)
 
-        self.azione_salva_entrambi = self.menu_salva.addAction("📦 Entrambi (Sequenza + Audio)")
-        self.azione_salva_entrambi.setToolTip("Esporta sia la traccia audio (.mp3, .mp4, .wav...) che il file sequenza comandi (.ebells)")
+        self.azione_salva_entrambi = self.menu_salva.addAction(tr("menu_salva_entrambi"))
+        self.azione_salva_entrambi.setToolTip(tr("tooltip_salva_entrambi"))
         self.azione_salva_entrambi.triggered.connect(self.salva_entrambi)
 
         self.btn_salva.setMenu(self.menu_salva)
         layout_top.addWidget(self.btn_salva)
 
         # Pulsante Guida a fianco del pulsante Salva
-        self.btn_guida = QPushButton("❓ Guida")
+        self.btn_guida = QPushButton(tr("btn_top_guida"))
         self.btn_guida.setFixedHeight(26)
-        self.btn_guida.setToolTip("Apri la guida pratica del programma (Guida.md)")
+        self.btn_guida.setToolTip(tr("tooltip_guida"))
         self.btn_guida.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_guida.setStyleSheet("""
             QPushButton {
@@ -502,7 +526,7 @@ class MainWindow(QMainWindow):
         layout_destro = QVBoxLayout()
         layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        self.label_titolo_destro = QLabel("<b>CONTROLLO<br>GLOBALE</b>")
+        self.label_titolo_destro = QLabel(tr("controllo_globale_titolo"))
         self.label_titolo_destro.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout_destro.addWidget(self.label_titolo_destro)
 
@@ -512,14 +536,14 @@ class MainWindow(QMainWindow):
         self.stato_sgancio_simulato = False
         
         layout_led = QHBoxLayout()
-        self.lbl_sgancio_testo = QLabel("Sgancio:")
+        self.lbl_sgancio_testo = QLabel(tr("label_sgancio"))
         layout_led.addWidget(self.lbl_sgancio_testo)
         layout_led.addWidget(self.led_sgancio)
         layout_led.addStretch()
         layout_destro.addLayout(layout_led)
 
         # Pulsante Sgancio
-        self.btn_sgancio = QPushButton("Sgancio /\nRiaggancio")
+        self.btn_sgancio = QPushButton(tr("btn_sgancio_riaggancio"))
         self.btn_sgancio.setMinimumHeight(45)
         self.btn_sgancio.setStyleSheet("background-color: #ffcc00; color: #000000; font-weight: bold;")
         self.btn_sgancio.clicked.connect(self.premi_pulsante_sgancio)
@@ -607,17 +631,17 @@ class MainWindow(QMainWindow):
         layout_rimozione.setContentsMargins(6, 6, 6, 6)
         layout_rimozione.setSpacing(6)
 
-        lbl_rimozione_titolo = QLabel("<b>RIMOZIONE<br>CAMPANE</b>")
-        lbl_rimozione_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_rimozione_titolo.setStyleSheet("color: #dc2626; font-size: 8.5pt;")
-        layout_rimozione.addWidget(lbl_rimozione_titolo)
+        self.lbl_rimozione_titolo = QLabel(f"<b>{tr('rimozione_titolo_box')}</b>")
+        self.lbl_rimozione_titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_rimozione_titolo.setStyleSheet("color: #dc2626; font-size: 8.5pt;")
+        layout_rimozione.addWidget(self.lbl_rimozione_titolo)
 
-        self.lbl_rimozione_conteggio = QLabel("Clicca sulla ✕\ndi una campana")
+        self.lbl_rimozione_conteggio = QLabel(tr("rimozione_clicca_croce"))
         self.lbl_rimozione_conteggio.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_rimozione_conteggio.setStyleSheet("color: #7f1d1d; font-size: 8pt;")
         layout_rimozione.addWidget(self.lbl_rimozione_conteggio)
 
-        self.btn_salva_rimozione = QPushButton("Salva modifiche")
+        self.btn_salva_rimozione = QPushButton(tr("rimozione_btn_salva"))
         self.btn_salva_rimozione.setMinimumHeight(32)
         self.btn_salva_rimozione.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_salva_rimozione.setStyleSheet("""
@@ -636,7 +660,7 @@ class MainWindow(QMainWindow):
         self.btn_salva_rimozione.clicked.connect(self.conferma_e_rimuovi_campane_selezionate)
         layout_rimozione.addWidget(self.btn_salva_rimozione)
 
-        self.btn_annulla_rimozione = QPushButton("Annulla")
+        self.btn_annulla_rimozione = QPushButton(tr("btn_annulla"))
         self.btn_annulla_rimozione.setMinimumHeight(26)
         self.btn_annulla_rimozione.setStyleSheet("""
             QPushButton {
@@ -787,6 +811,7 @@ class MainWindow(QMainWindow):
 
         self.resize(860, 580)
         self.imposta_tema(config.TEMA_ATTUALE)
+        self.imposta_lingua(config.LINGUA_ATTUALE, salva_su_file=False)
 
         port = self.trova_arduino_port()
         connesso = False
@@ -973,6 +998,8 @@ class MainWindow(QMainWindow):
                 self.menu_carica_codice.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_tema'):
                 self.menu_tema.setStyleSheet(stile_menu)
+            if hasattr(self, 'menu_lingua'):
+                self.menu_lingua.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_salva'):
                 self.menu_salva.setStyleSheet(stile_menu)
             if hasattr(self, 'menu_audio'):
@@ -1206,6 +1233,214 @@ class MainWindow(QMainWindow):
             if d and d.isVisible() and hasattr(d, 'imposta_tema'):
                 d.imposta_tema(tema_norm)
 
+    def imposta_lingua(self, lingua="it", salva_su_file=True):
+        """Imposta la lingua dell'interfaccia grafica ('it' o 'en') e aggiorna tutti i testi a caldo."""
+        l = str(lingua).strip().lower()
+        lingua_norm = "en" if l in ("en", "english", "inglese") else "it"
+
+        config.LINGUA_ATTUALE = lingua_norm
+        locale_imposta_lingua(lingua_norm)
+        if salva_su_file:
+            salva_lingua_salvata(lingua_norm)
+
+        if hasattr(self, 'azione_lingua_it'):
+            self.azione_lingua_it.setChecked(lingua_norm == "it")
+        if hasattr(self, 'azione_lingua_en'):
+            self.azione_lingua_en.setChecked(lingua_norm == "en")
+
+        self.retranslate_ui()
+
+    def retranslate_ui(self):
+        """Aggiorna tutti i testi, etichette, menu, pulsanti e titoli della finestra principale a caldo."""
+        # Titolo finestra
+        mod_str = tr("modalita_simulazione") if getattr(self, 'is_offline', False) else tr("modalita_autodetect")
+        self.setWindowTitle(f"EBells26 - {tr('menu_controllo')} ({mod_str})")
+
+        # Pulsanti top bar
+        if hasattr(self, 'btn_file'):
+            self.btn_file.setText(tr("btn_top_file"))
+        if hasattr(self, 'btn_impostazioni'):
+            self.btn_impostazioni.setText(tr("btn_top_impostazioni"))
+        if hasattr(self, 'btn_info'):
+            self.btn_info.setText(tr("btn_top_info"))
+        if hasattr(self, 'btn_registra'):
+            self.btn_registra.setText(tr("btn_top_registra"))
+            self.btn_registra.setToolTip(tr("tooltip_registra"))
+        if hasattr(self, 'btn_pausa_audio'):
+            self.btn_pausa_audio.setText(tr("btn_top_pausa"))
+            self.btn_pausa_audio.setToolTip(tr("tooltip_pausa"))
+        if hasattr(self, 'btn_stop_audio'):
+            self.btn_stop_audio.setToolTip(tr("tooltip_stop_audio"))
+        if hasattr(self, 'btn_play_audio'):
+            self.btn_play_audio.setText(tr("btn_top_play"))
+            self.btn_play_audio.setToolTip(tr("tooltip_play_audio"))
+        if hasattr(self, 'btn_muto'):
+            self.btn_muto.setToolTip(tr("tooltip_muto"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(tr("btn_top_salva"))
+            self.btn_salva.setToolTip(tr("tooltip_salva"))
+        if hasattr(self, 'btn_guida'):
+            self.btn_guida.setText(tr("btn_top_guida"))
+            self.btn_guida.setToolTip(tr("tooltip_guida"))
+
+        # Menu Salva
+        if hasattr(self, 'menu_audio'):
+            self.menu_audio.setTitle(tr("menu_salva_audio"))
+            self.menu_audio.setToolTip(tr("tooltip_salva_audio"))
+        if hasattr(self, 'azione_audio_dialog'):
+            self.azione_audio_dialog.setText(tr("azione_audio_dialog"))
+        if hasattr(self, 'azione_audio_mp3'):
+            self.azione_audio_mp3.setText(tr("azione_audio_mp3"))
+        if hasattr(self, 'azione_audio_mp4'):
+            self.azione_audio_mp4.setText(tr("azione_audio_mp4"))
+        if hasattr(self, 'azione_audio_wav'):
+            self.azione_audio_wav.setText(tr("azione_audio_wav"))
+        if hasattr(self, 'azione_audio_ogg'):
+            self.azione_audio_ogg.setText(tr("azione_audio_ogg"))
+        if hasattr(self, 'azione_audio_flac'):
+            self.azione_audio_flac.setText(tr("azione_audio_flac"))
+        if hasattr(self, 'azione_salva_sequenza'):
+            self.azione_salva_sequenza.setText(tr("menu_salva_sequenza"))
+            self.azione_salva_sequenza.setToolTip(tr("tooltip_salva_sequenza"))
+        if hasattr(self, 'azione_salva_entrambi'):
+            self.azione_salva_entrambi.setText(tr("menu_salva_entrambi"))
+            self.azione_salva_entrambi.setToolTip(tr("tooltip_salva_entrambi"))
+
+        self._aggiorna_stato_pulsanti_audio()
+
+        # Menu Impostazioni
+        if hasattr(self, 'menu_carica_codice'):
+            self.menu_carica_codice.setTitle(tr("menu_carica_codice"))
+            self.menu_carica_codice.setToolTip(tr("tooltip_carica_codice"))
+        if hasattr(self, 'azione_carica_uno'):
+            self.azione_carica_uno.setText(tr("menu_carica_uno"))
+            self.azione_carica_uno.setToolTip(tr("tooltip_carica_uno"))
+        if hasattr(self, 'azione_carica_mega'):
+            self.azione_carica_mega.setText(tr("menu_carica_mega"))
+            self.azione_carica_mega.setToolTip(tr("tooltip_carica_mega"))
+        if hasattr(self, 'azione_carica_due'):
+            self.azione_carica_due.setText(tr("menu_carica_due"))
+            self.azione_carica_due.setToolTip(tr("tooltip_carica_due"))
+
+        if hasattr(self, 'azione_pannello_controllo'):
+            self.azione_pannello_controllo.setText(tr("menu_pannello_controllo"))
+        if hasattr(self, 'azione_cablaggio'):
+            self.azione_cablaggio.setText(tr("menu_cablaggio"))
+        if hasattr(self, 'azione_aggiungi_campana'):
+            self.azione_aggiungi_campana.setText(tr("menu_aggiungi_campana"))
+        if hasattr(self, 'azione_rimuovi_campana'):
+            self.azione_rimuovi_campana.setText(tr("menu_rimuovi_campana"))
+        if hasattr(self, 'azione_riordina_campane'):
+            self.azione_riordina_campane.setText(tr("menu_riordina_campane"))
+        if hasattr(self, 'azione_estrai_exe'):
+            self.azione_estrai_exe.setText(tr("menu_estrai_exe"))
+
+        if hasattr(self, 'menu_tema'):
+            self.menu_tema.setTitle(tr("menu_tema"))
+            self.menu_tema.setToolTip(tr("tooltip_tema"))
+        if hasattr(self, 'azione_tema_chiaro'):
+            self.azione_tema_chiaro.setText(tr("tema_chiaro"))
+        if hasattr(self, 'azione_tema_notte'):
+            self.azione_tema_notte.setText(tr("tema_notte"))
+        if hasattr(self, 'azione_tema_scuro'):
+            self.azione_tema_scuro.setText(tr("tema_scuro"))
+
+        if hasattr(self, 'menu_lingua'):
+            self.menu_lingua.setTitle("🌐 " + tr("label_lingua"))
+            self.menu_lingua.setToolTip(tr("label_lingua_menu"))
+        if hasattr(self, 'azione_lingua_it'):
+            self.azione_lingua_it.setText(tr("lang_it"))
+        if hasattr(self, 'azione_lingua_en'):
+            self.azione_lingua_en.setText(tr("lang_en"))
+
+        # Menu File
+        if hasattr(self, 'menu_file_apri'):
+            self.menu_file_apri.setTitle(tr("menu_file_apri"))
+            self.menu_file_apri.setToolTip(tr("tooltip_file_apri"))
+        if hasattr(self, 'azione_apri_audio'):
+            self.azione_apri_audio.setText(tr("menu_apri_audio"))
+            self.azione_apri_audio.setToolTip(tr("tooltip_apri_audio"))
+        if hasattr(self, 'azione_apri_sonata'):
+            self.azione_apri_sonata.setText(tr("menu_apri_sonata"))
+            self.azione_apri_sonata.setToolTip(tr("tooltip_apri_sonata"))
+        if hasattr(self, 'azione_apri_parametri'):
+            self.azione_apri_parametri.setText(tr("menu_apri_parametri"))
+            self.azione_apri_parametri.setToolTip(tr("tooltip_apri_parametri"))
+
+        if hasattr(self, 'menu_file_esporta'):
+            self.menu_file_esporta.setTitle(tr("menu_file_esporta"))
+            self.menu_file_esporta.setToolTip(tr("tooltip_file_esporta"))
+        if hasattr(self, 'azione_esporta_luci_led'):
+            self.azione_esporta_luci_led.setText(tr("menu_esporta_luci_led"))
+            self.azione_esporta_luci_led.setToolTip(tr("tooltip_esporta_luci_led"))
+        if hasattr(self, 'azione_esporta_campane'):
+            self.azione_esporta_campane.setText(tr("menu_esporta_campane"))
+            self.azione_esporta_campane.setToolTip(tr("tooltip_esporta_campane"))
+        if hasattr(self, 'azione_esporta_tema'):
+            self.azione_esporta_tema.setText(tr("menu_esporta_tema"))
+            self.azione_esporta_tema.setToolTip(tr("tooltip_esporta_tema"))
+        if hasattr(self, 'azione_esporta_completa'):
+            self.azione_esporta_completa.setText(tr("menu_esporta_completa"))
+            self.azione_esporta_completa.setToolTip(tr("tooltip_esporta_completa"))
+
+        # Menu Info
+        if hasattr(self, 'azione_info_guida'):
+            self.azione_info_guida.setText(tr("menu_info_guida"))
+        if hasattr(self, 'azione_info_intro'):
+            self.azione_info_intro.setText(tr("menu_info_intro"))
+        if hasattr(self, 'azione_info_cablaggio'):
+            self.azione_info_cablaggio.setText(tr("menu_info_cablaggio"))
+        if hasattr(self, 'azione_info_codice'):
+            self.azione_info_codice.setText(tr("menu_info_codice"))
+        if hasattr(self, 'azione_info_altro'):
+            self.azione_info_altro.setText(tr("menu_info_altro"))
+
+        # Tab principale (Tab 0 Campanile)
+        if hasattr(self, 'tabs_principali') and self.tabs_principali.count() > 0:
+            self.tabs_principali.setTabText(0, f"🔔 {tr('tab_campane')}")
+
+        # Se ci sono riquadri campane
+        if hasattr(self, 'campane_widgets'):
+            for p in self.campane_widgets.values():
+                if hasattr(p, 'retranslate_ui'):
+                    p.retranslate_ui()
+
+        # Document viewer affiancato o pop-up aperti
+        if hasattr(self, 'viewer_doc_fianco') and hasattr(self.viewer_doc_fianco, 'retranslate_ui'):
+            self.viewer_doc_fianco.retranslate_ui()
+        if hasattr(self, 'dialogs_documentazione'):
+            for d in self.dialogs_documentazione.values():
+                if d and hasattr(d, 'retranslate_ui'):
+                    d.retranslate_ui()
+
+        # Riquadro modalità rimozione campane
+        if hasattr(self, 'lbl_rimozione_titolo'):
+            self.lbl_rimozione_titolo.setText(f"<b>{tr('rimozione_titolo_box')}</b>")
+        if hasattr(self, 'btn_annulla_rimozione'):
+            self.btn_annulla_rimozione.setText(tr("btn_annulla"))
+        self.aggiorna_stato_rimozione()
+
+        # Banner configurazione provvisoria
+        if hasattr(self, 'lbl_warning_provvisoria'):
+            self.lbl_warning_provvisoria.setText(f"<b>{tr('cfg_provvisoria_avviso')}</b>")
+        if hasattr(self, 'btn_salva_predefinita'):
+            self.btn_salva_predefinita.setText(tr("cfg_provvisoria_salva"))
+        if hasattr(self, 'btn_ripristina_provvisoria'):
+            self.btn_ripristina_provvisoria.setText(tr("btn_ripristina_originale"))
+
+        # Pannello Controllo Globale destro
+        if hasattr(self, 'label_titolo_destro'):
+            self.label_titolo_destro.setText(tr("controllo_globale_titolo"))
+        if hasattr(self, 'lbl_sgancio_testo'):
+            self.lbl_sgancio_testo.setText(tr("label_sgancio"))
+        if hasattr(self, 'btn_sgancio'):
+            self.btn_sgancio.setText(tr("btn_sgancio_riaggancio"))
+
+        # Tutte le finestre di dialogo aperte
+        for attr in ['dialog_pannello_controllo', 'dialog_cablaggio', 'dialog_aggiungi_campana', 'dialog_riordina_campane', 'dialog_player']:
+            d = getattr(self, attr, None)
+            if d and hasattr(d, 'retranslate_ui'):
+                d.retranslate_ui()
 
     def on_zoom_cambiato(self, valore):
         """Aggiorna la percentuale di zoom e applica la scala a tutti i riquadri delle campane."""
@@ -1474,16 +1709,12 @@ class MainWindow(QMainWindow):
         has_reg_precedente = bool(getattr(self, 'traccia_audio_registrata', None) or getattr(self, 'traccia_sequenza_registrata', None))
         if getattr(self, 'registrazione_non_salvata', False) and has_reg_precedente:
             box = QMessageBox(self)
-            box.setWindowTitle("Registrazione Non Salvata")
+            box.setWindowTitle(tr("popup_reg_non_salvata_titolo"))
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setText("<b>Attenzione:</b> È presente una registrazione non ancora salvata.")
-            box.setInformativeText(
-                "Nel caso in cui non salvassi, la registrazione precedente andrà persa "
-                "e ne verrà avviata una nuova da capo.\n\n"
-                "Vuoi procedere comunque?"
-            )
-            btn_rec = box.addButton("Registra", QMessageBox.ButtonRole.AcceptRole)
-            btn_annulla = box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+            box.setText(tr("popup_reg_non_salvata_testo"))
+            box.setInformativeText(tr("popup_reg_non_salvata_info"))
+            btn_rec = box.addButton(tr("btn_top_registra"), QMessageBox.ButtonRole.AcceptRole)
+            btn_annulla = box.addButton(tr("btn_annulla"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(btn_annulla)
             box.exec()
 
@@ -1555,12 +1786,8 @@ class MainWindow(QMainWindow):
         if not getattr(self, 'traccia_audio_registrata', None):
             QMessageBox.information(
                 self,
-                "Nessuna Traccia Registrata",
-                "Non è presente alcuna traccia audio registrata.\n\n"
-                "1. Premi '🔴 Registra' per avviare la registrazione.\n"
-                "2. Fai oscillare e suonare le campane.\n"
-                "3. Premi '■' (Stop) per arrestare la registrazione.\n"
-                "4. Premi '▶ Play' per riascoltare la traccia audio registrata."
+                tr("popup_nessuna_traccia_titolo"),
+                tr("popup_nessuna_traccia_msg")
             )
             return
 
@@ -1613,7 +1840,7 @@ class MainWindow(QMainWindow):
     def salva_solo_audio(self, formato_desiderato=None):
         """Esporta la traccia audio registrata nel formato selezionato dall'utente (MP3, MP4, WAV, OGG, FLAC)."""
         if not getattr(self, 'traccia_audio_registrata', None) and not getattr(self, 'eventi_audio_registrati', None):
-            QMessageBox.warning(self, "Nessun Audio", "Non ci sono rintocchi audio registrati da salvare.")
+            QMessageBox.warning(self, tr("popup_nessun_audio_titolo"), tr("popup_nessun_audio_msg"))
             return
 
         eventi = self.traccia_audio_registrata if self.traccia_audio_registrata else self.eventi_audio_registrati
@@ -1649,7 +1876,7 @@ class MainWindow(QMainWindow):
         cartella_default = ottieni_cartella_registrazioni()
         percorso, filtro_selezionato = QFileDialog.getSaveFileName(
             self,
-            "Salva Registrazione Audio (Scegli formato: MP3, MP4, WAV, ecc.)",
+            tr("dialog_salva_audio_titolo"),
             os.path.join(cartella_default, nome_default),
             stringa_filtri,
             filtro_iniziale
@@ -1687,21 +1914,25 @@ class MainWindow(QMainWindow):
             formato_txt = os.path.splitext(percorso)[1].upper().replace(".", "")
             QMessageBox.information(
                 self,
-                "Audio Salvato",
-                f"Traccia audio [{formato_txt}] esportata con successo!\n\n"
-                f"File: {os.path.basename(percorso)}\n"
-                f"Percorso: {percorso}\n"
-                f"Durata: {durata:.1f} s | Rintocchi registrati: {len(eventi)}"
+                tr("popup_audio_salvato_titolo"),
+                tr(
+                    "popup_audio_salvato_msg",
+                    fmt=formato_txt,
+                    file=os.path.basename(percorso),
+                    path=percorso,
+                    durata=f"{durata:.1f}",
+                    rintocchi=len(eventi)
+                )
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare il file audio:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_salvataggio_titolo"), tr("popup_errore_salvataggio_audio_msg", err=e))
 
     def salva_solo_sequenza(self):
         """Esporta la sequenza di segnali e comandi per muovere le campane (.ebells / .json)."""
         has_comandi = bool(getattr(self, 'traccia_sequenza_registrata', None))
         has_audio = bool(getattr(self, 'traccia_audio_registrata', None))
         if not has_comandi and not has_audio:
-            QMessageBox.warning(self, "Nessuna Sequenza", "Non ci sono dati di sequenza registrati da salvare.")
+            QMessageBox.warning(self, tr("popup_nessuna_sequenza_titolo"), tr("popup_nessuna_sequenza_msg"))
             return
 
         comandi = getattr(self, 'traccia_sequenza_registrata', [])
@@ -1712,7 +1943,7 @@ class MainWindow(QMainWindow):
         cartella_default = ottieni_cartella_registrazioni()
         percorso, _ = QFileDialog.getSaveFileName(
             self,
-            "Salva Sequenza Movimento Campane (.ebells o .json)",
+            tr("dialog_salva_sequenza_titolo"),
             os.path.join(cartella_default, nome_default),
             "File Sequenza EBells (*.ebells);;File JSON (*.json);;Tutti i file (*.*)"
         )
@@ -1734,22 +1965,25 @@ class MainWindow(QMainWindow):
             self.registrazione_non_salvata = False
             QMessageBox.information(
                 self,
-                "Sequenza Salvata",
-                f"Sequenza di controllo salvata con successo!\n\n"
-                f"File: {os.path.basename(percorso)}\n"
-                f"Percorso: {percorso}\n"
-                f"Durata: {durata:.1f} s | Segnali movimento: {len(comandi)} | Rintocchi: {len(audio)}\n\n"
-                "Questo file potrà essere riletto dal programma per comandare il movimento fisico delle campane."
+                tr("popup_sequenza_salvata_titolo"),
+                tr(
+                    "popup_sequenza_salvata_msg",
+                    file=os.path.basename(percorso),
+                    path=percorso,
+                    durata=f"{durata:.1f}",
+                    comandi=len(comandi),
+                    rintocchi=len(audio)
+                )
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare il file di sequenza:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_salvataggio_titolo"), tr("popup_errore_salvataggio_seq_msg", err=e))
 
     def salva_entrambi(self):
         """Esporta sia la traccia audio (nel formato scelto: MP3, MP4, WAV, ecc.) sia il file sequenza comandi (.ebells)."""
         has_comandi = bool(getattr(self, 'traccia_sequenza_registrata', None))
         has_audio = bool(getattr(self, 'traccia_audio_registrata', None))
         if not has_comandi and not has_audio:
-            QMessageBox.warning(self, "Nessun Dato", "Non ci sono registrazioni disponibili da salvare.")
+            QMessageBox.warning(self, tr("popup_nessun_dato_titolo"), tr("popup_nessun_dato_msg"))
             return
 
         comandi = getattr(self, 'traccia_sequenza_registrata', [])
@@ -1771,7 +2005,7 @@ class MainWindow(QMainWindow):
         cartella_default = ottieni_cartella_registrazioni()
         percorso_scelto, filtro_sel = QFileDialog.getSaveFileName(
             self,
-            "Salva Audio e Sequenza (Scegli formato audio)",
+            tr("dialog_salva_entrambi_titolo"),
             os.path.join(cartella_default, nome_base + ".mp3"),
             filtri_entrambi,
             "Registrazione Completa con Audio MP3 (*.mp3)"
@@ -1829,19 +2063,24 @@ class MainWindow(QMainWindow):
         if errori:
             QMessageBox.warning(
                 self,
-                "Salvataggio Parziale",
-                "Si sono verificati alcuni errori durante il salvataggio:\n" + "\n".join(errori)
+                tr("popup_salvataggio_parziale_titolo"),
+                tr("popup_salvataggio_parziale_msg", errori="\n".join(errori))
             )
         else:
             self.registrazione_non_salvata = False
             QMessageBox.information(
                 self,
-                "Registrazioni Salvate",
-                f"Audio e Sequenza esportati con successo!\n\n"
-                f"1. Traccia audio [{est_audio.upper()}]: {os.path.basename(percorso_audio)}\n"
-                f"2. File sequenza: {os.path.basename(percorso_seq)}\n"
-                f"Cartella: {os.path.dirname(percorso_audio)}\n\n"
-                f"Durata: {durata:.1f} s | Rintocchi: {len(audio)} | Segnali movimento: {len(comandi)}"
+                tr("popup_entrambi_salvati_titolo"),
+                tr(
+                    "popup_entrambi_salvati_msg",
+                    fmt=est_audio.upper(),
+                    audio_file=os.path.basename(percorso_audio),
+                    seq_file=os.path.basename(percorso_seq),
+                    cartella=os.path.dirname(percorso_audio),
+                    durata=f"{durata:.1f}",
+                    rintocchi=len(audio),
+                    comandi=len(comandi)
+                )
             )
 
 
@@ -1896,9 +2135,9 @@ class MainWindow(QMainWindow):
         # 1. Pulsante Registra
         if is_rec:
             if is_pausa:
-                self.btn_registra.setText("🔴 In pausa...")
+                self.btn_registra.setText(tr("btn_registra_in_pausa"))
             else:
-                self.btn_registra.setText("🔴 Registrando...")
+                self.btn_registra.setText(tr("btn_registra_registrando"))
             if tema_attuale == "scuro":
                 self.btn_registra.setStyleSheet("""
                     QPushButton {
@@ -1948,7 +2187,7 @@ class MainWindow(QMainWindow):
                     }
                 """)
         else:
-            self.btn_registra.setText("🔴 Registra")
+            self.btn_registra.setText(tr("btn_top_registra"))
             if tema_attuale == "scuro":
                 self.btn_registra.setStyleSheet("""
                     QPushButton {
@@ -2003,8 +2242,8 @@ class MainWindow(QMainWindow):
             if is_rec:
                 self.btn_pausa_audio.setEnabled(True)
                 if is_pausa:
-                    self.btn_pausa_audio.setText("▶ Riprendi")
-                    self.btn_pausa_audio.setToolTip("Riprende la registrazione audio dal punto in cui è stata fermata")
+                    self.btn_pausa_audio.setText(tr("btn_pausa_riprendi"))
+                    self.btn_pausa_audio.setToolTip(tr("tooltip_pausa_riprendi"))
                     if tema_attuale == "scuro":
                         self.btn_pausa_audio.setStyleSheet("""
                             QPushButton {
@@ -2051,8 +2290,8 @@ class MainWindow(QMainWindow):
                             }
                         """)
                 else:
-                    self.btn_pausa_audio.setText("⏸ Pausa")
-                    self.btn_pausa_audio.setToolTip("Mette in pausa la registrazione audio in corso")
+                    self.btn_pausa_audio.setText(tr("btn_pausa_pausa"))
+                    self.btn_pausa_audio.setToolTip(tr("tooltip_pausa_pausa"))
                     if tema_attuale == "scuro":
                         self.btn_pausa_audio.setStyleSheet("""
                             QPushButton {
@@ -2106,8 +2345,8 @@ class MainWindow(QMainWindow):
                         """)
             else:
                 self.btn_pausa_audio.setEnabled(False)
-                self.btn_pausa_audio.setText("⏸ Pausa")
-                self.btn_pausa_audio.setToolTip("Mette in pausa o riprende la registrazione audio")
+                self.btn_pausa_audio.setText(tr("btn_top_pausa"))
+                self.btn_pausa_audio.setToolTip(tr("tooltip_pausa"))
                 if tema_attuale == "scuro":
                     self.btn_pausa_audio.setStyleSheet("""
                         QPushButton {
@@ -2200,7 +2439,7 @@ class MainWindow(QMainWindow):
 
         # 3. Pulsante Play (freccia verde con etichetta Play)
         if is_play:
-            self.btn_play_audio.setText("▶ In riproduzione...")
+            self.btn_play_audio.setText(tr("btn_play_in_riproduzione"))
             if tema_attuale in ("scuro", "notte"):
                 self.btn_play_audio.setStyleSheet("""
                     QPushButton {
@@ -2232,7 +2471,7 @@ class MainWindow(QMainWindow):
                     }
                 """)
         else:
-            self.btn_play_audio.setText("▶ Play")
+            self.btn_play_audio.setText(tr("btn_top_play"))
             if tema_attuale == "scuro":
                 self.btn_play_audio.setStyleSheet("""
                     QPushButton {
@@ -2385,7 +2624,7 @@ class MainWindow(QMainWindow):
             is_muto = getattr(self, 'audio_muto', False)
             if is_muto:
                 self.btn_muto.setText("🎵 ✕")
-                self.btn_muto.setToolTip("Suono disattivato (Muto) — Clicca per riattivare il suono")
+                self.btn_muto.setToolTip(tr("tooltip_muto_attivo"))
                 if tema_attuale == "scuro":
                     self.btn_muto.setStyleSheet("""
                         QPushButton {
@@ -2438,7 +2677,7 @@ class MainWindow(QMainWindow):
                     """)
             else:
                 self.btn_muto.setText("🎵")
-                self.btn_muto.setToolTip("Disattiva audio durante l'esecuzione (Muto)")
+                self.btn_muto.setToolTip(tr("tooltip_muto"))
                 if tema_attuale == "scuro":
                     self.btn_muto.setStyleSheet("""
                         QPushButton {
@@ -2526,7 +2765,7 @@ class MainWindow(QMainWindow):
     def avvia_caricamento_codice(self, tipo_scheda="MEGA"):
         """Avvia la procedura di compilazione e caricamento del firmware per la scheda specificata."""
         if hasattr(self, 'upload_thread') and self.upload_thread is not None and self.upload_thread.isRunning():
-            QMessageBox.warning(self, "Operazione in corso", "Un caricamento firmware è già in corso.")
+            QMessageBox.warning(self, tr("popup_op_in_corso_titolo"), tr("popup_upload_in_corso_msg"))
             return
 
         is_compatibile, titolo_err, msg_err = verifica_compatibilita_scheda(tipo_scheda, config.CAMPANE_CONFIG)
@@ -2538,15 +2777,8 @@ class MainWindow(QMainWindow):
         if not trovata:
             QMessageBox.critical(
                 self,
-                f"Scheda Non Trovata - Arduino {tipo_scheda}",
-                f"🔌 SCHEDA NON TROVATA: Arduino {tipo_scheda}\n\n"
-                f"La scheda selezionata (Arduino {tipo_scheda}) non è stata rilevata su nessuna porta USB o seriale del computer.\n\n"
-                f"{msg_non_trovata}\n\n"
-                f"VERIFICHE SUGGERITE:\n"
-                f"1. Verifica che il cavo USB di Arduino {tipo_scheda} sia collegato saldamente al PC.\n"
-                f"2. Assicurati che la scheda sia accesa (LED di alimentazione ON acceso).\n"
-                f"3. Verifica che i driver USB corretti siano installati (es. driver CH340 per cloni).\n"
-                f"4. Assicurati che la porta COM non sia bloccata da un'altra applicazione (es. monitor seriale o terminale)."
+                tr("popup_scheda_non_trovata_titolo", scheda=tipo_scheda),
+                tr("popup_scheda_non_trovata_msg", scheda=tipo_scheda, motivo=msg_non_trovata)
             )
             return
 
@@ -2567,16 +2799,14 @@ class MainWindow(QMainWindow):
             elif not pio_exe:
                 risp = QMessageBox.question(
                     self,
-                    "PlatformIO Non Trovato",
-                    "Impossibile individuare automaticamente l'eseguibile di PlatformIO ('pio.exe') "
-                    "né il motore di caricamento autonomo ('avrdude.exe').\n\n"
-                    "Vuoi selezionare manualmente il percorso dell'eseguibile?",
+                    tr("popup_pio_non_trovato_titolo"),
+                    tr("popup_pio_non_trovato_msg"),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 )
                 if risp == QMessageBox.StandardButton.Yes:
                     file_scelto, _ = QFileDialog.getOpenFileName(
                         self,
-                        "Seleziona pio.exe o avrdude.exe",
+                        tr("dialog_seleziona_pio_titolo"),
                         os.path.expanduser("~"),
                         "Eseguibile (*pio*.exe *avrdude*.exe);;Tutti i file (*.*)"
                     )
@@ -2745,33 +2975,35 @@ class MainWindow(QMainWindow):
         mot_scelto = nuovi_params.get("motore", "NEMA 17")
         QMessageBox.information(
             self,
-            "Campana Aggiunta",
-            f"Campana {nuovo_id + 1} aggiunta con successo!\n\n"
-            f"• Motore: {mot_scelto}\n"
-            "• Parametri salvati in parametri_campane.json\n"
-            "• File include/campane.h aggiornato\n"
-            f"• File CABLAGGIO.md aggiornato con motore e pin assegnati:\n"
-            f"  - STEP: {pins.get('step', '-')}, DIR: {pins.get('dir', '-')}, EN: {pins.get('en', '-')}\n"
-            f"  - Pulsanti: P1={pins.get('p1', '-')}, P2={pins.get('p2', '-')}, P3={pins.get('p3', '-')}, P4={pins.get('p4', '-')}\n"
-            f"• Bilancio potenza aggiornato: ~{tot_w:.0f} W (~{tot_a:.2f} A @ 24V)\n"
-            "• Nuova campana integrata nel quadro di comando e nella simulazione fisica.\n\n"
-            "Puoi ora controllarla direttamente dalla finestra principale\n"
-            "o caricare il nuovo firmware sulla scheda tramite 'Carica codice'."
+            tr("popup_campana_aggiunta_titolo"),
+            tr(
+                "popup_campana_aggiunta_msg",
+                id=nuovo_id + 1,
+                motore=mot_scelto,
+                step=pins.get('step', '-'),
+                dir=pins.get('dir', '-'),
+                en=pins.get('en', '-'),
+                p1=pins.get('p1', '-'),
+                p2=pins.get('p2', '-'),
+                p3=pins.get('p3', '-'),
+                p4=pins.get('p4', '-'),
+                tot_w=f"{tot_w:.0f}",
+                tot_a=f"{tot_a:.2f}"
+            )
         )
 
         if supera_singolo:
             eccedenza = tot_w - 240.0
             QMessageBox.warning(
                 self,
-                "Alimentatore Aggiuntivo Richiesto!",
-                f"⚠️ ATTENZIONE: POTENZA ECCESSIVA PER UN SINGOLO ALIMENTATORE!\n\n"
-                f"Con l'aggiunta di Campana {nuovo_id + 1}, la potenza complessiva richiesta a pieno regime è salita a ~{tot_w:.0f} W (~{tot_a:.2f} A a 24V).\n"
-                f"Un singolo alimentatore da 24V 10A (240 W) non è più sufficiente (+{eccedenza:.0f} W oltre la potenza nominale).\n\n"
-                "⚡ AZIONE RICHIESTA:\n"
-                "1. È necessario aggiungere un SECONDO ALIMENTATORE da 24V 10A.\n"
-                "2. Consulta il file CABLAGGIO.md (dal pulsante 'Info ➔ Cablaggio') per visionare il nuovo:\n"
-                "   'Schema di Cablaggio con 2 Alimentatori 24V 10A (GND Comune a Stella)'\n\n"
-                "⚠️ AVVERTENZA: Non collegare mai le linee positive +24V in parallelo tra loro! Mantenere i rami positivi separati e unire unicamente i riferimenti GND verso Arduino Mega."
+                tr("popup_alimentatore_aggiuntivo_titolo"),
+                tr(
+                    "popup_alimentatore_aggiuntivo_msg",
+                    id=nuovo_id + 1,
+                    tot_w=f"{tot_w:.0f}",
+                    tot_a=f"{tot_a:.2f}",
+                    eccedenza=f"{eccedenza:.0f}"
+                )
             )
 
     def rinomina_campana(self, id_campana, nuovo_nome):
@@ -2795,12 +3027,8 @@ class MainWindow(QMainWindow):
 
         QMessageBox.information(
             self,
-            "Campana Rinominata",
-            f"Campana {id_campana + 1} rinominata con successo in:\n<b>'{nuovo_nome}'</b>\n\n"
-            "Le modifiche sono state salvate in tutti i file di progetto:\n"
-            "• parametri_campane.json\n"
-            "• include/campane.h\n"
-            "• CABLAGGIO.md"
+            tr("popup_campana_rinominata_titolo"),
+            tr("popup_campana_rinominata_msg", id=id_campana + 1, nome=nuovo_nome)
         )
 
     def attiva_modalita_rimozione(self, attiva=True):
@@ -2818,14 +3046,14 @@ class MainWindow(QMainWindow):
         selezionati = [i for i, w in self.campane_widgets.items() if w.is_selezionata_per_rimozione()]
         n = len(selezionati)
         if n == 0:
-            self.lbl_rimozione_conteggio.setText("Clicca sulla ✕\ndi una campana")
-            self.btn_salva_rimozione.setText("Salva modifiche")
+            self.lbl_rimozione_conteggio.setText(tr("rimozione_clicca_croce"))
+            self.btn_salva_rimozione.setText(tr("rimozione_btn_salva"))
         elif n == 1:
-            self.lbl_rimozione_conteggio.setText("<b>1</b> campana\nselezionata")
-            self.btn_salva_rimozione.setText("Salva modifiche (1)")
+            self.lbl_rimozione_conteggio.setText(tr("rimozione_1_selezionata"))
+            self.btn_salva_rimozione.setText(tr("rimozione_btn_salva_n", n=1))
         else:
-            self.lbl_rimozione_conteggio.setText(f"<b>{n}</b> campane\nselezionate")
-            self.btn_salva_rimozione.setText(f"Salva modifiche ({n})")
+            self.lbl_rimozione_conteggio.setText(tr("rimozione_n_selezionate", n=n))
+            self.btn_salva_rimozione.setText(tr("rimozione_btn_salva_n", n=n))
 
     def conferma_e_rimuovi_campane_selezionate(self):
         """Verifica la selezione e richiede conferma all'utente prima dell'eliminazione."""
@@ -2833,30 +3061,26 @@ class MainWindow(QMainWindow):
         if not selezionati:
             QMessageBox.information(
                 self,
-                "Nessuna selezione",
-                "Non hai selezionato alcuna campana da rimuovere.\n"
-                "Clicca sulla '✕' in alto a destra nel riquadro delle campane che desideri eliminare."
+                tr("rimozione_nessuna_sel_titolo"),
+                tr("rimozione_nessuna_sel_msg")
             )
             return
 
         if len(selezionati) >= len(config.CAMPANE_CONFIG):
             QMessageBox.warning(
                 self,
-                "Operazione non consentita",
-                "Non puoi rimuovere tutte le campane.\n"
-                "Il campanile deve contenere almeno una campana configurata."
+                tr("rimozione_non_consentita_titolo"),
+                tr("rimozione_non_consentita_msg")
             )
             return
 
-        nomi_campane = [f"Campana {i + 1}" for i in sorted(selezionati)]
+        nomi_campane = [f"{tr('campana')} {i + 1}" for i in sorted(selezionati)]
         elenco = "\n".join([f"• {nome}" for nome in nomi_campane])
 
         risp = QMessageBox.question(
             self,
-            "Conferma Rimozione Campane",
-            f"Sei sicuro di voler rimuovere le seguenti campane?\n\n{elenco}\n\n"
-            "Questa operazione rimuoverà definitivamente i parametri, aggiornerà il codice sorgente "
-            "(include/campane.h) e rimuoverà le relative voci da CABLAGGIO.md.",
+            tr("rimozione_conferma_titolo"),
+            tr("rimozione_conferma_msg", elenco=elenco),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
 
@@ -2868,7 +3092,7 @@ class MainWindow(QMainWindow):
     def esegui_rimozione_campane(self, indici_da_rimuovere):
         """Rimuove le campane selezionate da memoria, JSON, include/campane.h e CABLAGGIO.md."""
         indici_ordinati = sorted(indici_da_rimuovere, reverse=True)
-        nomi_campane = [f"Campana {i + 1}" for i in sorted(indici_da_rimuovere)]
+        nomi_campane = [f"{tr('campana')} {i + 1}" for i in sorted(indici_da_rimuovere)]
 
         for idx in indici_ordinati:
             if 0 <= idx < len(config.CAMPANE_CONFIG):
@@ -2900,13 +3124,8 @@ class MainWindow(QMainWindow):
 
         QMessageBox.information(
             self,
-            "Campane Rimosse",
-            f"Campane rimosse con successo: {', '.join(nomi_campane)}\n\n"
-            "• File parametri_campane.json aggiornato\n"
-            "• File include/campane.h aggiornato\n"
-            f"• File CABLAGGIO.md aggiornato (nuovo bilancio di potenza: ~{tot_w:.0f} W / {tot_a:.2f} A)\n"
-            "• Quadro di comando aggiornato\n\n"
-            "Puoi caricare il nuovo firmware sulla scheda tramite 'Carica codice'."
+            tr("rimozione_completata_titolo"),
+            tr("rimozione_completata_msg", nomi=', '.join(nomi_campane), tot_w=tot_w, tot_a=tot_a)
         )
 
     def apri_dialog_cablaggio(self):
@@ -2965,20 +3184,14 @@ class MainWindow(QMainWindow):
         elenco_str = "\n".join(dettagli_scambio)
         QMessageBox.information(
             self,
-            "Campane Riordinate",
-            "Disposizione delle campane salvata con successo!\n\n"
-            f"Nuova disposizione nel quadro comandi:\n{elenco_str}\n\n"
-            "• Le campane sono state rinominate sequenzialmente (Campana 1, Campana 2, ...)\n"
-            "• Parametri fisici e frequenze associati alla nuova sequenza\n"
-            "• File parametri_campane.json e include/campane.h aggiornati\n"
-            f"• Bilancio potenza verificato: ~{tot_w:.0f} W (~{tot_a:.2f} A @ 24V)\n"
-            "• Finestra principale e simulazione fisica aggiornate."
+            tr("popup_campane_riordinate_titolo"),
+            tr("popup_campane_riordinate_msg", elenco=elenco_str, tot_w=f"{tot_w:.0f}", tot_a=f"{tot_a:.2f}")
         )
 
     def avvia_estrazione_exe(self):
         """Avvia la procedura di compilazione ed estrazione del file eseguibile .exe con PyInstaller."""
         if hasattr(self, 'build_exe_thread') and self.build_exe_thread is not None and self.build_exe_thread.isRunning():
-            QMessageBox.warning(self, "Operazione in corso", "La creazione dell'eseguibile è già in corso.")
+            QMessageBox.warning(self, tr("popup_op_in_corso_titolo"), tr("popup_exe_in_corso_msg"))
             return
 
         entry_script = os.path.join(BASE_DIR, "gui_campanile.py")
@@ -3422,7 +3635,7 @@ class MainWindow(QMainWindow):
 
     def apri_guida(self):
         """Apre il file Guida.md nella finestra pop-up di lettura documentazione o focalizza se già aperto."""
-        self.mostra_documento_md("Guida.md", "Guida Pratica all'Uso")
+        self.mostra_documento_md("Guida.md", tr("doc_guida_titolo"))
 
     def mostra_documento_md(self, nome_file, titolo, percorso_diretto=None, da_sgancio=False):
         """Apre il documento o lo focalizza se già integrato a fianco o in una scheda."""
@@ -3445,9 +3658,8 @@ class MainWindow(QMainWindow):
         if not percorso or not os.path.isfile(percorso):
             QMessageBox.warning(
                 self,
-                "File non trovato",
-                f"Il file di documentazione '{nome_file}' non è stato trovato nella cartella dell'applicazione.\n\n"
-                f"Percorso di ricerca principale:\n{os.path.join(BASE_DIR, 'docs', nome_file)}"
+                tr("popup_file_non_trovato_titolo"),
+                tr("popup_file_non_trovato_msg", nome=nome_file, percorso=os.path.join(BASE_DIR, 'docs', nome_file))
             )
             return
 
@@ -3457,8 +3669,8 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.warning(
                 self,
-                "Errore lettura file",
-                f"Impossibile leggere il file '{nome_file}':\n{e}"
+                tr("popup_errore_lettura_file_titolo"),
+                tr("popup_errore_lettura_file_msg", nome=nome_file, err=e)
             )
             return
 
@@ -3560,9 +3772,8 @@ class MainWindow(QMainWindow):
         if not percorso.lower().endswith(".ebells"):
             QMessageBox.warning(
                 self,
-                "Formato Non Valido",
-                "Il pulsante 'Sonata' supporta esclusivamente file con estensione .ebells.\n\n"
-                "Se desideri aprire configurazioni in formato .json, utilizza il menu File ➔ Apri ➔ Parametri."
+                tr("popup_formato_non_valido_titolo"),
+                tr("popup_formato_non_valido_msg")
             )
             return
 
@@ -3574,7 +3785,7 @@ class MainWindow(QMainWindow):
         filtri = "File Configurazione JSON (*.json);;Tutti i file (*.*)"
         percorso, _ = QFileDialog.getOpenFileName(
             self,
-            "Apri File Parametri / Configurazione (.json)",
+            tr("dialog_apri_parametri_titolo"),
             cartella_default,
             filtri,
             "File Configurazione JSON (*.json)"
@@ -3590,19 +3801,15 @@ class MainWindow(QMainWindow):
             with open(percorso, "r", encoding="utf-8") as f:
                 dati = json.load(f)
         except Exception as e:
-            QMessageBox.critical(self, "Errore File", f"Impossibile leggere il file JSON selezionato:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_file_titolo"), tr("popup_errore_file_msg", err=e))
             return
 
         tipo, dettagli = self._analizza_tipo_json(dati)
         if tipo is None:
             QMessageBox.warning(
                 self,
-                "Formato Non Riconosciuto",
-                "Il file JSON selezionato non corrisponde a nessuno dei formati supportati:\n\n"
-                "• Parametri campane (parametri fisici, rintocchi, angoli)\n"
-                "• Colori LED (colori pulsanti e stati salita/distesa/concerto/calata)\n"
-                "• Tema (chiaro / scuro)\n\n"
-                "Nessuna modifica è stata applicata."
+                tr("popup_formato_non_riconosciuto_titolo"),
+                tr("popup_formato_non_riconosciuto_msg")
             )
             return
 
@@ -3747,9 +3954,9 @@ class MainWindow(QMainWindow):
 
             self.frame_config_provvisoria.setVisible(False)
             self.configurazione_provvisoria = None
-            QMessageBox.information(self, "Configurazione Salvata", msg)
+            QMessageBox.information(self, tr("popup_config_salvata_titolo"), msg)
         except Exception as e:
-            QMessageBox.critical(self, "Errore Salvataggio", f"Impossibile salvare la configurazione predefinita:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_salvataggio_titolo"), tr("popup_errore_salvataggio_cfg_msg", err=e))
 
     def ripristina_configurazione_originale(self):
         """Ripristina la configurazione predefinita salvata su disco, annullando lo stato provvisorio."""
@@ -3771,9 +3978,9 @@ class MainWindow(QMainWindow):
 
             self.frame_config_provvisoria.setVisible(False)
             self.configurazione_provvisoria = None
-            QMessageBox.information(self, "Ripristino Completato", "La configurazione originale su disco è stata ripristinata con successo.")
+            QMessageBox.information(self, tr("popup_ripristino_completato_titolo"), tr("popup_ripristino_completato_msg"))
         except Exception as e:
-            QMessageBox.critical(self, "Errore Ripristino", f"Impossibile ripristinare la configurazione:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_ripristino_titolo"), tr("popup_errore_ripristino_msg", err=e))
 
     def esporta_config_luci_led(self):
         """Esporta la configurazione corrente dei colori LED in un file .json a scelta dell'utente."""
@@ -3781,7 +3988,7 @@ class MainWindow(QMainWindow):
         nome_default = os.path.join(cartella_default, "colori_led.json")
         percorso, _ = QFileDialog.getSaveFileName(
             self,
-            "Esporta Configurazione Luci LED (.json)",
+            tr("dialog_esporta_led_titolo"),
             nome_default,
             "File JSON (*.json);;Tutti i file (*.*)"
         )
@@ -3795,11 +4002,11 @@ class MainWindow(QMainWindow):
                 json.dump(config.COLORI_LED_ATTUALI, f, indent=2)
             QMessageBox.information(
                 self,
-                "Esportazione Completata",
-                f"Configurazione Luci LED esportata con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+                tr("popup_esportazione_completata_titolo"),
+                tr("popup_esportazione_led_msg", file=os.path.basename(percorso), percorso=percorso)
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_esportazione_titolo"), tr("popup_errore_esportazione_msg", err=e))
 
     def esporta_config_campane(self):
         """Esporta i parametri correnti delle campane in un file .json a scelta dell'utente."""
@@ -3807,7 +4014,7 @@ class MainWindow(QMainWindow):
         nome_default = os.path.join(cartella_default, "parametri_campane.json")
         percorso, _ = QFileDialog.getSaveFileName(
             self,
-            "Esporta Parametri Campane (.json)",
+            tr("dialog_esporta_campane_titolo"),
             nome_default,
             "File JSON (*.json);;Tutti i file (*.*)"
         )
@@ -3822,11 +4029,11 @@ class MainWindow(QMainWindow):
                 json.dump(tutti_params, f, indent=2)
             QMessageBox.information(
                 self,
-                "Esportazione Completata",
-                f"Parametri delle {len(tutti_params)} campane esportati con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+                tr("popup_esportazione_completata_titolo"),
+                tr("popup_esportazione_campane_msg", n=len(tutti_params), file=os.path.basename(percorso), percorso=percorso)
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_esportazione_titolo"), tr("popup_errore_esportazione_msg", err=e))
 
     def esporta_config_tema(self):
         """Esporta la configurazione corrente del tema in un file .json a scelta dell'utente."""
@@ -3834,7 +4041,7 @@ class MainWindow(QMainWindow):
         nome_default = os.path.join(cartella_default, "tema_config.json")
         percorso, _ = QFileDialog.getSaveFileName(
             self,
-            "Esporta Configurazione Tema (.json)",
+            tr("dialog_esporta_tema_titolo"),
             nome_default,
             "File JSON (*.json);;Tutti i file (*.*)"
         )
@@ -3849,18 +4056,18 @@ class MainWindow(QMainWindow):
                 json.dump(dati, f, indent=2)
             QMessageBox.information(
                 self,
-                "Esportazione Completata",
-                f"Configurazione Tema ({config.TEMA_ATTUALE}) esportata con successo!\n\nFile: {os.path.basename(percorso)}\nPercorso: {percorso}"
+                tr("popup_esportazione_completata_titolo"),
+                tr("popup_esportazione_tema_msg", tema=config.TEMA_ATTUALE, file=os.path.basename(percorso), percorso=percorso)
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare il file:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_esportazione_titolo"), tr("popup_errore_esportazione_msg", err=e))
 
     def esporta_configurazione_completa(self):
         """Esporta l'intera configurazione corrente (Luci LED, Parametri Campane, Tema) in una cartella a scelta dell'utente."""
         cartella_default = config.CONFIG_DIR if os.path.isdir(config.CONFIG_DIR) else BASE_DIR
         cartella_scelta = QFileDialog.getExistingDirectory(
             self,
-            "Seleziona la cartella di destinazione per la Configurazione Completa",
+            tr("dialog_esporta_completa_titolo"),
             cartella_default
         )
         if not cartella_scelta or not os.path.isdir(cartella_scelta):
@@ -3885,16 +4092,11 @@ class MainWindow(QMainWindow):
 
             QMessageBox.information(
                 self,
-                "Esportazione Completa Riuscita",
-                "Tutti e 3 i file di configurazione sono stati esportati con successo nella cartella selezionata:\n\n"
-                f"📁 Cartella: {cartella_scelta}\n"
-                "• colori_led.json\n"
-                f"• parametri_campane.json ({len(tutti_params)} campane)\n"
-                f"• tema_config.json ({config.TEMA_ATTUALE})\n\n"
-                "Questi file potranno essere reimportati in qualsiasi momento tramite File ➔ Apri ➔ Parametri."
+                tr("popup_esportazione_completa_titolo"),
+                tr("popup_esportazione_completa_msg", cartella=cartella_scelta, n=len(tutti_params), tema=config.TEMA_ATTUALE)
             )
         except Exception as e:
-            QMessageBox.critical(self, "Errore Esportazione", f"Impossibile salvare tutti i file:\n{e}")
+            QMessageBox.critical(self, tr("popup_errore_esportazione_titolo"), tr("popup_errore_esportazione_msg", err=e))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

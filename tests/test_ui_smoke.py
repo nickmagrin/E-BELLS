@@ -1,9 +1,12 @@
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtCore import Qt
 
 from main_window import MainWindow
 from ui.dialogs.bell_manager import DialogModificaNomeCampana, DialogRiordinaCampane, DialogAggiungiCampana
+from ui.dialogs.control_panel import FinestraPannelloControllo
+from ui.dialogs.led_dialog import DialogColoriLed
+from ui.dialogs.wiring_dialog import DialogConfigurazioneCablaggio
 from core import config
 
 def test_mainwindow_creazione_e_titolo(qtbot):
@@ -29,6 +32,43 @@ def test_mainwindow_cambio_temi(qtbot, tmp_path, monkeypatch):
         assert config.TEMA_ATTUALE == tema
 
 
+def test_mainwindow_cambio_lingua(qtbot, tmp_path, monkeypatch):
+    """Verifica che il cambio a caldo della lingua (it <-> en) aggiorni immediatamente l'interfaccia (retranslate_ui)."""
+    fake_config = tmp_path / "tema_lingua.json"
+    monkeypatch.setattr(config, "TEMA_LINGUA_FILE", str(fake_config))
+    monkeypatch.setattr(config, "TEMA_FILE", str(fake_config))
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    # Impostiamo su inglese
+    window.imposta_lingua("en", salva_su_file=True)
+    assert config.LINGUA_ATTUALE == "en"
+    assert window.btn_impostazioni.text() == "⚙ Settings"
+    assert window.btn_registra.text() == "🔴 Record"
+    assert window.btn_play_audio.text() == "▶ Play"
+    assert window.btn_guida.text() == "❓ Guide"
+    assert window.menu_tema.title() == "Theme"
+    assert window.azione_estrai_exe.text() == "Extract .exe"
+
+    doc_en = config.cerca_file_documento("Guida.md")
+    assert doc_en is not None
+    assert "guide_en.md" in doc_en.lower()
+
+    # Reimpostiamo su italiano
+    window.imposta_lingua("it", salva_su_file=True)
+    assert config.LINGUA_ATTUALE == "it"
+    assert window.btn_impostazioni.text() == "⚙ Impostazioni"
+    assert window.btn_registra.text() == "🔴 Registra"
+    assert window.btn_guida.text() == "❓ Guida"
+    assert window.menu_tema.title() == "Tema"
+    assert window.azione_estrai_exe.text() == "Estrai .exe"
+
+    doc_it = config.cerca_file_documento("Guida.md")
+    assert doc_it is not None
+    assert doc_it.lower().endswith("guida.md")
+
+
 def test_dialog_modifica_nome_campana(qtbot):
     """Verifica l'apertura e l'interazione con il dialog di rinomina campana."""
     dlg = DialogModificaNomeCampana(parent=None, id_campana=0, nome_attuale="Campana 1")
@@ -50,3 +90,193 @@ def test_dialog_aggiungi_campana(qtbot):
     dlg = DialogAggiungiCampana(parent=None)
     qtbot.addWidget(dlg)
     assert dlg is not None
+
+
+def test_tutte_finestre_cambio_lingua(qtbot, tmp_path, monkeypatch):
+    """Verifica che tutte le finestre (riordina, aggiungi, rinomina, pannello controllo,
+    cablaggio, colori led) e la MainWindow commutino correttamente i testi al cambio lingua."""
+    fake_config = tmp_path / "tema_lingua.json"
+    monkeypatch.setattr(config, "TEMA_LINGUA_FILE", str(fake_config))
+    monkeypatch.setattr(config, "TEMA_FILE", str(fake_config))
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    # 1. Imposta e verifica in Italiano
+    window.imposta_lingua("it", salva_su_file=False)
+    assert window.azione_riordina_campane.text() == "Riordina campane"
+    assert window.azione_rimuovi_campana.text() == "Rimuovi campana"
+    assert window.azione_aggiungi_campana.text() == "Aggiungi campana"
+    assert window.azione_pannello_controllo.text() == "Pannello di controllo"
+    assert "RIMOZIONE" in window.lbl_rimozione_titolo.text()
+    assert window.btn_salva_rimozione.text() == "Salva modifiche"
+    assert window.btn_annulla_rimozione.text() == "Annulla"
+    assert "CONTROLLO" in window.label_titolo_destro.text()
+    assert window.lbl_sgancio_testo.text() == "Sgancio:"
+    assert "Sgancio" in window.btn_sgancio.text() and "Riaggancio" in window.btn_sgancio.text()
+
+    dlg_riordina = DialogRiordinaCampane(parent=window)
+    qtbot.addWidget(dlg_riordina)
+    window.dialog_riordina_campane = dlg_riordina
+    assert "Riordina Campane" in dlg_riordina.windowTitle()
+    assert "Sposta Su" in dlg_riordina.btn_su.text()
+    assert "Salva impostazioni" in dlg_riordina.btn_salva.text()
+
+    dlg_rinomina = DialogModificaNomeCampana(parent=window, id_campana=0, nome_attuale="Campana 1")
+    qtbot.addWidget(dlg_rinomina)
+    assert "Rinomina Campana 1" in dlg_rinomina.windowTitle()
+    assert dlg_rinomina.btn_annulla.text() == "Annulla"
+    assert "Salva" in dlg_rinomina.btn_salva.text()
+
+    dlg_aggiungi = DialogAggiungiCampana(parent=window, id_nuova_campana=5)
+    qtbot.addWidget(dlg_aggiungi)
+    window.dialog_aggiungi_campana = dlg_aggiungi
+    assert "Aggiungi Campana 6" in dlg_aggiungi.windowTitle()
+    assert dlg_aggiungi.box_motore.title() == "Tipo Motore"
+    assert dlg_aggiungi.box_pin.title() == "Pin Fisici Arduino Mega"
+    assert dlg_aggiungi.btn_annulla.text() == "Annulla"
+    assert dlg_aggiungi.btn_salva.text() == "💾 Salva ed Aggiungi"
+
+    dlg_ctrl = FinestraPannelloControllo(parent=window)
+    qtbot.addWidget(dlg_ctrl)
+    window.dialog_pannello_controllo = dlg_ctrl
+    assert "Pannello di Controllo" in dlg_ctrl.windowTitle()
+    assert "PANNELLO" in dlg_ctrl.lbl_titolo_destro.text()
+    assert dlg_ctrl.btn_salva.text() == "💾 Salva ed Applica"
+    assert dlg_ctrl.btn_colori_led.text() == "🎨 Colori Led"
+    assert dlg_ctrl.btn_chiudi.text() == "Chiudi"
+    assert dlg_ctrl.widgets_parametri[0].lbl_rintocchi_salita.text() == "Rintocchi salita:"
+
+    dlg_led = DialogColoriLed(parent=dlg_ctrl)
+    qtbot.addWidget(dlg_led)
+    dlg_ctrl.dialog_colori_led = dlg_led
+    assert "Colori LED" in dlg_led.windowTitle()
+    assert dlg_led.btn_annulla.text() == "Annulla"
+    assert dlg_led.btn_salva.text() == "💾 Salva ed Applica"
+
+    dlg_cablaggio = DialogConfigurazioneCablaggio(parent=window)
+    qtbot.addWidget(dlg_cablaggio)
+    window.dialog_cablaggio = dlg_cablaggio
+    assert "Configurazione Cablaggio" in dlg_cablaggio.windowTitle()
+    assert dlg_cablaggio.btn_annulla.text() == "Annulla"
+    assert dlg_cablaggio.btn_salva.text() == "💾 Salva Configurazione Cablaggio"
+    assert "Nessun conflitto rilevato" in dlg_cablaggio.lbl_stato_conflitti.text()
+    assert "Tutti i pin sono univoci" in dlg_cablaggio.lbl_stato_conflitti.text()
+    assert "disponibili su Arduino Mega" in dlg_cablaggio.lbl_conteggio_pin.text()
+    assert "Riduzione" in dlg_cablaggio.widgets_cablaggio[0].lbl_sottotitolo.text()
+    assert window.btn_muto.toolTip() == "Disattiva audio durante l'esecuzione (Muto)"
+
+    # Verifica stati dinamici audio in Italiano
+    window.is_registrazione_audio_attiva = True
+    window.is_registrazione_in_pausa = False
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_registra.text() == "🔴 Registrando..."
+    assert window.btn_pausa_audio.text() == "⏸ Pausa"
+
+    window.is_registrazione_in_pausa = True
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_registra.text() == "🔴 In pausa..."
+    assert window.btn_pausa_audio.text() == "▶ Riprendi"
+
+    window.is_registrazione_audio_attiva = False
+    window.is_registrazione_in_pausa = False
+    window.audio_muto = True
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_muto.toolTip() == "Suono disattivato (Muto) — Clicca per riattivare il suono"
+    window.audio_muto = False
+    window._aggiorna_stato_pulsanti_audio()
+
+    # Test pop-up traccia assente in Italiano
+    popups_aperti = []
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, tit, msg: popups_aperti.append((tit, msg)))
+    window.avvia_riproduzione_audio()
+    assert len(popups_aperti) == 1
+    assert popups_aperti[0][0] == "Nessuna Traccia Registrata"
+    assert "Non è presente alcuna traccia audio registrata" in popups_aperti[0][1]
+    popups_aperti.clear()
+
+    # 2. Switch dinamico a caldo ad Inglese
+    window.imposta_lingua("en", salva_su_file=False)
+
+    # Test pop-up traccia assente in Inglese
+    window.avvia_riproduzione_audio()
+    assert len(popups_aperti) == 1
+    assert popups_aperti[0][0] == "No Track Recorded"
+    assert "No audio track has been recorded yet" in popups_aperti[0][1]
+    popups_aperti.clear()
+
+    # Verifica MainWindow
+    assert window.azione_riordina_campane.text() == "Reorder bells"
+    assert window.azione_rimuovi_campana.text() == "Remove bell"
+    assert window.azione_aggiungi_campana.text() == "Add bell"
+    assert window.azione_pannello_controllo.text() == "Control Panel"
+    assert "REMOVE" in window.lbl_rimozione_titolo.text()
+    assert window.btn_salva_rimozione.text() == "Save changes"
+    assert window.btn_annulla_rimozione.text() == "Cancel"
+    assert "GLOBAL" in window.label_titolo_destro.text()
+    assert window.lbl_sgancio_testo.text() == "Release:"
+    assert "Release" in window.btn_sgancio.text() and "Re-engage" in window.btn_sgancio.text()
+    assert window.btn_registra.text() == "🔴 Record"
+    assert window.btn_pausa_audio.text() == "⏸ Pause"
+    assert window.btn_muto.toolTip() == "Mute audio during execution"
+
+    # Verifica stati dinamici audio in Inglese
+    window.is_registrazione_audio_attiva = True
+    window.is_registrazione_in_pausa = False
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_registra.text() == "🔴 Recording..."
+    assert window.btn_pausa_audio.text() == "⏸ Pause"
+
+    window.is_registrazione_in_pausa = True
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_registra.text() == "🔴 Paused..."
+    assert window.btn_pausa_audio.text() == "▶ Resume"
+
+    window.is_registrazione_audio_attiva = False
+    window.is_registrazione_in_pausa = False
+    window.audio_muto = True
+    window._aggiorna_stato_pulsanti_audio()
+    assert window.btn_muto.toolTip() == "Sound muted — Click to re-enable audio"
+    window.audio_muto = False
+    window._aggiorna_stato_pulsanti_audio()
+
+    # Verifica DialogRiordinaCampane
+    assert "Reorder Bells" in dlg_riordina.windowTitle()
+    assert "Move Up" in dlg_riordina.btn_su.text()
+    assert "Save settings" in dlg_riordina.btn_salva.text()
+
+    # Verifica DialogModificaNomeCampana
+    dlg_rinomina.retranslate_ui()
+    assert "Rename Bell 1" in dlg_rinomina.windowTitle()
+    assert dlg_rinomina.btn_annulla.text() == "Cancel"
+    assert "Save" in dlg_rinomina.btn_salva.text()
+
+    # Verifica DialogAggiungiCampana
+    assert "Add Bell 6" in dlg_aggiungi.windowTitle()
+    assert dlg_aggiungi.box_motore.title() == "Motor Type"
+    assert dlg_aggiungi.box_pin.title() == "Arduino Mega Hardware Pins"
+    assert dlg_aggiungi.btn_annulla.text() == "Cancel"
+    assert dlg_aggiungi.btn_salva.text() == "💾 Save & Add"
+
+    # Verifica FinestraPannelloControllo
+    assert "Control Panel" in dlg_ctrl.windowTitle()
+    assert "CONTROL" in dlg_ctrl.lbl_titolo_destro.text()
+    assert dlg_ctrl.btn_salva.text() == "💾 Save & Apply"
+    assert dlg_ctrl.btn_colori_led.text() == "🎨 LED Colors"
+    assert dlg_ctrl.btn_chiudi.text() == "Close"
+    assert dlg_ctrl.widgets_parametri[0].lbl_rintocchi_salita.text() == "Raise strikes:"
+
+    # Verifica DialogColoriLed
+    assert "LED Color" in dlg_led.windowTitle()
+    assert dlg_led.btn_annulla.text() == "Cancel"
+    assert dlg_led.btn_salva.text() == "💾 Save & Apply"
+
+    # Verifica DialogConfigurazioneCablaggio
+    assert "Wiring" in dlg_cablaggio.windowTitle()
+    assert dlg_cablaggio.btn_annulla.text() == "Cancel"
+    assert dlg_cablaggio.btn_salva.text() == "💾 Save Wiring Configuration"
+    assert "No conflicts detected" in dlg_cablaggio.lbl_stato_conflitti.text()
+    assert "All pins are unique" in dlg_cablaggio.lbl_stato_conflitti.text()
+    assert "available on Arduino Mega" in dlg_cablaggio.lbl_conteggio_pin.text()
+    assert "Reduction" in dlg_cablaggio.widgets_cablaggio[0].lbl_sottotitolo.text()
+

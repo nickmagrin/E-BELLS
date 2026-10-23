@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QEvent
 from core import config
+from core.locale import tr
 from ui.widgets.bell_canvas import WidgetCampana
 from ui.dialogs.led_dialog import DialogColoriLed
 from ui.base_dialog import chiedi_salvataggio_modifiche
@@ -54,7 +55,8 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_rintocchi_salita.setRange(1, 100)
         self.spin_rintocchi_salita.setValue(params.get("rintocchi_salita", 10))
         self.spin_rintocchi_salita.setToolTip("Numero di oscillazioni per raggiungere la posizione a bicchiere")
-        form.addRow("Rintocchi salita:", self.spin_rintocchi_salita)
+        self.lbl_rintocchi_salita = QLabel(tr("param_rintocchi_salita"))
+        form.addRow(self.lbl_rintocchi_salita, self.spin_rintocchi_salita)
 
         # 2. Angolo Distesa
         self.spin_angolo_distesa = QDoubleSpinBox()
@@ -64,13 +66,15 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_angolo_distesa.setSuffix("°")
         self.spin_angolo_distesa.setValue(params.get("a_distesa_deg", 70.0))
         self.spin_angolo_distesa.setToolTip("Ampiezza massima di oscillazione a regime nella sonata a distesa")
-        form.addRow("Angolo distesa:", self.spin_angolo_distesa)
+        self.lbl_angolo_distesa = QLabel(tr("param_angolo_distesa"))
+        form.addRow(self.lbl_angolo_distesa, self.spin_angolo_distesa)
 
         # 3. Rintocchi Calata (fino a 999 con controllo risoluzione motore)
         self.spin_rintocchi_calata = QSpinBox()
         self.spin_rintocchi_calata.setRange(1, 999)
         self.spin_rintocchi_calata.setValue(params.get("rintocchi_calata", 15))
-        form.addRow("Rintocchi calata:", self.spin_rintocchi_calata)
+        self.lbl_rintocchi_calata = QLabel(tr("param_rintocchi_calata"))
+        form.addRow(self.lbl_rintocchi_calata, self.spin_rintocchi_calata)
 
         # 4. Angolo Bicchiere
         self.spin_angolo_bicchiere = QDoubleSpinBox()
@@ -80,7 +84,8 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_angolo_bicchiere.setSuffix("°")
         self.spin_angolo_bicchiere.setValue(params.get("a_bicchiere_deg", 165.0))
         self.spin_angolo_bicchiere.setToolTip("Angolo di blocco al punto morto superiore (a bicchiere)")
-        form.addRow("Angolo bicchiere:", self.spin_angolo_bicchiere)
+        self.lbl_angolo_bicchiere = QLabel(tr("param_angolo_bicchiere"))
+        form.addRow(self.lbl_angolo_bicchiere, self.spin_angolo_bicchiere)
 
         # 5. Periodo T
         self.spin_periodo_t = QDoubleSpinBox()
@@ -90,7 +95,8 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_periodo_t.setSuffix(" s")
         self.spin_periodo_t.setValue(params.get("periodo_t", 1.40))
         self.spin_periodo_t.setToolTip("Periodo proprio del pendolo per piccole oscillazioni")
-        form.addRow("Periodo T:", self.spin_periodo_t)
+        self.lbl_periodo_t = QLabel(tr("param_periodo_t"))
+        form.addRow(self.lbl_periodo_t, self.spin_periodo_t)
 
         # 6. Riduzione Meccanica
         self.combo_riduzione = QComboBox()
@@ -99,7 +105,8 @@ class PannelloParametriCampanaWidget(QFrame):
         idx = self.combo_riduzione.findText(rid_str)
         if idx >= 0:
             self.combo_riduzione.setCurrentIndex(idx)
-        form.addRow("Riduzione:", self.combo_riduzione)
+        self.lbl_riduzione = QLabel(tr("param_riduzione"))
+        form.addRow(self.lbl_riduzione, self.combo_riduzione)
 
         # 7. Frequenza Tocco
         self.spin_frequenza = QSpinBox()
@@ -109,7 +116,8 @@ class PannelloParametriCampanaWidget(QFrame):
         self.spin_frequenza.setValue(freq_init)
         self.spin_frequenza.setToolTip("Frequenza audio del rintocco (buzzer/suono) in Hertz")
         self.spin_frequenza.valueChanged.connect(lambda v: self.lbl_freq_header.setText(f"{v} Hz"))
-        form.addRow("Freq. tocco:", self.spin_frequenza)
+        self.lbl_frequenza = QLabel(tr("param_freq_tocco"))
+        form.addRow(self.lbl_frequenza, self.spin_frequenza)
 
         layout.addLayout(form)
 
@@ -328,14 +336,17 @@ class PannelloParametriCampanaWidget(QFrame):
                 if mostra_popup:
                     QMessageBox.warning(
                         self,
-                        "Limite Risoluzione Motore - Calata",
-                        f"Per la <b>{self.nome_campana}</b>, con angolo a bicchiere di <b>{a_bicchiere:.1f}°</b> "
-                        f"e rapporto di riduzione <b>{int(rid_val)}:1</b>, la risoluzione minima attuabile dal motore "
-                        f"è di <b>{risoluzione_motore_deg:.2f}°</b> per passo.<br><br>"
-                        f"Impostando <b>{val_impostato}</b> rintocchi, la differenza media di angolo tra un rintocco e l'altro "
-                        f"sarebbe di <b>{diff_angolo_deg:.3f}°</b>, valore inferiore alla risoluzione che può attuare il motore.<br><br>"
-                        f"Il numero di rintocchi di calata viene pertanto limitato al limite consentito dalla risoluzione del motore: "
-                        f"<b>{max_consentito}</b> rintocchi."
+                        tr("popup_limite_risoluzione_titolo"),
+                        tr(
+                            "popup_limite_risoluzione_msg",
+                            nome=self.nome_campana,
+                            a_bicchiere=f"{a_bicchiere:.1f}",
+                            rid=int(rid_val),
+                            res=f"{risoluzione_motore_deg:.2f}",
+                            val=val_impostato,
+                            diff=f"{diff_angolo_deg:.3f}",
+                            max_c=max_consentito
+                        )
                     )
             finally:
                 self._mostrando_warning_calata = False
@@ -391,11 +402,29 @@ class PannelloParametriCampanaWidget(QFrame):
         self._aggiorna_tooltip_calata()
         self._aggiorna_anteprima(self.spin_angolo_distesa.value())
 
+    def retranslate_ui(self):
+        """Aggiorna le etichette dei parametri della campana al cambio di lingua."""
+        if hasattr(self, 'lbl_rintocchi_salita'):
+            self.lbl_rintocchi_salita.setText(tr("param_rintocchi_salita"))
+        if hasattr(self, 'lbl_angolo_distesa'):
+            self.lbl_angolo_distesa.setText(tr("param_angolo_distesa"))
+        if hasattr(self, 'lbl_rintocchi_calata'):
+            self.lbl_rintocchi_calata.setText(tr("param_rintocchi_calata"))
+        if hasattr(self, 'lbl_angolo_bicchiere'):
+            self.lbl_angolo_bicchiere.setText(tr("param_angolo_bicchiere"))
+        if hasattr(self, 'lbl_periodo_t'):
+            self.lbl_periodo_t.setText(tr("param_periodo_t"))
+        if hasattr(self, 'lbl_riduzione'):
+            self.lbl_riduzione.setText(tr("param_riduzione"))
+        if hasattr(self, 'lbl_frequenza'):
+            self.lbl_frequenza.setText(tr("param_freq_tocco"))
+        self._aggiorna_tooltip_calata()
+
 class FinestraPannelloControllo(QDialog):
     """Finestra pop-up contenente i pannelli caratteristiche di tutte le campane e i comandi di salvataggio."""
     def __init__(self, parent=None, campane_simulate=None, on_salva_callback=None):
         super().__init__(parent)
-        self.setWindowTitle("EBells26 - Pannello di Controllo Caratteristiche")
+        self.setWindowTitle(tr("ctrl_titolo_finestra"))
         self.resize(1280, 600)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.campane_simulate = campane_simulate
@@ -536,7 +565,7 @@ class FinestraPannelloControllo(QDialog):
         layout_destro.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout_destro.setSpacing(10)
 
-        lbl_titolo_destro = QLabel("<b>PANNELLO<br>CONTROLLO</b>")
+        lbl_titolo_destro = QLabel(tr("ctrl_titolo_destro"))
         lbl_titolo_destro.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if config.TEMA_ATTUALE == "scuro":
             lbl_titolo_destro.setStyleSheet("font-size: 11pt; color: #f8fafc;")
@@ -545,8 +574,7 @@ class FinestraPannelloControllo(QDialog):
         self.lbl_titolo_destro = lbl_titolo_destro
         layout_destro.addWidget(lbl_titolo_destro)
 
-        lbl_desc = QLabel("Modifica le caratteristiche fisiche e dinamiche delle campane.<br><br>"
-                          "I parametri aggiornano la simulazione e vengono scritti nel firmware per il caricamento sulla scheda.")
+        lbl_desc = QLabel(tr("ctrl_desc"))
         lbl_desc.setWordWrap(True)
         if config.TEMA_ATTUALE == "scuro":
             lbl_desc.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
@@ -558,13 +586,13 @@ class FinestraPannelloControllo(QDialog):
 
         layout_destro.addSpacing(15)
 
-        self.btn_salva = QPushButton("💾 Salva ed Applica")
+        self.btn_salva = QPushButton(tr("ctrl_salva_applica"))
         self.btn_salva.setMinimumHeight(44)
         self.btn_salva.setStyleSheet("background-color: #16a34a; color: white; font-weight: bold; font-size: 9.5pt; border-radius: 5px;")
         self.btn_salva.clicked.connect(self.salva_ed_applica)
         layout_destro.addWidget(self.btn_salva)
 
-        self.btn_colori_led = QPushButton("🎨 Colori Led")
+        self.btn_colori_led = QPushButton(tr("ctrl_colori_led"))
         self.btn_colori_led.setMinimumHeight(38)
         self.btn_colori_led.setStyleSheet("""
             QPushButton {
@@ -578,11 +606,11 @@ class FinestraPannelloControllo(QDialog):
                 background-color: #0369a1;
             }
         """)
-        self.btn_colori_led.setToolTip("Personalizza i colori dei LED di stato (Salita, Distesa, Concerto, Calata)")
+        self.btn_colori_led.setToolTip(tr("ctrl_colori_led_tooltip"))
         self.btn_colori_led.clicked.connect(self.apri_dialog_colori_led)
         layout_destro.addWidget(self.btn_colori_led)
 
-        self.btn_default = QPushButton("↺ Ripristina Default")
+        self.btn_default = QPushButton(tr("ctrl_default"))
         self.btn_default.setMinimumHeight(38)
         self.btn_default.setStyleSheet("background-color: #64748b; color: white; font-weight: bold; font-size: 9pt; border-radius: 5px;")
         self.btn_default.clicked.connect(self.ripristina_default)
@@ -590,7 +618,7 @@ class FinestraPannelloControllo(QDialog):
 
         layout_destro.addSpacing(10)
 
-        self.btn_chiudi = QPushButton("Chiudi")
+        self.btn_chiudi = QPushButton(tr("btn_chiudi"))
         self.btn_chiudi.setMinimumHeight(36)
         if config.TEMA_ATTUALE == "scuro":
             self.btn_chiudi.setStyleSheet("background-color: #334155; color: #f8fafc; font-weight: bold; font-size: 9pt; border-radius: 5px;")
@@ -658,8 +686,8 @@ class FinestraPannelloControllo(QDialog):
                 parent_mw.aggiorna_colori_tutte_campane(nuovi_colori)
             QMessageBox.information(
                 self,
-                "Colori LED Aggiornati",
-                "I colori dei LED sono stati aggiornati con successo nel quadro di comando!"
+                tr("popup_led_aggiornati_titolo"),
+                tr("popup_led_aggiornati_msg")
             )
 
         if not hasattr(self, 'dialog_colori_led') or self.dialog_colori_led is None or not self.dialog_colori_led.isVisible():
@@ -680,11 +708,8 @@ class FinestraPannelloControllo(QDialog):
             self.on_salva_callback(tutti_params)
         QMessageBox.information(
             self,
-            "Parametri Salvati",
-            "Caratteristiche delle campane aggiornate con successo!\n\n"
-            "• I nuovi parametri sono attivi per la simulazione.\n"
-            "• Il file include/campane.h è stato aggiornato.\n\n"
-            "Puoi caricare il nuovo firmware sulla scheda tramite 'Carica codice'."
+            tr("popup_parametri_salvati_titolo"),
+            tr("popup_parametri_salvati_msg")
         )
         self._parametri_iniziali = self.ottieni_tutti_parametri()
         return True
@@ -693,8 +718,8 @@ class FinestraPannelloControllo(QDialog):
         """Ripristina i valori predefiniti di fabbrica nei controlli di tutte le campane."""
         risp = QMessageBox.question(
             self,
-            "Ripristina Parametri",
-            "Vuoi ripristinare i valori predefiniti di fabbrica per tutte le campane?",
+            tr("popup_ripristina_parametri_titolo"),
+            tr("popup_ripristina_parametri_msg"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if risp == QMessageBox.StandardButton.Yes:
@@ -892,3 +917,27 @@ class FinestraPannelloControllo(QDialog):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange:
             self.riorganizza_griglia_campane()
+
+    def retranslate_ui(self):
+        """Aggiorna le etichette del pannello di controllo e di tutti i parametri campana al cambio lingua."""
+        self.setWindowTitle(tr("ctrl_titolo_finestra"))
+        if hasattr(self, 'lbl_titolo_destro'):
+            self.lbl_titolo_destro.setText(tr("ctrl_titolo_destro"))
+        if hasattr(self, 'lbl_desc'):
+            self.lbl_desc.setText(tr("ctrl_desc"))
+        if hasattr(self, 'btn_salva'):
+            self.btn_salva.setText(tr("ctrl_salva_applica"))
+        if hasattr(self, 'btn_colori_led'):
+            self.btn_colori_led.setText(tr("ctrl_colori_led"))
+            self.btn_colori_led.setToolTip(tr("ctrl_colori_led_tooltip"))
+        if hasattr(self, 'btn_default'):
+            self.btn_default.setText(tr("ctrl_default"))
+        if hasattr(self, 'btn_chiudi'):
+            self.btn_chiudi.setText(tr("btn_chiudi"))
+        if hasattr(self, 'widgets_parametri'):
+            for pw in self.widgets_parametri:
+                if hasattr(pw, 'retranslate_ui'):
+                    pw.retranslate_ui()
+        if hasattr(self, 'dialog_colori_led') and self.dialog_colori_led and hasattr(self.dialog_colori_led, 'retranslate_ui'):
+            self.dialog_colori_led.retranslate_ui()
+

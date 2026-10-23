@@ -3,6 +3,7 @@ from PyQt6.QtWidgets import QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, Q
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import Qt
 from core import config
+from core.locale import tr
 from ui.widgets.led_widget import LedWidget
 from ui.widgets.bell_canvas import WidgetCampana
 
@@ -13,7 +14,7 @@ class PannelloCampanaWidget(QFrame):
         self.id_gruppo = id_gruppo
         self.scala = scala
         self.tema = config.TEMA_ATTUALE
-        self.nome_campana = nome_campana if nome_campana else f"Campana {id_gruppo + 1}"
+        self.nome_campana = nome_campana if nome_campana else f"{tr('campana')} {id_gruppo + 1}"
         self.on_rinomina_callback = on_rinomina_callback
         self.on_suona_tocco_callback = on_suona_tocco_callback
         self.on_selezione_rimozione_callback = None
@@ -152,10 +153,10 @@ class PannelloCampanaWidget(QFrame):
         self.font_size_btn = font_size_btn
         self.bottoni_comando = {}
 
-        bottoni = [("P1 - DISTESA", "distesa", "green", "white", "P1"), 
-                   ("P2 - SALITA", "salita", "orange", "black", "P2"),
-                   ("P3 - CONCERTO", "concerto", "lightblue", "black", "P3"), 
-                   ("P4 - CALATA", "calata", "red", "white", "P4")]
+        bottoni = [(f"P1 - {tr('stato_distesa').upper()}", "distesa", "green", "white", "P1"), 
+                   (f"P2 - {tr('stato_salita').upper()}", "salita", "orange", "black", "P2"),
+                   (f"P3 - {tr('stato_concerto').upper()}", "concerto", "lightblue", "black", "P3"), 
+                   (f"P4 - {tr('stato_calata').upper()}", "calata", "red", "white", "P4")]
 
         sync_btn = config.COLORI_LED_ATTUALI.get("applica_a_pulsanti", True)
         for testo, chiave, def_bg, def_fg, cmd in bottoni:
@@ -451,13 +452,26 @@ class PannelloCampanaWidget(QFrame):
     def aggiorna_dati(self, theta, theta_reale, ampiezza, stato):
         """Aggiorna gli angoli visualizzati, il testo di stato e l'accensione dei LED."""
         self.widget_grafico.set_theta(theta, theta_reale)
-        nomi = ["RIPOSO", "SALITA", "BICCHIERE", "CONCERTO", "CALATA", "DISTESA_SALITA", "DISTESA_DISCESA", "DISTESA_REGIME"]
-        nome = nomi[stato] if stato < len(nomi) else "SCONOSCIUTO"
+        stati_chiavi = ["stato_riposo", "stato_salita", "stato_bicchiere", "stato_concerto", "stato_calata", "stato_distesa_salita", "stato_distesa_discesa", "stato_distesa_regime"]
+        nome = tr(stati_chiavi[stato]).upper() if stato < len(stati_chiavi) else "SCONOSCIUTO"
         self.lbl_info.setText(f"Id: {math.degrees(theta):.1f}° | Re: {math.degrees(theta_reale):.1f}°\nStato: {nome}")
         self.led_salita.set_state(stato == 1)
         self.led_concerto.set_state(stato == 3)
         self.led_calata.set_state(stato == 4)
         self.led_distesa.set_state(stato in [5, 6, 7])
+
+    def retranslate_ui(self):
+        """Aggiorna le etichette dei pulsanti di comando al cambio lingua."""
+        mappa = {
+            "P1": f"P1 - {tr('stato_distesa').upper()}",
+            "P2": f"P2 - {tr('stato_salita').upper()}",
+            "P3": f"P3 - {tr('stato_concerto').upper()}",
+            "P4": f"P4 - {tr('stato_calata').upper()}"
+        }
+        for cmd, info in getattr(self, 'bottoni_comando', {}).items():
+            btn = info[0] if isinstance(info, tuple) else info
+            if cmd in mappa:
+                btn.setText(mappa[cmd])
 
     def _suona_prova(self):
         """Riproduce il suono del tocco della campana (per prova/collaudo audio immediato)."""

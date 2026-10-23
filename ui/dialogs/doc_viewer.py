@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import config
+from core.locale import tr
 from ui.latex_engine import converti_markdown_in_html_con_formule
 
 
@@ -75,10 +76,10 @@ class WidgetVisualizzatoreMarkdown(QWidget):
         layout_header.addStretch()
 
         # Pulsante Toggle interpretazione formule LaTeX
-        self.btn_toggle_latex = QPushButton("📐 Formule")
+        self.btn_toggle_latex = QPushButton(tr("doc_formule_attive"))
         self.btn_toggle_latex.setCheckable(True)
         self.btn_toggle_latex.setChecked(True)
-        self.btn_toggle_latex.setToolTip("Abilita o disabilita l'interpretazione grafica delle formule matematiche LaTeX ($...$ e $$...$$)")
+        self.btn_toggle_latex.setToolTip(tr("doc_formule_tooltip"))
         self.btn_toggle_latex.setFixedHeight(26)
         self.btn_toggle_latex.setMinimumWidth(0)
         self.btn_toggle_latex.clicked.connect(self.toggle_interpretazione_formule)
@@ -86,7 +87,7 @@ class WidgetVisualizzatoreMarkdown(QWidget):
 
         # Riquadro di ricerca con contatore chiaroscuro sulla destra (es. 3/34)
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Cerca...")
+        self.search_edit.setPlaceholderText(tr("doc_cerca_placeholder"))
         self.search_edit.setMinimumWidth(80)
         self.search_edit.setMaximumWidth(180)
         self.search_edit.setFixedHeight(26)
@@ -107,12 +108,12 @@ class WidgetVisualizzatoreMarkdown(QWidget):
 
         # 2 Freccette per muoversi tra le parole: Sinistra (Precedente) e Destra (Successiva)
         self.btn_cerca_prev = QPushButton("◀")
-        self.btn_cerca_prev.setToolTip("Occorrenza precedente (Shift+Invio)")
+        self.btn_cerca_prev.setToolTip(tr("doc_prev_tooltip"))
         self.btn_cerca_prev.setFixedSize(24, 24)
         self.btn_cerca_prev.setEnabled(False)
 
         self.btn_cerca_next = QPushButton("▶")
-        self.btn_cerca_next.setToolTip("Occorrenza successiva (Invio)")
+        self.btn_cerca_next.setToolTip(tr("doc_next_tooltip"))
         self.btn_cerca_next.setFixedSize(24, 24)
         self.btn_cerca_next.setEnabled(False)
 
@@ -545,10 +546,25 @@ class WidgetVisualizzatoreMarkdown(QWidget):
     def toggle_interpretazione_formule(self):
         """Alterna la visualizzazione tra formule interpretate e codice Markdown grezzo."""
         if self.btn_toggle_latex.isChecked():
-            self.btn_toggle_latex.setText("📐 Formule: Attive")
+            self.btn_toggle_latex.setText(tr("doc_formule_attive"))
         else:
-            self.btn_toggle_latex.setText("📐 Formule: Disattivate")
+            self.btn_toggle_latex.setText(tr("doc_formule_disattivate"))
         self.applica_stile_tema(getattr(self, 'tema', config.TEMA_ATTUALE))
+
+    def retranslate_ui(self):
+        """Aggiorna i testi del visualizzatore a caldo."""
+        if hasattr(self, 'search_edit'):
+            self.search_edit.setPlaceholderText(tr("doc_cerca_placeholder"))
+        if hasattr(self, 'btn_cerca_prev'):
+            self.btn_cerca_prev.setToolTip(tr("doc_prev_tooltip"))
+        if hasattr(self, 'btn_cerca_next'):
+            self.btn_cerca_next.setToolTip(tr("doc_next_tooltip"))
+        if hasattr(self, 'btn_toggle_latex'):
+            self.btn_toggle_latex.setToolTip(tr("doc_formule_tooltip"))
+            if self.btn_toggle_latex.isChecked():
+                self.btn_toggle_latex.setText(tr("doc_formule_attive"))
+            else:
+                self.btn_toggle_latex.setText(tr("doc_formule_disattivate"))
 
     def _on_search_text_changed(self, text):
         self._esegui_ricerca(mantieni_indice=False)
@@ -891,7 +907,7 @@ class DialogVisualizzaMarkdown(QDialog):
         layout.addWidget(self.viewer, stretch=1)
 
         # Pulsante di chiusura pop-up nel footer del viewer
-        self.btn_chiudi = QPushButton("Chiudi")
+        self.btn_chiudi = QPushButton(tr("btn_chiudi"))
         self.btn_chiudi.setFixedSize(110, 30)
         t = config.TEMA_ATTUALE
         if t in ("scuro", "dark", "nero", "black"):
@@ -1021,3 +1037,10 @@ class DialogVisualizzaMarkdown(QDialog):
                 self._pos_ultimo_annulla = self.pos()
         finally:
             self._popup_snap_attivo = False
+
+    def retranslate_ui(self):
+        """Aggiorna i testi del dialog a caldo."""
+        if hasattr(self, 'btn_chiudi'):
+            self.btn_chiudi.setText(tr("btn_chiudi"))
+        if hasattr(self, 'viewer') and hasattr(self.viewer, 'retranslate_ui'):
+            self.viewer.retranslate_ui()
