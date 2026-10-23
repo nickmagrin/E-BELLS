@@ -6,7 +6,7 @@
 
 ## Storia del progetto
 
-Il progetto nasce nel 201? dalla passione di Michele per le campane ed in particolare per il sistema "alla veronese".
+Il progetto nasce nel 201? dalla passione di un amico, Michele, per le campane ed in particolare per il sistema "alla veronese".
 
 La prima versione del campanile aveva 6 campane, suonabili a corda o con marteletti comandati da una tastiera fissata su un lato del campanile stesso.
 
@@ -17,7 +17,7 @@ Nel frattempo (nell'autunno 2022) erano iniziate alcune prove di elettrificazion
 La nuova fase di lavoro 2026 ha come punto di partenza quella prima realizzazione software, con l'introduzione di alcuni elementi evolutivi (ed altri in futuro...)
 1. adozione di un modello fisico di riferimento il più possibile vicino alla cinematica reale di un sistema di campane
 2. introduzione, per il controllo di ogni campana, di pulsanti e led per SALITA, CONCERTO, DISCESA, DISTESA
-3. associazioni tra gruppi di pulsanti e campane facilmente configurabili, per predisporsi a futura migrazione ad Arduino MEGA (6 campane mosse da 6 motori Nema 17 o Nema 23).
+3. migrazione su **Arduino MEGA 2560** già completata con successo (gestione di 6 o più campane contemporaneamente mosse da motori NEMA 17 o NEMA 23 con driver e canali dedicati), pur mantenendo la piena predisposizione e compatibilità con **Arduino UNO** per configurazioni compatte con un numero ridotto di campane (es. 1 o 2 campane).
 
 ---
 
@@ -122,30 +122,22 @@ La comunicazione tra Arduino Mega e il PC avviene a **115200 baud** con un proto
 
 ```
 e-bells-26/
-├── platformio.ini              # Ambienti di compilazione PlatformIO per Mega 2560
+├── platformio.ini              # Ambienti di compilazione PlatformIO per Mega 2560 e Uno
+├── pytest.ini                  # Configurazione test suite automatica (pytest e pytest-qt)
+├── run_tests.bat               # Script Windows con doppio-clic per eseguire tutti i test
 ├── diagram.json                # Schema circuitale simulazione Wokwi
 ├── wokwi.toml                  # Configurazione simulatore Wokwi
 ├── gui_campanile.py            # Applicazione desktop PyQt6/PyQt5 (Quadro comandi & Simulatore)
 ├── main_window.py              # Finestra principale dell'applicazione
 ├── README.md                   # Panoramica generale, storia e guida rapida
 │
-├── config/                     # Configurazioni e preferenze salvate
-│   ├── parametri_campane.json  # Parametri fisici e accordatura campane
-│   ├── colori_led.json         # Palette colori personalizzata per pulsanti e LED
-│   └── tema_config.json        # Tema persistito (chiaro/scuro)
-│
-├── docs/                       # Documentazione tecnica completa
-│   ├── Guida.md                # Manuale operativo completo per l'utente
-│   ├── CABLAGGIO.md            # Schema elettrico, mappatura pin e bilancio energetico
-│   └── Upgrade_Codice.md       # Riferimento tecnico architettura, dual-stack e formule
-│
-├── assets/                     # Risorse multimediali e grafiche
-│   ├── bell_sound.mp3          # Campione acustico battacchio campana
-│   ├── app_icon.ico            # Icona ufficiale EBells26
-│   └── api-ms-win-core-path-l1-1-0.dll # DLL opzionale per compatibilità Win7/Py3.9
-│
-├── core/                       # Logica di business (audio, fisica, seriale, runner, qt_compat)
-├── ui/                         # Interfaccia grafica (widgets, dialogs, stili, latex)
+├── dist/                       # Versione standalone compilata (.exe) pronta all'uso senza Python
+├── tests/                      # Suite di test automatici Python (configurazione, codegen, smoke UI)
+├── config/                     # Configurazioni e preferenze salvate (JSON)
+├── docs/                       # Documentazione tecnica completa (Guida, Cablaggio, Upgrade Codice)
+├── assets/                     # Risorse multimediali (suono battacchio, icone, DLL)
+├── core/                       # Logica di business (audio, fisica, codegen, seriale, qt_compat)
+├── ui/                         # Interfaccia grafica (widgets, dialogs, fogli di stile, formule LaTeX)
 ├── include/
 │   └── campane.h               # Header C++ con struct ConfigCampana generato dinamicamente
 ├── lib/
@@ -163,18 +155,28 @@ e-bells-26/
 
 ## Avvio e Utilizzo
 
-### Esecuzione dell'Interfaccia Grafica
-Requisiti: Python 3.10+ con librerie PyQt6, PySerial e Pygame.
+### 1. Utilizzo Rapido Standalone (Senza Installare Ulteriori Programmi)
+Il programma può essere utilizzato immediatamente **senza dover installare Python, PlatformIO o altri software**:
+- È sufficiente scaricare l'intera cartella **`dist/`** presente nel repository.
+- Avviare direttamente l'eseguibile **`EBells26.exe`** situato all'interno della cartella `dist/` (oppure `dist/EBells26/EBells26.exe`).
+- La cartella `dist/` include già in modo autonomo tutte le librerie grafiche e audio, i file di configurazione, la documentazione e lo strumento flasher (`avrdude`) per caricare il firmware su Arduino direttamente dall'interfaccia.
+
+### 2. Esecuzione da Codice Sorgente Python
+Se si preferisce eseguire o modificare direttamente il codice sorgente:
+Requisiti: Python 3.10+ (o Python 3.8 per sistemi legacy) con le relative librerie:
 
 ```bash
-# Installazione dipendenze
+# Installazione dipendenze principali
 pip install PyQt6 pyserial pygame
 
-# Avvio applicazione
+# Esecuzione dell'applicazione
 python gui_campanile.py
+
+# Esecuzione della suite di test automatici
+py -m pytest
 ```
 
-### Compilazione e Caricamento Firmware con PlatformIO
+### 3. Compilazione e Caricamento Firmware con PlatformIO
 ```bash
 # Caricamento su Arduino Mega 2560 da riga di comando
 pio run -e ebells26_mega -t upload

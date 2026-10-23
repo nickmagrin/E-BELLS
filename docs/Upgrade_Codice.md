@@ -221,3 +221,105 @@ Per garantire la compatibilità sia con i moderni sistemi operativi (**Windows 1
 - Fornisce un layer proxy di aliasing bidirezionale in `sys.modules`: il codice può importare indifferentemente `PyQt6` o `PyQt5`.
 - Gestisce in modo trasparente lo scoping delle enumerazioni (`Qt.AlignmentFlag.AlignCenter` $\leftrightarrow$ `Qt.AlignCenter`), la posizione di `QAction`/`QActionGroup` (tra `QtGui` e `QtWidgets`), il metodo `.exec()` e la lettura delle coordinate negli eventi mouse (`event.position()`).
 - Consente di compilare un unico repository di codice sorgente per qualsiasi piattaforma di destinazione.
+
+---
+
+## 7. Suite di Test Automatici e Anti-Regressione (`pytest` e `pytest-qt`)
+
+Per consentire lo sviluppo continuo di nuove funzionalità e modifiche strutturali senza dover testare manualmente ogni pulsante e parametro, è integrata una suite di **test automatici headless** basata su **`pytest`** e **`pytest-qt`**.
+
+### A. I File di Test Introdotti
+1. **`pytest.ini`**:
+   - File di configurazione globale alla radice del progetto.
+   - Specifica la cartella dei test (`tests/`), la convenzione di denominazione `test_*.py`, l'attivazione del backend `PyQt6` e il filtraggio dei warning di deprecazione non critici.
+2. **`run_tests.bat`**:
+   - Script batch per ambiente Windows avviabile con un semplice doppio clic.
+   - Rileva automaticamente l'interprete Python o il launcher `py`, esegue i test e mantiene la finestra di log aperta per permettere all'utente di consultare l'esito.
+3. **`.vscode/tasks.json`**:
+   - Task preconfigurato all'interno dell'ambiente di sviluppo per eseguire `py -m pytest` direttamente da VS Code.
+4. **`tests/conftest.py`**:
+   - Setup dell'ambiente di test: garantisce che la radice del progetto sia nel `sys.path`, inizializza il layer `core.qt_compat` e configura i test con flag `--platform offscreen` affinché la grafica venga testata in memoria senza finestre a schermo.
+5. **`tests/test_config.py`**:
+   - **Integrità campane di default**: verifica la coerenza fisica e l'ordinamento degli angoli di distesa e bicchiere.
+   - **Normalizzazione pin**: test con matrici parametrizzate per tutte le convenzioni di pin (`2` $\to$ `D2`, `a0` $\to$ `A0`, ecc.).
+   - **Combinazioni limite parametri**: verifica che combinazioni estreme di rintocchi (es. 1 o 50), periodi minimi (0.2 s) e rapporti di riduzione non causino errori numerici (`NaN`, `Inf` o divisioni per zero).
+   - **Temi e LED**: verifica del caricamento e salvataggio dei temi (`chiaro`, `notte`, `scuro`) e dei colori LED personalizzati in sandbox temporanee isolate.
+6. **`tests/test_codegen.py`**:
+   - **Formattazione pin per C++**: test di conversione (`D2` $\to$ `2`, `A0` $\to$ `A0`).
+   - **Generazione `include/campane.h`**: esegue un dry-run di generazione del codice C++ verificando la presenza della struttura `ConfigCampana`, delle costanti e dei commenti descrittivi per ciascuna campana.
+7. **`tests/test_ui_smoke.py`**:
+   - **Smoke test MainWindow**: istanzia la finestra principale, controlla il titolo e la presenza di tutti i riquadri campana.
+   - **Cambio dinamico dei temi**: commuta rapidamente tra chiaro, notte e scuro assicurandosi che non vengano sollevate eccezioni nel parser QSS.
+   - **Inizializzazione finestre di dialogo**: verifica l'apertura pulita di `DialogModificaNomeCampana`, `DialogRiordinaCampane` e `DialogAggiungiCampana`.
+
+### B. Come Attivare ed Eseguire i Test
+È possibile eseguire tutti i test tramite una delle seguenti modalità:
+- **Doppio clic su Windows**: avviare il file `run_tests.bat` nella cartella principale.
+- **Da VS Code**: premere `Ctrl+Shift+P` $\to$ selezionare `Tasks: Run Task` $\to$ scegliere **`Test — Esegui Test Automatici (pytest)`**.
+- **Da terminale**: digitare `py -m pytest` oppure `pytest` nella radice del progetto.
+
+In ~2 secondi l'intera suite esegue oltre 30 verifiche confermando l'assenza di regressioni.
+
+---
+
+## 8. Riepilogo Rapido di Cartelle e File del Progetto
+
+Questa sezione riassume sinteticamente il ruolo di ogni cartella e file del repository, fungendo da guida rapida di orientamento.
+
+### File Principali nella Radice
+- **`gui_campanile.py`**: Punto di ingresso dell'applicazione desktop; configura l'ambiente Qt dual-stack, le icone e avvia il ciclo eventi principale.
+- **`main_window.py`**: Modulo centrale dell'interfaccia; implementa la finestra principale `MainWindow`, il quadro di comando, la telemetria, il simulatore offline, i menu e le logiche operative.
+- **`platformio.ini`**: File di configurazione di PlatformIO con i profili di compilazione e flashing per Arduino Mega 2560, Arduino Uno, simulazione e test.
+- **`pytest.ini`**: Configurazione del framework di test automatici pytest.
+- **`run_tests.bat`**: Script di avvio rapido su Windows per eseguire l'intera suite di test con un doppio clic.
+- **`diagram.json`**: Schema dei collegamenti circuitali per il simulatore elettronico Wokwi.
+- **`wokwi.toml`**: Configurazione per l'integrazione del simulatore Wokwi con PlatformIO.
+- **`EBells26.spec`**: File di specifica per PyInstaller per la compilazione automatica dell'eseguibile standalone per Windows.
+- **`README.md`**: Panoramica generale del progetto, cenni storici, funzionalità salienti e istruzioni rapide d'uso.
+
+### Cartelle dell'Applicazione Desktop
+- **`core/`**: Logica di calcolo e backend dell'applicazione:
+  - `config.py`: Gestione delle costanti fisiche, percorsi, lettura/scrittura dei parametri JSON e dei temi.
+  - `codegen.py`: Rigenerazione dinamica di `include/campane.h` e aggiornamento automatico di `CABLAGGIO.md`.
+  - `physics.py`: Modello cinematico del pendolo non lineare a 50 Hz per la simulazione offline.
+  - `audio_export.py`: Gestione dell'audio, sintesi dei rintocchi con Pygame Mixer ed esportazione file WAV/sequenze.
+  - `serial_comm.py`: Thread dedicato alla comunicazione seriale binaria ad alte prestazioni con Arduino.
+  - `process_runners.py`: Thread asincroni per il caricamento del firmware (PlatformIO / avrdude) e per l'estrazione dell'eseguibile.
+  - `qt_compat.py`: Layer di astrazione trasparente dual-stack per la compatibilità simultanea PyQt6 e PyQt5.
+- **`ui/`**: Componenti visivi dell'interfaccia utente:
+  - `styles.py`: Palette cromatiche e generatore dinamico dei fogli di stile QSS (temi chiaro, scuro, notte).
+  - `latex_renderer.py`: Motore di parsing e rendering grafico delle formule matematiche LaTeX nei documenti.
+  - `base_dialog.py`: Classe base condivisa per le finestre di dialogo con gestione unificata dei temi.
+  - `widgets/`: Riquadri modulari per campane (`bell_panel.py`) e visualizzazione grafica scheda Arduino Mega (`arduino_mega_view.py`).
+  - `dialogs/`: Finestre pop-up e manager dedicati (aggiunta/riordino campane, pannello taratura, cablaggio, visualizzatore markdown, player sequenze, estrazione .exe, flashing).
+- **`tests/`**: Suite di test automatici in Python:
+  - `conftest.py`: Fixture globali e configurazione headless per pytest.
+  - `test_config.py`: Test unitari su calcoli fisici, limiti combinatori, normalizzazione pin e configurazioni.
+  - `test_codegen.py`: Test sulla generazione del codice C++ per il firmware.
+  - `test_ui_smoke.py`: Smoke test dell'interfaccia grafica e dei dialog tramite `pytest-qt`.
+
+### Cartelle di Configurazione, Documenti e Distribuzione
+- **`config/`**: File JSON di configurazione persistiti:
+  - `parametri_campane.json`: Parametri fisici, frequenze, motori e rapporti di riduzione di tutte le campane.
+  - `colori_led.json`: Personalizzazione dei colori degli stati operativi (salita, distesa, concerto, calata).
+  - `tema_config.json`: Memorizzazione del tema visivo attivo (chiaro, notte o scuro).
+- **`docs/`**: Documentazione tecnica di riferimento:
+  - `Guida.md`: Manuale operativo completo e dettagliato per l'utente finale.
+  - `CABLAGGIO.md`: Schema di cablaggio hardware, mappatura completa dei pin e bilancio di potenza a 24V.
+  - `Upgrade_Codice.md`: Questo documento; analisi architetturale, protocollo binario, dual-stack, test e riepilogo.
+- **`dist/`**: Pacchetto standalone precompilato dell'applicazione (`EBells26.exe`); permette l'utilizzo immediato del programma su qualsiasi PC Windows senza dover installare Python o altri strumenti.
+- **`assets/`**: Risorse multimediali (file audio `bell_sound.mp3`, icone `app_icon.ico` e DLL opzionali).
+- **`Registrazioni/`**: Cartella predefinita per il salvataggio dei file audio registrati (.wav) e delle sequenze comandi (.ebells).
+- **`tools/`**: Strumenti ausiliari inclusi (es. flasher autonomo `tools/avrdude/` per il caricamento diretto del firmware).
+- **`scripts/`**: Script di automazione (es. `export-docx.ps1` per esportare la documentazione tecnica in formato Word).
+
+### Cartelle del Firmware C++ Embedded
+- **`src/`**: Codice sorgente principale del firmware (`main.cpp`), contenente la macchina a stati, la ricezione dei comandi seriali e il loop real-time.
+- **`include/`**: File header C++, in particolare `campane.h` generato dinamicamente dalla GUI con i parametri e i pin di ciascuna campana.
+- **`lib/`**: Librerie firmware modulari:
+  - `MotoreStepper/`: Algoritmo del pendolo matematico AGM, controllo proporzionale e generatore passi ad interrupt Timer1 (20 kHz).
+  - `Pulsanti/`: Gestione con antirimbalzo (debounce) degli ingressi pulsanti fisici e lampeggio asincrono dei LED di stato.
+- **`firmware/`**: File binari `.hex` precompilati per il caricamento autonomo del firmware su Arduino Mega 2560.
+- **`test/`**: Test unitari embedded per PlatformIO scritti in C++ (es. `test_calcolo_rampa.cpp`).
+- **`diagnostica/`**: Progetti di utilità per il collaudo hardware e la diagnostica motori su PlatformIO.
+
