@@ -208,6 +208,9 @@ else:
     if not hasattr(QtGui.QFont, "Weight"):
         QtGui.QFont.Weight = _EnumProxy(QtGui.QFont)
 
+    if hasattr(QtGui, "QTextCursor") and not hasattr(QtGui.QTextCursor, "MoveOperation"):
+        QtGui.QTextCursor.MoveOperation = _EnumProxy(QtGui.QTextCursor)
+
     # 3. Posizione di QAction e QActionGroup (PyQt5 li ha in QtWidgets, PyQt6 in QtGui)
     if not hasattr(QtGui, "QAction") and hasattr(QtWidgets, "QAction"):
         QtGui.QAction = QtWidgets.QAction

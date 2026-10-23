@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import shutil
 import subprocess
 import serial.tools.list_ports
@@ -352,12 +353,19 @@ class UploadThread(QThread):
 
                 cwd_run = self.project_dir
 
+            # Breve pausa per garantire che il sistema operativo Windows abbia rilasciato
+            # completamente l'handle della porta COM dopo l'eventuale chiusura del thread seriale
+            time.sleep(0.3)
+
+            output_lines = []
             self.process = subprocess.Popen(
                 cmd,
                 cwd=cwd_run,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
                 universal_newlines=True,
                 creationflags=creationflags
@@ -365,6 +373,7 @@ class UploadThread(QThread):
 
             for line in iter(self.process.stdout.readline, ''):
                 if line:
+                    output_lines.append(line)
                     self.log_output.emit(line)
                 if self._is_cancelled:
                     break
@@ -377,6 +386,21 @@ class UploadThread(QThread):
             elif return_code == 0:
                 self.upload_finished.emit(True, "Upload completato con successo!")
             else:
+                full_log = "".join(output_lines).lower()
+                consigli = []
+                if "access is denied" in full_log or "accesso negato" in full_log or "can't open device" in full_log:
+                    consigli.append("• La porta COM risulta occupata o bloccata. Chiudi il Monitor Seriale di Arduino IDE o altre istanze aperte.")
+                if "timeout" in full_log or "getsync" in full_log or "not in sync" in full_log:
+                    consigli.append("• Mancata risposta del bootloader Arduino. Prova a premere il pulsante fisico 'RESET' sulla scheda appena compare l'avvio della scrittura.")
+                    consigli.append("• Verifica che il cavo USB supporti la trasmissione dati e sia collegato direttamente a una porta USB del PC (evita hub non alimentati).")
+
+                if consigli:
+                    self.log_output.emit("\n" + "=" * 60 + "\n")
+                    self.log_output.emit("💡 SUGGERIMENTI PER LA RISOLUZIONE:\n")
+                    for c in consigli:
+                        self.log_output.emit(f"{c}\n")
+                    self.log_output.emit("=" * 60 + "\n\n")
+
                 self.upload_finished.emit(False, f"Upload fallito (codice di uscita: {return_code}).")
 
         except Exception as e:

@@ -280,3 +280,24 @@ def test_tutte_finestre_cambio_lingua(qtbot, tmp_path, monkeypatch):
     assert "available on Arduino Mega" in dlg_cablaggio.lbl_conteggio_pin.text()
     assert "Reduction" in dlg_cablaggio.widgets_cablaggio[0].lbl_sottotitolo.text()
 
+
+def test_dialog_caricamento_append_log(qtbot):
+    """Verifica che DialogCaricamento gestisca correttamente il flusso di log senza eccezioni."""
+    from ui.dialogs.process_dialogs import DialogCaricamento
+    dlg = DialogCaricamento(parent=None, tipo_scheda="MEGA")
+    qtbot.addWidget(dlg)
+
+    # Invia messaggi multipli di log con caratteri speciali e a capo
+    dlg.append_log("Inizializzazione test caricamento...\n")
+    dlg.append_log("• Scheda: Arduino MEGA (atmega2560)\n")
+    dlg.append_log("Scrittura memoria flash in corso: ################# 100%\n")
+
+    assert "Inizializzazione test caricamento" in dlg.txt_log.toPlainText()
+    assert "atmega2560" in dlg.txt_log.toPlainText()
+
+    # Imposta lo stato finale
+    dlg.set_finito(True, "Upload completato con successo!")
+    assert not dlg.in_corso
+    assert dlg.progress_bar.value() == 100
+
+

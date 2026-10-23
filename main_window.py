@@ -2875,17 +2875,21 @@ class MainWindow(QMainWindow):
                 self.dialog_upload.append_log(">>> Tentativo di ripristino connessione precedente...\n")
                 QTimer.singleShot(500, self.tenta_riconnessione_dopo_upload)
 
-    def tenta_riconnessione_dopo_upload(self):
-        """Cerca la porta seriale della scheda dopo l'upload e stabilisce la comunicazione."""
+    def tenta_riconnessione_dopo_upload(self, tentativi_rimasti=3):
+        """Cerca la porta seriale della scheda dopo l'upload e stabilisce la comunicazione con tentativi multipli."""
         port = self.trova_arduino_port()
         if port and self.connetti_seriale(port):
             print(f"Scheda riconnessa con successo su {port}.")
             if hasattr(self, 'dialog_upload') and self.dialog_upload and self.dialog_upload.isVisible():
                 self.dialog_upload.append_log(f">>> Connessione seriale stabilita con successo su {port}!\n")
+        elif tentativi_rimasti > 1:
+            if hasattr(self, 'dialog_upload') and self.dialog_upload and self.dialog_upload.isVisible():
+                self.dialog_upload.append_log(">>> In attesa del riavvio completo della scheda...\n")
+            QTimer.singleShot(1000, lambda: self.tenta_riconnessione_dopo_upload(tentativi_rimasti - 1))
         else:
             print("Scheda non rilevata dopo il caricamento. Rimanendo in offline.")
             if hasattr(self, 'dialog_upload') and self.dialog_upload and self.dialog_upload.isVisible():
-                self.dialog_upload.append_log(">>> ATTENZIONE: Porta seriale Arduino non rilevata o occupata.\n>>> La GUI rimane in modalità offline (sarà possibile ritentare o ricaricare).\n")
+                self.dialog_upload.append_log(">>> ATTENZIONE: Porta seriale Arduino non rilevata o occupata.\n>>> La GUI rimane in modalità offline (sarà possibile connetterla manualmente dal menu).\n")
             if not self.serial_thread or not self.serial_thread.isRunning():
                 self.attiva_modalita_offline()
 

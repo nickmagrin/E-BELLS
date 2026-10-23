@@ -229,10 +229,19 @@ class BaseProcessDialog(QDialog):
             """)
 
     def append_log(self, text):
-        """Aggiunge una riga di testo al log con autoscroll alla fine."""
-        self.txt_log.moveCursor(self.txt_log.textCursor().MoveOperation.End)
-        self.txt_log.insertPlainText(text)
-        self.txt_log.moveCursor(self.txt_log.textCursor().MoveOperation.End)
+        """Aggiunge una riga di testo al log con autoscroll alla fine compatibile con PyQt6 e PyQt5."""
+        try:
+            from PyQt6.QtGui import QTextCursor
+            op_end = getattr(getattr(QTextCursor, 'MoveOperation', QTextCursor), 'End', 11)
+            self.txt_log.moveCursor(op_end)
+            self.txt_log.insertPlainText(text)
+            self.txt_log.moveCursor(op_end)
+            self.txt_log.ensureCursorVisible()
+        except Exception:
+            try:
+                self.txt_log.insertPlainText(text)
+            except Exception:
+                pass
 
     def imposta_terminato(self, successo, messaggio):
         """Aggiorna la grafica allo stato di completamento del task."""
