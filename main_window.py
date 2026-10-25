@@ -5,6 +5,7 @@ telemetria seriale, simulazione offline, gestione impostazioni e documentazione.
 """
 
 import os
+import sys
 import time
 import json
 import math
@@ -2744,10 +2745,30 @@ class MainWindow(QMainWindow):
                 if hasattr(self, 'timer_fisica') and self.timer_fisica and self.timer_fisica.isActive():
                     self.timer_fisica.stop()
                 self.campane_simulate.clear()
+                # Sincronizza la mappatura dei pin e i parametri salvati nella EEPROM della scheda dopo il boot seriale
+                QTimer.singleShot(1500, self.sincronizza_configurazione_hardware)
                 return True
             except Exception:
                 time.sleep(0.5)
         return False
+
+    def sincronizza_configurazione_hardware(self):
+        """Invia ad Arduino la configurazione dei pin e dei parametri correnti per salvarli nella EEPROM."""
+        if hasattr(self, 'serial_thread') and self.serial_thread and self.serial_thread.isRunning():
+            lista_pins = []
+            for cfg in config.CAMPANE_CONFIG:
+                p = cfg.get("pins")
+                if p:
+                    lista_pins.append(p)
+            if lista_pins:
+                self.serial_thread.invia_configurazione_pin(lista_pins)
+
+            tutti_params = [config.calcola_parametri_campana(c) for c in config.CAMPANE_CONFIG]
+            if tutti_params:
+                self.serial_thread.invia_parametri_campane(tutti_params)
+
+    def sincronizza_pin_hardware(self):
+        self.sincronizza_configurazione_hardware()
 
     def attiva_modalita_offline(self):
         """Attiva la modalità offline con fisica simulata (metronomo interno a 50Hz)."""
@@ -2932,6 +2953,11 @@ class MainWindow(QMainWindow):
                 f_hz = config.CAMPANE_CONFIG[i].get("freq_hz")
                 nome = config.CAMPANE_CONFIG[i].get("nome")
                 pw.imposta_identita(nome, f_hz)
+
+        sincronizzato = False
+        if hasattr(self, 'serial_thread') and self.serial_thread and self.serial_thread.isRunning():
+            sincronizzato = self.serial_thread.invia_parametri_campane(tutti_params)
+        return sincronizzato
 
     def aggiorna_colori_tutte_campane(self, nuovi_colori):
         """Aggiorna i colori dei LED e pulsanti su tutti i riquadri delle campane visibili."""

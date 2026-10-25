@@ -97,7 +97,7 @@ struct ConfigCampana {{
     unsigned int  freqToccoHz;
 }};
 
-static const ConfigCampana campane[] = {{
+static const ConfigCampana campane_default[] = {{
 {array_content}
 }};
 """
@@ -666,18 +666,18 @@ def aggiorna_pin_in_main_cpp(lista_pins_campane):
             code
         )
         code = re.sub(
-            r"static const uint8_t PIN_STEP\[\]\s*=\s*\{[^}]*\};",
-            f"static const uint8_t PIN_STEP[] = {{ {steps} }};",
+            r"static (?:const )?uint8_t PIN_STEP\[\]\s*=\s*\{[^}]*\};",
+            f"static uint8_t PIN_STEP[] = {{ {steps} }};",
             code
         )
         code = re.sub(
-            r"static const uint8_t PIN_DIR\[\]\s*=\s*\{[^}]*\};",
-            f"static const uint8_t PIN_DIR[]  = {{ {dirs} }};",
+            r"static (?:const )?uint8_t PIN_DIR\[\]\s*=\s*\{[^}]*\};",
+            f"static uint8_t PIN_DIR[]  = {{ {dirs} }};",
             code
         )
         code = re.sub(
-            r"static const uint8_t PIN_EN\[\]\s*=\s*\{[^}]*\};",
-            f"static const uint8_t PIN_EN[]   = {{ {ens} }};",
+            r"static (?:const )?uint8_t PIN_EN\[\]\s*=\s*\{[^}]*\};",
+            f"static uint8_t PIN_EN[]   = {{ {ens} }};",
             code
         )
         code = re.sub(

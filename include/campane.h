@@ -19,7 +19,7 @@ struct ConfigCampana {
     unsigned int  freqToccoHz;
 };
 
-static const ConfigCampana campane[] = {
+static const ConfigCampana campane_default[] = {
     // [0] Campana 1 — Motore: NEMA 23, pendolo T=2.00 s
     {
         200.0f,                      // passiGiroMotore (NEMA 23)

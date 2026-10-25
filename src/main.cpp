@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <EEPROM.h>
 #include "motore_stepper.h"
 #include "pulsanti.h"
 #include "campane.h"
@@ -14,19 +15,25 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
         #error "ERRORE DI COMPILAZIONE: Arduino Uno non ha abbastanza pin."
     #endif
 
-    // Pin Motori (Step, Dir, Enable) per ciascun asse/motore.
-    //
-    // I LED del gruppo 0 sono su D34-D37 (non piu' D3/D4/D6/D7), quindi
-    // D3/D4/D6 sono ora liberi e riutilizzati per il motore 2.
-    // D7 riutilizzato per EN del motore 5.
-    // D50-D53 (SPI) usati come GPIO per i pulsanti del gruppo 5:
-    // nessuna libreria SPI e' attiva in questo firmware.
-    static const uint8_t PIN_STEP[] = { 2, 10, 3, 44, 26, 33 };
-    static const uint8_t PIN_DIR[]  = { 5, 12, 4, 45, 27, 49 };
-    static const uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32, 7 };
+    // Pin Motori predefiniti di fabbrica (fallback se la EEPROM non è inizializzata)
+    static const uint8_t PIN_STEP_DEFAULT[] = { 2, 10, 3, 44, 26, 33 };
+    static const uint8_t PIN_DIR_DEFAULT[]  = { 5, 12, 4, 45, 27, 49 };
+    static const uint8_t PIN_EN_DEFAULT[]   = { 8, 11, 6, 46, 32, 7 };
 
-    // I LED delle campane sono gestiti esclusivamente via GUI per risparmiare
-    // calcoli e pin su Arduino Mega. Solo il LED di sgancio (A5) e' fisico.
+    static const uint8_t GRUPPI_DEFAULT[N_GRUPPI_ATTIVI][4] = {
+        { A0, A1, A2, A3 },
+        { A6, A7, A8, A9 },
+        { A10, A11, A12, A13 },
+        { 38, 39, 40, 41 },
+        { 14, 15, 16, 17 },
+        { 50, 51, 52, 53 }
+    };
+
+    // Array dinamici attivi (inizializzati con i default, aggiornabili da EEPROM / seriale)
+    static uint8_t PIN_STEP[] = { 2, 10, 3, 44, 26, 33 };
+    static uint8_t PIN_DIR[]  = { 5, 12, 4, 45, 27, 49 };
+    static uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32, 7 };
+
     static GruppoPulsanti gruppi[] = {
         { {A0, A1, A2, A3} },
         { {A6, A7, A8, A9} },
@@ -36,21 +43,20 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
         { {50, 51, 52, 53} }
     };
 
-    //static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
     static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
 #else
-    static const uint8_t PIN_STEP[] = { 2, 10, 3, 44, 26, 33 };
-    static const uint8_t PIN_DIR[]  = { 5, 12, 4, 45, 27, 49 };
-    static const uint8_t PIN_EN[]   = { 8, 11, 6, 46, 32, 7 };
+    static const uint8_t PIN_STEP_DEFAULT[] = { 2 };
+    static const uint8_t PIN_DIR_DEFAULT[]  = { 5 };
+    static const uint8_t PIN_EN_DEFAULT[]   = { 8 };
+    static const uint8_t GRUPPI_DEFAULT[1][4] = { {A0, A1, A2, A3} };
+
+    static uint8_t PIN_STEP[] = { 2 };
+    static uint8_t PIN_DIR[]  = { 5 };
+    static uint8_t PIN_EN[]   = { 8 };
     static GruppoPulsanti gruppi[] = {
-        { {A0, A1, A2, A3} },
-        { {A6, A7, A8, A9} },
-        { {A10, A11, A12, A13} },
-        { {38, 39, 40, 41} },
-        { {14, 15, 16, 17} },
-        { {50, 51, 52, 53} }
+        { {A0, A1, A2, A3} }
     };
-    static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
+    static uint8_t campanaPerGruppo[] = { 0 };
 #endif
 
 // IMPORTANTE: questo valore deve coincidere con i DIP switch SW1/SW2/SW3 del
@@ -62,7 +68,8 @@ static constexpr uint8_t MICROSTEPPING = 8;
 
 static uint8_t microstepping = MICROSTEPPING;  // Variabile che può cambiare a runtime
 
-static constexpr uint8_t N_MAX_CAMPANE = sizeof(campane) / sizeof(campane[0]);
+static constexpr uint8_t N_MAX_CAMPANE = sizeof(campane_default) / sizeof(campane_default[0]);
+static ConfigCampana campane[N_MAX_CAMPANE];
 static IstanzaMotore motori[N_MAX_CAMPANE];
 
 // Configura i parametri fisici (inerzia, smorzamento, spinta) e i limiti di velocita' passi per una campana.
@@ -317,11 +324,235 @@ void aggiornaStateMachine(uint8_t ig) {
     }
 }
 
+// ============================================================================
+// GESTIONE MEMORIZZAZIONE PIN E PARAMETRI SU EEPROM
+// ============================================================================
+#define EEPROM_MAGIC_0 0xEB
+#define EEPROM_MAGIC_1 0x26
+#define EEPROM_VERSION 2
+#define EEPROM_START_ADDR 0
+
+struct PinCampanaEEPROM {
+    uint8_t step;
+    uint8_t dir;
+    uint8_t en;
+    uint8_t p1;
+    uint8_t p2;
+    uint8_t p3;
+    uint8_t p4;
+};
+
+struct ParamCampanaEEPROM {
+    uint16_t rSalita;
+    uint16_t rCalata;
+    float    aDistesaDeg;
+    float    aBicchiereDeg;
+    float    periodoT;
+    float    riduzione;
+    uint16_t freqHz;
+};
+
+struct ConfigEEPROM {
+    uint8_t magic0;
+    uint8_t magic1;
+    uint8_t version;
+    uint8_t nCampane;
+    uint8_t hasPins;
+    PinCampanaEEPROM pinCampane[N_GRUPPI_ATTIVI];
+    uint8_t hasParams;
+    ParamCampanaEEPROM paramCampane[N_MAX_CAMPANE];
+    uint8_t checksum;
+};
+
+static ParamCampanaEEPROM paramsAttivi[N_MAX_CAMPANE];
+
+// Aggiorna a caldo i parametri fisici e cinematici di una campana e ricalcola i limiti motore
+static void applicaParametriCampana(uint8_t ic, uint16_t rSalita, uint16_t rCalata,
+                                    float aDistesaDeg, float aBicchiereDeg,
+                                    float periodoT, float riduzione, uint16_t freqHz) {
+    if (ic >= N_MAX_CAMPANE) return;
+    ConfigCampana& cc = campane[ic];
+
+    if (rSalita < 1) rSalita = 1;
+    if (rCalata < 1) rCalata = 1;
+    if (periodoT < 0.2f) periodoT = 0.2f;
+
+    paramsAttivi[ic].rSalita       = rSalita;
+    paramsAttivi[ic].rCalata       = rCalata;
+    paramsAttivi[ic].aDistesaDeg   = aDistesaDeg;
+    paramsAttivi[ic].aBicchiereDeg = aBicchiereDeg;
+    paramsAttivi[ic].periodoT      = periodoT;
+    paramsAttivi[ic].riduzione     = riduzione;
+    paramsAttivi[ic].freqHz        = freqHz;
+
+    float a_bicchiere = aBicchiereDeg * PI / 180.0f;
+    cc.aMinBicchiere = a_bicchiere;
+    cc.aMaxDistesa   = aDistesaDeg * PI / 180.0f;
+    cc.incrementoA   = (a_bicchiere - cc.aIniziale) / (float)rSalita;
+
+    cc.rapportoRiduzione = riduzione;
+    float fattore_w = (riduzione > 3.0f) ? 1.5f : 2.0f;
+    cc.omega0 = fattore_w * PI / periodoT;
+
+    float semi_t = periodoT / 2.0f;
+    cc.kSmorzamentoForzato  = 5.8f / ((float)rCalata * semi_t);
+    cc.kSmorzamentoNaturale = (riduzione > 3.0f) ? 0.010f : 0.015f;
+    cc.freqToccoHz          = freqHz;
+
+    configuraMotore(ic);
+}
+
+static uint8_t calcolaChecksumEEPROM(const ConfigEEPROM& cfg) {
+    uint8_t chk = 0x5A;
+    const uint8_t* p = (const uint8_t*)&cfg;
+    for (size_t i = 0; i < sizeof(ConfigEEPROM) - 1; i++) {
+        chk ^= p[i];
+    }
+    return chk;
+}
+
+static bool caricaDatiDaEEPROM() {
+    ConfigEEPROM cfg;
+    EEPROM.get(EEPROM_START_ADDR, cfg);
+
+    if (cfg.magic0 != EEPROM_MAGIC_0 || cfg.magic1 != EEPROM_MAGIC_1) {
+        return false;
+    }
+    if (cfg.version == EEPROM_VERSION) {
+        if (cfg.checksum != calcolaChecksumEEPROM(cfg)) {
+            return false;
+        }
+        if (cfg.hasPins && cfg.nCampane == N_GRUPPI_ATTIVI) {
+            for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
+                PIN_STEP[i] = cfg.pinCampane[i].step;
+                PIN_DIR[i]  = cfg.pinCampane[i].dir;
+                PIN_EN[i]   = cfg.pinCampane[i].en;
+                gruppi[i].pinBtn[0] = cfg.pinCampane[i].p1;
+                gruppi[i].pinBtn[1] = cfg.pinCampane[i].p2;
+                gruppi[i].pinBtn[2] = cfg.pinCampane[i].p3;
+                gruppi[i].pinBtn[3] = cfg.pinCampane[i].p4;
+            }
+        }
+        if (cfg.hasParams) {
+            for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+                applicaParametriCampana(i,
+                    cfg.paramCampane[i].rSalita,
+                    cfg.paramCampane[i].rCalata,
+                    cfg.paramCampane[i].aDistesaDeg,
+                    cfg.paramCampane[i].aBicchiereDeg,
+                    cfg.paramCampane[i].periodoT,
+                    cfg.paramCampane[i].riduzione,
+                    cfg.paramCampane[i].freqHz
+                );
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+static void salvaPinSuEEPROM() {
+    ConfigEEPROM cfg;
+    EEPROM.get(EEPROM_START_ADDR, cfg);
+    if (cfg.magic0 != EEPROM_MAGIC_0 || cfg.magic1 != EEPROM_MAGIC_1 || cfg.version != EEPROM_VERSION) {
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.magic0 = EEPROM_MAGIC_0;
+        cfg.magic1 = EEPROM_MAGIC_1;
+        cfg.version = EEPROM_VERSION;
+        cfg.nCampane = N_GRUPPI_ATTIVI;
+        cfg.hasParams = 0;
+    }
+    cfg.hasPins = 1;
+    for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
+        cfg.pinCampane[i].step = PIN_STEP[i];
+        cfg.pinCampane[i].dir  = PIN_DIR[i];
+        cfg.pinCampane[i].en   = PIN_EN[i];
+        cfg.pinCampane[i].p1   = gruppi[i].pinBtn[0];
+        cfg.pinCampane[i].p2   = gruppi[i].pinBtn[1];
+        cfg.pinCampane[i].p3   = gruppi[i].pinBtn[2];
+        cfg.pinCampane[i].p4   = gruppi[i].pinBtn[3];
+    }
+    cfg.checksum = calcolaChecksumEEPROM(cfg);
+    EEPROM.put(EEPROM_START_ADDR, cfg);
+}
+
+static void salvaParametriSuEEPROM() {
+    ConfigEEPROM cfg;
+    EEPROM.get(EEPROM_START_ADDR, cfg);
+    if (cfg.magic0 != EEPROM_MAGIC_0 || cfg.magic1 != EEPROM_MAGIC_1 || cfg.version != EEPROM_VERSION) {
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.magic0 = EEPROM_MAGIC_0;
+        cfg.magic1 = EEPROM_MAGIC_1;
+        cfg.version = EEPROM_VERSION;
+        cfg.nCampane = N_GRUPPI_ATTIVI;
+        cfg.hasPins = 0;
+    }
+    cfg.hasParams = 1;
+    for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+        cfg.paramCampane[i] = paramsAttivi[i];
+    }
+    cfg.checksum = calcolaChecksumEEPROM(cfg);
+    EEPROM.put(EEPROM_START_ADDR, cfg);
+}
+
+static void resetPinEEPROM() {
+    ConfigEEPROM cfg;
+    EEPROM.get(EEPROM_START_ADDR, cfg);
+    if (cfg.magic0 == EEPROM_MAGIC_0 && cfg.magic1 == EEPROM_MAGIC_1 && cfg.version == EEPROM_VERSION) {
+        cfg.hasPins = 0;
+        cfg.checksum = calcolaChecksumEEPROM(cfg);
+        EEPROM.put(EEPROM_START_ADDR, cfg);
+    }
+}
+
+static void resetParamEEPROM() {
+    ConfigEEPROM cfg;
+    EEPROM.get(EEPROM_START_ADDR, cfg);
+    if (cfg.magic0 == EEPROM_MAGIC_0 && cfg.magic1 == EEPROM_MAGIC_1 && cfg.version == EEPROM_VERSION) {
+        cfg.hasParams = 0;
+        cfg.checksum = calcolaChecksumEEPROM(cfg);
+        EEPROM.put(EEPROM_START_ADDR, cfg);
+    }
+}
+
+static void applicaPinHardware() {
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        uint8_t ic = campanaPerGruppo[ig];
+        motoreAggiornaPin(&motori[ic], PIN_STEP[ig], PIN_DIR[ig], PIN_EN[ig]);
+    }
+    pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
+}
+
+static uint8_t decodificaPin(const char* s) {
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s == 'D' || *s == 'd') s++;
+    if (*s == 'A' || *s == 'a') {
+        int a_idx = atoi(s + 1);
+        return 54 + (uint8_t)a_idx;
+    }
+    return (uint8_t)atoi(s);
+}
+
 // Inizializza i pin di I/O, i motori, i pulsanti e la comunicazione seriale verso la GUI.
 void setup() {
     pinMode(PIN_BUZZER, OUTPUT);
     pinMode(PIN_SWITCH_EMERGENZA, INPUT_PULLUP);
     pinMode(PIN_LED_SGANCIO, OUTPUT);
+
+    // Inizializza i parametri con i valori di fabbrica da campane_default
+    for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+        campane[i] = campane_default[i];
+    }
+    // Inizializza paramsAttivi con i valori di fabbrica
+    paramsAttivi[0] = { 24, 72, 150.0f, 170.0f, 2.00f, 2.0f, 440 };
+    if (N_MAX_CAMPANE > 1) paramsAttivi[1] = { 8, 21, 70.0f, 165.0f, 1.40f, 4.0f, 880 };
+    if (N_MAX_CAMPANE > 2) paramsAttivi[2] = { 16, 64, 150.0f, 165.0f, 1.80f, 2.0f, 523 };
+    if (N_MAX_CAMPANE > 3) paramsAttivi[3] = { 18, 81, 150.0f, 165.0f, 1.60f, 2.0f, 587 };
+    if (N_MAX_CAMPANE > 4) paramsAttivi[4] = { 9, 24, 70.0f, 165.0f, 1.20f, 4.0f, 784 };
+    if (N_MAX_CAMPANE > 5) paramsAttivi[5] = { 8, 20, 70.0f, 165.0f, 1.00f, 4.0f, 988 };
+
+    // Carica mappatura personalizzata e parametri dalla EEPROM se presenti
+    caricaDatiDaEEPROM();
 
     for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
         uint8_t ic = campanaPerGruppo[ig];
@@ -393,7 +624,7 @@ void eseguiComandoSeriale(const char* cmd);
 // Assembla i comandi carattere per carattere senza mai bloccare
 // ed elabora stringhe C fisse senza ricorrere alla classe String (zero heap).
 void leggiComandiSeriali() {
-    static char    buf[48];
+    static char    buf[128];
     static uint8_t len = 0;
 
     while (Serial.available() > 0) {
@@ -412,7 +643,7 @@ void leggiComandiSeriali() {
     }
 }
 
-// Decodifica ed esegue i comandi ricevuti via seriale dalla GUI (pulsanti, sgancio, microstepping).
+// Decodifica ed esegue i comandi ricevuti via seriale dalla GUI (pulsanti, sgancio, microstepping, pin EEPROM).
 void eseguiComandoSeriale(const char* cmd) {
     while (*cmd == ' ' || *cmd == '\t') cmd++;
 
@@ -448,6 +679,124 @@ void eseguiComandoSeriale(const char* cmd) {
                 configuraMotore(ic);
             }
             inviaConfigSeriale();
+        }
+    } else if (strncmp(cmd, "SETPIN:", 7) == 0) {
+        // Formato: SETPIN:<idx>,<step>,<dir>,<en>,<p1>,<p2>,<p3>,<p4>
+        char temp[64];
+        strncpy(temp, cmd + 7, sizeof(temp) - 1);
+        temp[sizeof(temp) - 1] = '\0';
+
+        char* tokens[8];
+        uint8_t n_tokens = 0;
+        char* token = strtok(temp, ",");
+        while (token != nullptr && n_tokens < 8) {
+            tokens[n_tokens++] = token;
+            token = strtok(nullptr, ",");
+        }
+
+        if (n_tokens == 8) {
+            uint8_t idx = (uint8_t)atoi(tokens[0]);
+            if (idx < N_GRUPPI_ATTIVI) {
+                PIN_STEP[idx] = decodificaPin(tokens[1]);
+                PIN_DIR[idx]  = decodificaPin(tokens[2]);
+                PIN_EN[idx]   = decodificaPin(tokens[3]);
+                gruppi[idx].pinBtn[0] = decodificaPin(tokens[4]);
+                gruppi[idx].pinBtn[1] = decodificaPin(tokens[5]);
+                gruppi[idx].pinBtn[2] = decodificaPin(tokens[6]);
+                gruppi[idx].pinBtn[3] = decodificaPin(tokens[7]);
+            }
+        }
+    } else if (strcmp(cmd, "SAVEPINS") == 0) {
+        salvaPinSuEEPROM();
+        applicaPinHardware();
+        Serial.println("PINS:SAVED");
+    } else if (strcmp(cmd, "RESETPINS") == 0) {
+        resetPinEEPROM();
+        for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
+            PIN_STEP[i] = PIN_STEP_DEFAULT[i];
+            PIN_DIR[i]  = PIN_DIR_DEFAULT[i];
+            PIN_EN[i]   = PIN_EN_DEFAULT[i];
+            gruppi[i].pinBtn[0] = GRUPPI_DEFAULT[i][0];
+            gruppi[i].pinBtn[1] = GRUPPI_DEFAULT[i][1];
+            gruppi[i].pinBtn[2] = GRUPPI_DEFAULT[i][2];
+            gruppi[i].pinBtn[3] = GRUPPI_DEFAULT[i][3];
+        }
+        applicaPinHardware();
+        Serial.println("PINS:RESET");
+    } else if (strcmp(cmd, "GETPINS") == 0) {
+        for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
+            Serial.print("PININFO:");
+            Serial.print(i);
+            Serial.print(',');
+            Serial.print(PIN_STEP[i]);
+            Serial.print(',');
+            Serial.print(PIN_DIR[i]);
+            Serial.print(',');
+            Serial.print(PIN_EN[i]);
+            Serial.print(',');
+            Serial.print(gruppi[i].pinBtn[0]);
+            Serial.print(',');
+            Serial.print(gruppi[i].pinBtn[1]);
+            Serial.print(',');
+            Serial.print(gruppi[i].pinBtn[2]);
+            Serial.print(',');
+            Serial.println(gruppi[i].pinBtn[3]);
+        }
+    } else if (strncmp(cmd, "SETPARAM:", 9) == 0) {
+        // Formato: SETPARAM:<idx>,<rSalita>,<rCalata>,<aDistesaDeg>,<aBicchiereDeg>,<periodoT>,<riduzione>,<freqHz>
+        char temp[64];
+        strncpy(temp, cmd + 9, sizeof(temp) - 1);
+        temp[sizeof(temp) - 1] = '\0';
+
+        char* tokens[8];
+        uint8_t n_tokens = 0;
+        char* token = strtok(temp, ",");
+        while (token != nullptr && n_tokens < 8) {
+            tokens[n_tokens++] = token;
+            token = strtok(nullptr, ",");
+        }
+
+        if (n_tokens == 8) {
+            uint8_t idx = (uint8_t)atoi(tokens[0]);
+            if (idx < N_MAX_CAMPANE) {
+                uint16_t rSalita    = (uint16_t)atoi(tokens[1]);
+                uint16_t rCalata    = (uint16_t)atoi(tokens[2]);
+                float aDistesaDeg   = (float)atof(tokens[3]);
+                float aBicchiereDeg = (float)atof(tokens[4]);
+                float periodoT      = (float)atof(tokens[5]);
+                float riduzione     = (float)atof(tokens[6]);
+                uint16_t freqHz     = (uint16_t)atoi(tokens[7]);
+                applicaParametriCampana(idx, rSalita, rCalata, aDistesaDeg, aBicchiereDeg, periodoT, riduzione, freqHz);
+            }
+        }
+    } else if (strcmp(cmd, "SAVEPARAMS") == 0) {
+        salvaParametriSuEEPROM();
+        Serial.println("PARAMS:SAVED");
+    } else if (strcmp(cmd, "RESETPARAMS") == 0) {
+        resetParamEEPROM();
+        for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+            campane[i] = campane_default[i];
+            configuraMotore(i);
+        }
+        Serial.println("PARAMS:RESET");
+    } else if (strcmp(cmd, "GETPARAMS") == 0) {
+        for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+            Serial.print("PARAMINFO:");
+            Serial.print(i);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].rSalita);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].rCalata);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].aDistesaDeg, 1);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].aBicchiereDeg, 1);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].periodoT, 2);
+            Serial.print(',');
+            Serial.print(paramsAttivi[i].riduzione, 1);
+            Serial.print(',');
+            Serial.println(paramsAttivi[i].freqHz);
         }
     }
 }

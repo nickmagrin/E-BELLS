@@ -816,13 +816,20 @@ class DialogConfigurazioneCablaggio(QDialog):
         # 4. Aggiorna codice sorgente C++ in src/main.cpp
         aggiorna_pin_in_main_cpp(lista_nuovi_pins)
 
+        # 5. Sincronizzazione dinamica EEPROM su Arduino via seriale (se connesso)
+        sincronizzato_arduino = False
+        main_win = self.parent() or getattr(self, 'parent_dialog', None)
+        if main_win and hasattr(main_win, 'serial_thread') and main_win.serial_thread and main_win.serial_thread.isRunning():
+            sincronizzato_arduino = main_win.serial_thread.invia_configurazione_pin(lista_nuovi_pins)
+
         self._stato_iniziale = self.ottieni_stato_cablaggio()
         self._forza_chiusura = True
 
+        msg_chiave = "popup_cablaggio_salvato_eeprom_msg" if sincronizzato_arduino else "popup_cablaggio_salvato_msg"
         QMessageBox.information(
             self,
             tr("popup_cablaggio_salvato_titolo"),
-            tr("popup_cablaggio_salvato_msg")
+            tr(msg_chiave)
         )
         self.accept()
         return True

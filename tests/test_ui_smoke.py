@@ -301,3 +301,94 @@ def test_dialog_caricamento_append_log(qtbot):
     assert dlg.progress_bar.value() == 100
 
 
+def test_avvia_caricamento_codice_senza_name_error(qtbot, monkeypatch):
+    """Verifica che avvia_caricamento_codice non sollevi NameError (es. sys is not defined) in modalità frozen."""
+    from main_window import MainWindow
+
+    # Simula ambiente frozen (.exe compilato)
+    monkeypatch.setattr("sys.frozen", True, raising=False)
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+
+    # Simula rilevamento scheda riuscito
+    monkeypatch.setattr("main_window.rileva_scheda_selezionata", lambda tipo: (True, "COM99", [], "Rilevata"))
+
+    # Evita l'avvio reale del thread di upload
+    started = []
+    monkeypatch.setattr("core.process_runners.UploadThread.start", lambda self: started.append(True))
+
+    # Esegui avvia_caricamento_codice senza eccezioni
+    win.avvia_caricamento_codice("MEGA")
+    assert len(started) == 1
+    assert win.dialog_upload is not None
+    win.dialog_upload.in_corso = False
+    win.dialog_upload.close()
+    win.close()
+
+
+def test_invia_configurazione_pin_eeprom():
+    """Verifica che invia_configurazione_pin formatti e invii correttamente i comandi SETPIN e SAVEPINS."""
+    from core.serial_comm import SerialThread
+    from unittest.mock import MagicMock
+
+    thread = SerialThread.__new__(SerialThread)
+    thread.ser = MagicMock()
+    thread.ser.is_open = True
+
+    pins_test = [
+        {"step": "D10", "dir": "D12", "en": "D11", "p1": "A6", "p2": "A7", "p3": "A8", "p4": "A9"},
+        {"step": "D2", "dir": "D5", "en": "D8", "p1": "A0", "p2": "A1", "p3": "A2", "p4": "A3"}
+    ]
+
+    ok = thread.invia_configurazione_pin(pins_test)
+    assert ok is True
+
+    # Verifica i comandi scritti sulla seriale
+    calls = [call[0][0].decode("utf-8") for call in thread.ser.write.call_args_list]
+    assert "SETPIN:0,D10,D12,D11,A6,A7,A8,A9\n" in calls
+    assert "SETPIN:1,D2,D5,D8,A0,A1,A2,A3\n" in calls
+    assert "SAVEPINS\n" in calls
+
+
+def test_invia_parametri_campane_eeprom():
+    """Verifica che invia_parametri_campane formatti e invii correttamente i comandi SETPARAM e SAVEPARAMS."""
+    from core.serial_comm import SerialThread
+    from unittest.mock import MagicMock
+
+    thread = SerialThread.__new__(SerialThread)
+    thread.ser = MagicMock()
+    thread.ser.is_open = True
+
+    params_test = [
+        {
+            "rintocchi_salita": 10,
+            "rintocchi_calata": 20,
+            "a_distesa_deg": 75.0,
+            "a_bicchiere_deg": 160.0,
+            "periodo_t": 1.50,
+            "riduzione": 4.0,
+            "freq_hz": 880
+        },
+        {
+            "rintocchi_salita": 25,
+            "rintocchi_calata": 70,
+            "a_distesa_deg": 150.0,
+            "a_bicchiere_deg": 170.0,
+            "periodo_t": 2.10,
+            "riduzione": 2.0,
+            "freq_hz": 440
+        }
+    ]
+
+    ok = thread.invia_parametri_campane(params_test)
+    assert ok is True
+
+    calls = [call[0][0].decode("utf-8") for call in thread.ser.write.call_args_list]
+    assert "SETPARAM:0,10,20,75.0,160.0,1.50,4.0,880\n" in calls
+    assert "SETPARAM:1,25,70,150.0,170.0,2.10,2.0,440\n" in calls
+    assert "SAVEPARAMS\n" in calls
+
+
+
+

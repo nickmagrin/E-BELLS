@@ -51,7 +51,7 @@ def test_aggiorna_file_campane_h_dry_run(tmp_path, monkeypatch):
     assert file_campane.exists()
     
     contenuto = file_campane.read_text(encoding="utf-8")
-    assert "static const ConfigCampana campane[]" in contenuto
+    assert "static const ConfigCampana campane_default[]" in contenuto
     assert "Campana 1 (Test)" in contenuto
     assert "Campana 2 (Test)" in contenuto
     assert "passiGiroMotore" in contenuto

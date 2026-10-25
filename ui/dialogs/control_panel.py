@@ -704,12 +704,14 @@ class FinestraPannelloControllo(QDialog):
             if not w.verifica_rintocchi_calata(mostra_popup=True):
                 return False
         tutti_params = [w.ottieni_parametri() for w in self.widgets_parametri]
+        sincronizzato = False
         if self.on_salva_callback:
-            self.on_salva_callback(tutti_params)
+            sincronizzato = bool(self.on_salva_callback(tutti_params))
+        msg_chiave = "popup_parametri_salvati_eeprom_msg" if sincronizzato else "popup_parametri_salvati_msg"
         QMessageBox.information(
             self,
             tr("popup_parametri_salvati_titolo"),
-            tr("popup_parametri_salvati_msg")
+            tr(msg_chiave)
         )
         self._parametri_iniziali = self.ottieni_tutti_parametri()
         return True

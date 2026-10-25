@@ -223,6 +223,29 @@ void motoreStepperInit(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_
     avviaTimerPassi();
 }
 
+void motoreAggiornaPin(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn) {
+    if (!m) return;
+    m->pinStep = pinStep;
+    m->pinDir  = pinDir;
+    m->pinEn   = pinEn;
+    pinMode(pinEn, OUTPUT);
+    digitalWrite(pinEn, LOW);
+
+    int8_t id = m->idIsr;
+    if (id >= 0 && id < (int8_t)nCanali) {
+        pinMode(pinStep, OUTPUT);
+        pinMode(pinDir,  OUTPUT);
+        digitalWrite(pinStep, LOW);
+
+        ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+            canali[id].portStep = portOutputRegister(digitalPinToPort(pinStep));
+            canali[id].maskStep = digitalPinToBitMask(pinStep);
+            canali[id].portDir  = portOutputRegister(digitalPinToPort(pinDir));
+            canali[id].maskDir  = digitalPinToBitMask(pinDir);
+        }
+    }
+}
+
 void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg) {
     m->cfg           = cfg;
     m->A             = cfg.aIniziale;

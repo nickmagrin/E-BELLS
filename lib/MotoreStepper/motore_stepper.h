@@ -90,6 +90,7 @@ float constrainFloat(float x, float minimo, float massimo);
 // Inizializza i pin, registra il motore nel generatore di passi e avvia
 // (alla prima chiamata) il Timer1.
 void motoreStepperInit(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn);
+void motoreAggiornaPin(IstanzaMotore* m, uint8_t pinStep, uint8_t pinDir, uint8_t pinEn);
 void motoreFisicaConfigura(IstanzaMotore* m, const ConfigFisica& cfg);
 void aggiornaModelloFisico(IstanzaMotore* m);
 void aggiornaMotore(IstanzaMotore* m);

@@ -3,7 +3,7 @@ import struct
 import serial
 from PyQt6.QtCore import QThread, pyqtSignal
 from core.config import (
-    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG
+    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, NOTE_FREQUENZE_DEFAULT
 )
 
 class SerialThread(QThread):
@@ -110,6 +110,63 @@ class SerialThread(QThread):
                 self.ser.write(f"CMD:{ig},{cmd}\n".encode('utf-8'))
             except Exception:
                 pass
+
+    def send_raw_command(self, raw_str):
+        """Invia una riga di comando testuale ad Arduino terminata con newline."""
+        if self.ser and self.ser.is_open:
+            try:
+                if not raw_str.endswith('\n'):
+                    raw_str += '\n'
+                self.ser.write(raw_str.encode('utf-8'))
+                self.ser.flush()
+                return True
+            except Exception:
+                pass
+        return False
+
+    def invia_configurazione_pin(self, lista_pins):
+        """Invia la mappatura dei pin a ciascuna campana e richiede il salvataggio in EEPROM."""
+        if not (self.ser and self.ser.is_open):
+            return False
+        try:
+            for idx, p in enumerate(lista_pins):
+                step = p.get('step', 'D2')
+                dir_ = p.get('dir', 'D5')
+                en   = p.get('en', 'D8')
+                p1   = p.get('p1', 'A0')
+                p2   = p.get('p2', 'A1')
+                p3   = p.get('p3', 'A2')
+                p4   = p.get('p4', 'A3')
+                self.send_raw_command(f"SETPIN:{idx},{step},{dir_},{en},{p1},{p2},{p3},{p4}")
+                time.sleep(0.01)
+            self.send_raw_command("SAVEPINS")
+            return True
+        except Exception:
+            return False
+
+    def invia_parametri_campane(self, tutti_params):
+        """Invia i parametri fisici/cinematici di ciascuna campana e richiede il salvataggio in EEPROM."""
+        if not (self.ser and self.ser.is_open):
+            return False
+        try:
+            for idx, p in enumerate(tutti_params):
+                r_salita    = int(p.get("rintocchi_salita", 10))
+                r_calata    = int(p.get("rintocchi_calata", 15))
+                a_distesa   = float(p.get("a_distesa_deg", 70.0))
+                a_bicchiere = float(p.get("a_bicchiere_deg", 165.0))
+                periodo_t   = float(p.get("periodo_t", 1.40))
+                riduzione   = float(p.get("riduzione", 4.0))
+                def_freq    = NOTE_FREQUENZE_DEFAULT[idx] if idx < len(NOTE_FREQUENZE_DEFAULT) else 659
+                freq_hz     = int(p.get("freq_hz", def_freq))
+                self.send_raw_command(
+                    f"SETPARAM:{idx},{r_salita},{r_calata},{a_distesa:.1f},{a_bicchiere:.1f},{periodo_t:.2f},{riduzione:.1f},{freq_hz}"
+                )
+                time.sleep(0.01)
+            self.send_raw_command("SAVEPARAMS")
+            return True
+        except Exception:
+            return False
+
 
     def stop(self):
         """Arresta il thread e chiude la porta seriale in modo sicuro."""
