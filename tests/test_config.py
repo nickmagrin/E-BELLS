@@ -145,3 +145,22 @@ def test_locale_tr_funzionamento():
 
     # Reset in italiano
     loc.imposta_lingua("it")
+
+
+def test_locale_chiavi_provvisoria():
+    """Verifica la corretta presenza e formattazione delle chiavi di traduzione per la configurazione provvisoria."""
+    from core import locale as loc
+
+    loc.imposta_lingua("en")
+    assert "Parameters (4 bells) from:" in loc.tr("cfg_provvisoria_parametri_desc", n=4, file="campane.json")
+    assert "Bell parameters from 'campane.json' have been saved as default" in loc.tr("popup_config_salvata_parametri_msg", file="campane.json")
+    assert "LED colors loaded from:" in loc.tr("cfg_provvisoria_led_desc", file="led.json")
+    assert "LED colors from 'led.json' have been saved as default" in loc.tr("popup_config_salvata_led_msg", file="led.json")
+    assert "Theme Dark loaded from:" in loc.tr("cfg_provvisoria_tema_desc", tema="Dark", file="tema.json")
+    assert "Theme 'dark' from 'tema.json' has been saved as default" in loc.tr("popup_config_salvata_tema_msg", tema="dark", file="tema.json")
+    assert loc.tr("popup_config_salvata_titolo") == "Configuration Saved"
+
+    loc.imposta_lingua("it")
+    assert "Parametri (4 campane) da:" in loc.tr("cfg_provvisoria_parametri_desc", n=4, file="campane.json")
+    assert "I parametri campane da 'campane.json' sono stati salvati come predefiniti" in loc.tr("popup_config_salvata_parametri_msg", file="campane.json")
+    assert loc.tr("popup_config_salvata_titolo") == "Configurazione Salvata"

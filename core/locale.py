@@ -329,6 +329,9 @@ STRINGS: Dict[str, Dict[str, str]] = {
         # Configurazione provvisoria
         "cfg_provvisoria_avviso": "⚠️ Warning: Attenzione, configurazione provvisoria",
         "cfg_provvisoria_salva": "Salva come predefinita",
+        "cfg_provvisoria_parametri_desc": "Parametri ({n} campane) da: <b>{file}</b>",
+        "cfg_provvisoria_led_desc": "Colori LED caricati da: <b>{file}</b>",
+        "cfg_provvisoria_tema_desc": "Tema {tema} caricato da: <b>{file}</b>",
 
         # Pop-up e Messaggi di Dialogo
         "popup_nessuna_traccia_titolo": "Nessuna Traccia Registrata",
@@ -378,6 +381,9 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "popup_formato_non_riconosciuto_titolo": "Formato Non Riconosciuto",
         "popup_formato_non_riconosciuto_msg": "Il file JSON selezionato non corrisponde a nessuno dei formati supportati:\n\n• Parametri campane (parametri fisici, rintocchi, angoli)\n• Colori LED (colori pulsanti e stati salita/distesa/concerto/calata)\n• Tema (chiaro / scuro)\n\nNessuna modifica è stata applicata.",
         "popup_config_salvata_titolo": "Configurazione Salvata",
+        "popup_config_salvata_parametri_msg": "I parametri campane da '{file}' sono stati salvati come predefiniti.\n\n• config/parametri_campane.json aggiornato\n• include/campane.h rigenerato\n• CABLAGGIO.md aggiornato con bilancio di potenza e distinta materiali",
+        "popup_config_salvata_led_msg": "I colori LED da '{file}' sono stati salvati come predefiniti in config/colori_led.json.",
+        "popup_config_salvata_tema_msg": "Il tema '{tema}' da '{file}' è stato salvato come predefinito in config/tema_config.json.",
         "popup_errore_salvataggio_cfg_msg": "Impossibile salvare la configurazione predefinita:\n{err}",
         "popup_ripristino_completato_titolo": "Ripristino Completato",
         "popup_ripristino_completato_msg": "La configurazione originale su disco è stata ripristinata con successo.",
@@ -735,6 +741,9 @@ STRINGS: Dict[str, Dict[str, str]] = {
         # Provisional configuration
         "cfg_provvisoria_avviso": "⚠️ Warning: Provisional configuration active",
         "cfg_provvisoria_salva": "Save as default",
+        "cfg_provvisoria_parametri_desc": "Parameters ({n} bells) from: <b>{file}</b>",
+        "cfg_provvisoria_led_desc": "LED colors loaded from: <b>{file}</b>",
+        "cfg_provvisoria_tema_desc": "Theme {tema} loaded from: <b>{file}</b>",
 
         # Pop-up and Dialog Messages
         "popup_nessuna_traccia_titolo": "No Track Recorded",
@@ -784,6 +793,9 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "popup_formato_non_riconosciuto_titolo": "Unrecognized Format",
         "popup_formato_non_riconosciuto_msg": "The selected JSON file does not match any of the supported formats:\n\n• Bell parameters (physical parameters, strikes, angles)\n• LED colors (button colors and motion states)\n• Theme (light / dark)\n\nNo changes have been applied.",
         "popup_config_salvata_titolo": "Configuration Saved",
+        "popup_config_salvata_parametri_msg": "Bell parameters from '{file}' have been saved as default.\n\n• config/parametri_campane.json updated\n• include/campane.h regenerated\n• CABLAGGIO.md updated with power budget and bill of materials",
+        "popup_config_salvata_led_msg": "LED colors from '{file}' have been saved as default in config/colori_led.json.",
+        "popup_config_salvata_tema_msg": "Theme '{tema}' from '{file}' has been saved as default in config/tema_config.json.",
         "popup_errore_salvataggio_cfg_msg": "Failed to save default configuration:\n{err}",
         "popup_ripristino_completato_titolo": "Restore Completed",
         "popup_ripristino_completato_msg": "The original on-disk configuration was restored successfully.",

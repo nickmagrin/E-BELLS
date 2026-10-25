@@ -564,7 +564,7 @@ class MainWindow(QMainWindow):
         layout_provvisoria.setContentsMargins(6, 6, 6, 6)
         layout_provvisoria.setSpacing(6)
 
-        self.lbl_warning_provvisoria = QLabel("<b>⚠️ Warning:</b><br>Attenzione, configurazione provvisoria")
+        self.lbl_warning_provvisoria = QLabel(f"<b>{tr('cfg_provvisoria_avviso')}</b>")
         self.lbl_warning_provvisoria.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_warning_provvisoria.setWordWrap(True)
         self.lbl_warning_provvisoria.setStyleSheet("color: #b45309; font-size: 8.5pt;")
@@ -576,7 +576,7 @@ class MainWindow(QMainWindow):
         self.lbl_dettaglio_provvisoria.setStyleSheet("color: #92400e; font-size: 7.5pt;")
         layout_provvisoria.addWidget(self.lbl_dettaglio_provvisoria)
 
-        self.btn_salva_predefinita = QPushButton("Salva come predefinita")
+        self.btn_salva_predefinita = QPushButton(tr("cfg_provvisoria_salva"))
         self.btn_salva_predefinita.setMinimumHeight(32)
         self.btn_salva_predefinita.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_salva_predefinita.setStyleSheet("""
@@ -595,7 +595,7 @@ class MainWindow(QMainWindow):
         self.btn_salva_predefinita.clicked.connect(self.conferma_salvataggio_config_predefinita)
         layout_provvisoria.addWidget(self.btn_salva_predefinita)
 
-        self.btn_ripristina_provvisoria = QPushButton("Ripristina originale")
+        self.btn_ripristina_provvisoria = QPushButton(tr("btn_ripristina_originale"))
         self.btn_ripristina_provvisoria.setMinimumHeight(24)
         self.btn_ripristina_provvisoria.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_ripristina_provvisoria.setStyleSheet("""
@@ -1428,6 +1428,7 @@ class MainWindow(QMainWindow):
             self.btn_salva_predefinita.setText(tr("cfg_provvisoria_salva"))
         if hasattr(self, 'btn_ripristina_provvisoria'):
             self.btn_ripristina_provvisoria.setText(tr("btn_ripristina_originale"))
+        self._aggiorna_testo_dettaglio_provvisoria()
 
         # Pannello Controllo Globale destro
         if hasattr(self, 'label_titolo_destro'):
@@ -3878,14 +3879,34 @@ class MainWindow(QMainWindow):
 
         return None, ""
 
+    def _aggiorna_testo_dettaglio_provvisoria(self):
+        """Aggiorna il testo dell'etichetta di dettaglio della configurazione provvisoria in base alla lingua."""
+        if not getattr(self, 'configurazione_provvisoria', None) or not hasattr(self, 'lbl_dettaglio_provvisoria'):
+            return
+        tipo = self.configurazione_provvisoria.get("tipo")
+        nome_file = os.path.basename(self.configurazione_provvisoria.get("percorso", "file.json"))
+        if tipo == "colori_led":
+            desc_testo = tr("cfg_provvisoria_led_desc", file=nome_file)
+        elif tipo == "tema_config":
+            tema = self.configurazione_provvisoria.get("tema", "chiaro")
+            desc_testo = tr("cfg_provvisoria_tema_desc", tema=tema.capitalize(), file=nome_file)
+        elif tipo == "parametri_campane":
+            n = self.configurazione_provvisoria.get("n_campane", 0)
+            desc_testo = tr("cfg_provvisoria_parametri_desc", n=n, file=nome_file)
+        else:
+            desc_testo = nome_file
+
+        self.lbl_dettaglio_provvisoria.setText(desc_testo)
+
     def _applica_configurazione_provvisoria(self, tipo, dati, percorso, dettagli):
         """Attiva la configurazione in memoria e mostra il riquadro di Warning sotto a Sgancio."""
         nome_file = os.path.basename(percorso)
+        val_tema = "chiaro"
+        lista_params = []
 
         if tipo == "colori_led":
             config.COLORI_LED_ATTUALI.update(dati)
             self.aggiorna_colori_tutte_campane(config.COLORI_LED_ATTUALI)
-            desc_testo = f"Colori LED caricati da: <b>{nome_file}</b>"
 
         elif tipo == "tema_config":
             val_raw = str(dati.get("tema") or dati.get("theme") or "chiaro").strip().lower()
@@ -3896,7 +3917,6 @@ class MainWindow(QMainWindow):
             else:
                 val_tema = "chiaro"
             self.imposta_tema(val_tema, salva_su_file=False)
-            desc_testo = f"Tema {val_tema.capitalize()} caricato da: <b>{nome_file}</b>"
 
         elif tipo == "parametri_campane":
             lista_params = dati if isinstance(dati, list) else (dati.get("campane") or dati.get("parametri") or [])
@@ -3931,16 +3951,17 @@ class MainWindow(QMainWindow):
                     if i < len(config.CAMPANE_CONFIG):
                         pw.imposta_identita(config.CAMPANE_CONFIG[i].get("nome"), config.CAMPANE_CONFIG[i].get("freq_hz"))
             self._aggiorna_tutti_suoni_campane()
-            desc_testo = f"Parametri ({len(lista_params)} campane) da: <b>{nome_file}</b>"
 
         self.configurazione_provvisoria = {
             "tipo": tipo,
             "dati": dati,
             "percorso": percorso,
-            "dettagli": dettagli
+            "dettagli": dettagli,
+            "n_campane": len(lista_params) if tipo == "parametri_campane" else 0,
+            "tema": val_tema if tipo == "tema_config" else "",
         }
 
-        self.lbl_dettaglio_provvisoria.setText(desc_testo)
+        self._aggiorna_testo_dettaglio_provvisoria()
         self.frame_config_provvisoria.setVisible(True)
 
     def conferma_salvataggio_config_predefinita(self):
@@ -3956,7 +3977,7 @@ class MainWindow(QMainWindow):
         try:
             if tipo == "colori_led":
                 config.salva_colori_led(dati)
-                msg = f"I colori LED da '{nome_file_orig}' sono stati salvati come predefiniti in config/colori_led.json."
+                msg = tr("popup_config_salvata_led_msg", file=nome_file_orig)
             elif tipo == "tema_config":
                 val_raw = str(dati.get("tema") or dati.get("theme") or "chiaro").strip().lower()
                 if val_raw in ("notte", "night"):
@@ -3967,18 +3988,13 @@ class MainWindow(QMainWindow):
                     val_tema = "chiaro"
                 salva_tema_salvato(val_tema)
                 self.imposta_tema(val_tema, salva_su_file=False)
-                msg = f"Il tema '{val_tema}' da '{nome_file_orig}' è stato salvato come predefinito in config/tema_config.json."
+                msg = tr("popup_config_salvata_tema_msg", tema=val_tema, file=nome_file_orig)
             elif tipo == "parametri_campane":
                 tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
                 salva_file_parametri_json(tutti_params)
                 aggiorna_file_campane_h(tutti_params)
                 aggiorna_analisi_potenza_cablaggio(tutti_params)
-                msg = (
-                    f"I parametri campane da '{nome_file_orig}' sono stati salvati come predefiniti.\n\n"
-                    "• config/parametri_campane.json aggiornato\n"
-                    "• include/campane.h rigenerato\n"
-                    "• CABLAGGIO.md aggiornato con bilancio di potenza e distinta materiali"
-                )
+                msg = tr("popup_config_salvata_parametri_msg", file=nome_file_orig)
             else:
                 return
 

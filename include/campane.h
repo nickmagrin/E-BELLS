@@ -20,25 +20,79 @@ struct ConfigCampana {
 };
 
 static const ConfigCampana campane_default[] = {
-    // [0] Campana 1 — Motore: NEMA 23, pendolo T=2.00 s
+    // [0] Campana 1 — Motore: NEMA 23, pendolo T=2.30 s
     {
         200.0f,                      // passiGiroMotore (NEMA 23)
         2.0f,                        // rapportoRiduzione
-        2.0f * PI / 2.00f,           // omega0
+        2.0f * PI / 2.30f,           // omega0
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
         0.5f  * PI / 180.0f,         // aMin
-        150.0f * PI / 180.0f,         // aMaxDistesa
-        170.0f * PI / 180.0f,        // aMinBicchiere
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        167.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
-        6.96f * PI / 180.0f,          // incrementoA (~24 rintocchi salita)
+        8.20f * PI / 180.0f,          // incrementoA (~20 rintocchi salita)
         0.015f,                      // kSmorzamentoNaturale
-        0.081f,                      // kSmorzamentoForzato (~72 rintocchi calata)
+        0.025f,                      // kSmorzamentoForzato (~200 rintocchi calata)
         500UL,                       // intervalloMinStepUs
         30.0f * PI / 180.0f,         // aTocco
-        440                          // freqToccoHz
+        233                          // freqToccoHz
     },
-    // [1] Campana 2 — Motore: NEMA 17, pendolo T=1.40 s
+    // [1] Campana 2 — Motore: NEMA 17, pendolo T=2.20 s
+    {
+        200.0f,                      // passiGiroMotore (NEMA 17)
+        2.0f,                        // rapportoRiduzione
+        2.0f * PI / 2.20f,           // omega0
+        3.0f  * PI / 180.0f,         // aIniziale
+        PI,                          // aMax
+        0.5f  * PI / 180.0f,         // aMin
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        167.0f * PI / 180.0f,        // aMinBicchiere
+        12.0f * PI / 180.0f,         // angoloSpinta
+        8.20f * PI / 180.0f,          // incrementoA (~20 rintocchi salita)
+        0.015f,                      // kSmorzamentoNaturale
+        0.028f,                      // kSmorzamentoForzato (~190 rintocchi calata)
+        500UL,                       // intervalloMinStepUs
+        30.0f * PI / 180.0f,         // aTocco
+        261                          // freqToccoHz
+    },
+    // [2] Campana 3 — Motore: NEMA 23, pendolo T=2.10 s
+    {
+        200.0f,                      // passiGiroMotore (NEMA 23)
+        2.0f,                        // rapportoRiduzione
+        2.0f * PI / 2.10f,           // omega0
+        3.0f  * PI / 180.0f,         // aIniziale
+        PI,                          // aMax
+        0.5f  * PI / 180.0f,         // aMin
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        165.0f * PI / 180.0f,        // aMinBicchiere
+        12.0f * PI / 180.0f,         // angoloSpinta
+        8.10f * PI / 180.0f,          // incrementoA (~20 rintocchi salita)
+        0.015f,                      // kSmorzamentoNaturale
+        0.046f,                      // kSmorzamentoForzato (~120 rintocchi calata)
+        500UL,                       // intervalloMinStepUs
+        30.0f * PI / 180.0f,         // aTocco
+        293                          // freqToccoHz
+    },
+    // [3] Campana 4 — Motore: NEMA 23, pendolo T=1.50 s
+    {
+        200.0f,                      // passiGiroMotore (NEMA 23)
+        4.0f,                        // rapportoRiduzione
+        1.5f * PI / 1.50f,           // omega0
+        3.0f  * PI / 180.0f,         // aIniziale
+        PI,                          // aMax
+        0.5f  * PI / 180.0f,         // aMin
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        167.0f * PI / 180.0f,        // aMinBicchiere
+        12.0f * PI / 180.0f,         // angoloSpinta
+        9.11f * PI / 180.0f,          // incrementoA (~18 rintocchi salita)
+        0.010f,                      // kSmorzamentoNaturale
+        0.043f,                      // kSmorzamentoForzato (~179 rintocchi calata)
+        500UL,                       // intervalloMinStepUs
+        30.0f * PI / 180.0f,         // aTocco
+        311                          // freqToccoHz
+    },
+    // [4] Campana 5 — Motore: NEMA 17, pendolo T=1.40 s
     {
         200.0f,                      // passiGiroMotore (NEMA 17)
         4.0f,                        // rapportoRiduzione
@@ -46,86 +100,32 @@ static const ConfigCampana campane_default[] = {
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
         0.5f  * PI / 180.0f,         // aMin
-        70.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        169.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
-        20.25f * PI / 180.0f,          // incrementoA (~8 rintocchi salita)
+        11.86f * PI / 180.0f,          // incrementoA (~14 rintocchi salita)
         0.010f,                      // kSmorzamentoNaturale
-        0.395f,                      // kSmorzamentoForzato (~21 rintocchi calata)
+        0.067f,                      // kSmorzamentoForzato (~123 rintocchi calata)
         500UL,                       // intervalloMinStepUs
         30.0f * PI / 180.0f,         // aTocco
-        880                          // freqToccoHz
+        349                          // freqToccoHz
     },
-    // [2] Campana 3 — Motore: NEMA 23, pendolo T=1.80 s
-    {
-        200.0f,                      // passiGiroMotore (NEMA 23)
-        2.0f,                        // rapportoRiduzione
-        2.0f * PI / 1.80f,           // omega0
-        3.0f  * PI / 180.0f,         // aIniziale
-        PI,                          // aMax
-        0.5f  * PI / 180.0f,         // aMin
-        150.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
-        12.0f * PI / 180.0f,         // angoloSpinta
-        10.12f * PI / 180.0f,          // incrementoA (~16 rintocchi salita)
-        0.015f,                      // kSmorzamentoNaturale
-        0.101f,                      // kSmorzamentoForzato (~64 rintocchi calata)
-        500UL,                       // intervalloMinStepUs
-        30.0f * PI / 180.0f,         // aTocco
-        523                          // freqToccoHz
-    },
-    // [3] Campana 4 — Motore: NEMA 23, pendolo T=1.60 s
-    {
-        200.0f,                      // passiGiroMotore (NEMA 23)
-        2.0f,                        // rapportoRiduzione
-        2.0f * PI / 1.60f,           // omega0
-        3.0f  * PI / 180.0f,         // aIniziale
-        PI,                          // aMax
-        0.5f  * PI / 180.0f,         // aMin
-        150.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
-        12.0f * PI / 180.0f,         // angoloSpinta
-        9.00f * PI / 180.0f,          // incrementoA (~18 rintocchi salita)
-        0.015f,                      // kSmorzamentoNaturale
-        0.090f,                      // kSmorzamentoForzato (~81 rintocchi calata)
-        500UL,                       // intervalloMinStepUs
-        30.0f * PI / 180.0f,         // aTocco
-        587                          // freqToccoHz
-    },
-    // [4] Campana 5 — Motore: NEMA 17, pendolo T=1.20 s
+    // [5] Campana 6 — Motore: NEMA 17, pendolo T=1.30 s
     {
         200.0f,                      // passiGiroMotore (NEMA 17)
         4.0f,                        // rapportoRiduzione
-        1.5f * PI / 1.20f,           // omega0
+        1.5f * PI / 1.30f,           // omega0
         3.0f  * PI / 180.0f,         // aIniziale
         PI,                          // aMax
         0.5f  * PI / 180.0f,         // aMin
-        70.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
+        135.0f * PI / 180.0f,         // aMaxDistesa
+        167.0f * PI / 180.0f,        // aMinBicchiere
         12.0f * PI / 180.0f,         // angoloSpinta
-        18.00f * PI / 180.0f,          // incrementoA (~9 rintocchi salita)
+        13.67f * PI / 180.0f,          // incrementoA (~12 rintocchi salita)
         0.010f,                      // kSmorzamentoNaturale
-        0.345f,                      // kSmorzamentoForzato (~28 rintocchi calata)
+        0.074f,                      // kSmorzamentoForzato (~120 rintocchi calata)
         500UL,                       // intervalloMinStepUs
         30.0f * PI / 180.0f,         // aTocco
-        784                          // freqToccoHz
-    },
-    // [5] Campana 6 — Motore: NEMA 17, pendolo T=1.00 s
-    {
-        200.0f,                      // passiGiroMotore (NEMA 17)
-        4.0f,                        // rapportoRiduzione
-        1.5f * PI / 1.00f,           // omega0
-        3.0f  * PI / 180.0f,         // aIniziale
-        PI,                          // aMax
-        0.5f  * PI / 180.0f,         // aMin
-        70.0f * PI / 180.0f,         // aMaxDistesa
-        165.0f * PI / 180.0f,        // aMinBicchiere
-        12.0f * PI / 180.0f,         // angoloSpinta
-        23.14f * PI / 180.0f,          // incrementoA (~7 rintocchi salita)
-        0.010f,                      // kSmorzamentoNaturale
-        0.446f,                      // kSmorzamentoForzato (~26 rintocchi calata)
-        500UL,                       // intervalloMinStepUs
-        30.0f * PI / 180.0f,         // aTocco
-        988                          // freqToccoHz
+        392                          // freqToccoHz
     }
 };
