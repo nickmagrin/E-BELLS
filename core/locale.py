@@ -334,6 +334,11 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "cfg_provvisoria_tema_desc": "Tema {tema} caricato da: <b>{file}</b>",
 
         # Pop-up e Messaggi di Dialogo
+        "popup_sgancio_attivo_titolo": "Attenzione: pulsante di sgancio attivo",
+        "popup_sgancio_attivo_msg": "<b>Attenzione: pulsante di sgancio attivo</b><br><br>Il pulsante di sgancio è attualmente attivo.<br>Come desideri procedere per l'esecuzione del file?",
+        "btn_sgancio_solo_suono": "Esegui solo suono da computer",
+        "btn_sgancio_suono_movimento": "Esegui suono e movimento solo da computer",
+        "btn_sgancio_annulla": "Annulla: togliere lo sgancio e riprovare",
         "popup_nessuna_traccia_titolo": "Nessuna Traccia Registrata",
         "popup_nessuna_traccia_msg": "Non è presente alcuna traccia audio registrata.\n\n1. Premi '🔴 Registra' per avviare la registrazione.\n2. Fai oscillare e suonare le campane.\n3. Premi '■' (Stop) per arrestare la registrazione.\n4. Premi '▶ Play' per riascoltare la traccia audio registrata.",
         "popup_reg_non_salvata_titolo": "Registrazione Non Salvata",
@@ -746,6 +751,11 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "cfg_provvisoria_tema_desc": "Theme {tema} loaded from: <b>{file}</b>",
 
         # Pop-up and Dialog Messages
+        "popup_sgancio_attivo_titolo": "Warning: Disengage button active",
+        "popup_sgancio_attivo_msg": "<b>Warning: Disengage button active</b><br><br>The disengage button is currently active.<br>How would you like to proceed with file playback?",
+        "btn_sgancio_solo_suono": "Play sound only from computer",
+        "btn_sgancio_suono_movimento": "Play sound and movement only from computer",
+        "btn_sgancio_annulla": "Cancel: release disengage and retry",
         "popup_nessuna_traccia_titolo": "No Track Recorded",
         "popup_nessuna_traccia_msg": "No audio track has been recorded yet.\n\n1. Press '🔴 Record' to start recording.\n2. Ring and play the bells.\n3. Press '■' (Stop) to finish recording.\n4. Press '▶ Play' to replay the recorded track.",
         "popup_reg_non_salvata_titolo": "Unsaved Recording",

@@ -56,6 +56,7 @@ class DialogPlayerRegistrazione(QDialog):
         self.dati_sequenza = None
         self.eventi_unificati = []
         self.prossimo_indice_evento = 0
+        self.modalita_sgancio_play = "standard"
 
         titolo_fmt = tr("player_titolo_sequenza", nome=self.nome_file) if self.is_sequenza else tr("player_titolo_audio", nome=self.nome_file)
         self.setWindowTitle(titolo_fmt)
@@ -729,6 +730,37 @@ class DialogPlayerRegistrazione(QDialog):
         if self.is_in_esecuzione:
             return
 
+        p = self.parent()
+
+        if self.is_sequenza:
+            is_sganciato = False
+            if p and hasattr(p, 'is_sgancio_attivo'):
+                is_sganciato = p.is_sgancio_attivo()
+
+            if is_sganciato:
+                box = QMessageBox(self)
+                box.setWindowTitle(tr("popup_sgancio_attivo_titolo"))
+                box.setText(f"<h3>{tr('popup_sgancio_attivo_titolo')}</h3>")
+                box.setInformativeText(tr("popup_sgancio_attivo_msg"))
+                box.setIcon(QMessageBox.Icon.Warning)
+
+                btn_solo_suono = box.addButton(tr("btn_sgancio_solo_suono"), QMessageBox.ButtonRole.ActionRole)
+                btn_suono_movimento = box.addButton(tr("btn_sgancio_suono_movimento"), QMessageBox.ButtonRole.ActionRole)
+                btn_annulla = box.addButton(tr("btn_sgancio_annulla"), QMessageBox.ButtonRole.RejectRole)
+                box.setDefaultButton(btn_annulla)
+
+                box.exec()
+                clicked = box.clickedButton()
+
+                if clicked == btn_solo_suono:
+                    self.modalita_sgancio_play = "solo_suono"
+                elif clicked == btn_suono_movimento:
+                    self.modalita_sgancio_play = "computer_completo"
+                else:
+                    return
+            else:
+                self.modalita_sgancio_play = "standard"
+
         self.is_in_esecuzione = True
         self.tempo_virtuale = 0.0
         self.ultimo_tempo_reale = time.time()
@@ -747,20 +779,26 @@ class DialogPlayerRegistrazione(QDialog):
                     pass
 
         elif self.is_sequenza:
-            # Assicura che i motori siano armati e abilitati su Arduino prima dell'esecuzione
-            p = self.parent()
-            if p and hasattr(p, 'serial_thread') and p.serial_thread and p.serial_thread.isRunning():
-                p.serial_thread.send_raw_command("CMD:REARM")
+            if getattr(self, 'modalita_sgancio_play', 'standard') == "computer_completo":
+                if p and hasattr(p, 'abilita_simulazione_temporanea_computer'):
+                    p.abilita_simulazione_temporanea_computer(True)
+
+            # Assicura che i motori siano armati e abilitati su Arduino prima dell'esecuzione se non solo simulazione PC
+            if getattr(self, 'modalita_sgancio_play', 'standard') == "standard":
+                if p and hasattr(p, 'serial_thread') and p.serial_thread and p.serial_thread.isRunning():
+                    p.serial_thread.send_raw_command("CMD:REARM")
 
             # Identifica le campane che hanno tocchi ma non hanno comandi di avvio registrati
-            campane_con_comandi = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "comando"}
-            campane_con_audio = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "audio"}
-            campane_da_avviare = campane_con_audio - campane_con_comandi
+            if getattr(self, 'modalita_sgancio_play', 'standard') != "solo_suono":
+                campane_con_comandi = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "comando"}
+                campane_con_audio = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "audio"}
+                campane_da_avviare = campane_con_audio - campane_con_comandi
 
-            # Avvia in distesa le campane che producono tocchi per muovere sia i motori sia la grafica
-            for id_c in campane_da_avviare:
-                if self.dispatch_comando_callback:
-                    self.dispatch_comando_callback(id_c, "P1")
+                # Avvia in distesa le campane che producono tocchi per muovere sia i motori sia la grafica
+                for id_c in campane_da_avviare:
+                    if self.dispatch_comando_callback:
+                        forza_pc = (self.modalita_sgancio_play == "computer_completo")
+                        self.dispatch_comando_callback(id_c, "P1", forza_simulazione=forza_pc)
 
         # Timer a 20 ms per aggiornamento fluido avanzamento ed emissione eventi
         if self.timer_aggiornamento is None:
@@ -870,13 +908,18 @@ class DialogPlayerRegistrazione(QDialog):
         p = self.parent()
 
         if ev["tipo"] == "comando":
+            if getattr(self, 'modalita_sgancio_play', 'standard') == "solo_suono":
+                # In modalità solo suono da computer non inoltrare segnali di movimento
+                return
+
             if self.dispatch_comando_callback:
                 if valore == "SGANCIOTOGGLE":
                     # Inoltra sgancio globale se supportato
                     if hasattr(p, 'premi_pulsante_sgancio'):
                         p.premi_pulsante_sgancio()
                 else:
-                    self.dispatch_comando_callback(campana, valore)
+                    forza_pc = (getattr(self, 'modalita_sgancio_play', 'standard') == "computer_completo")
+                    self.dispatch_comando_callback(campana, valore, forza_simulazione=forza_pc)
 
         elif ev["tipo"] == "audio":
             if self.suona_tocco_callback:
@@ -891,6 +934,11 @@ class DialogPlayerRegistrazione(QDialog):
         self.is_in_esecuzione = False
         if self.timer_aggiornamento and self.timer_aggiornamento.isActive():
             self.timer_aggiornamento.stop()
+
+        if getattr(self, 'modalita_sgancio_play', 'standard') == "computer_completo":
+            p = self.parent()
+            if p and hasattr(p, 'abilita_simulazione_temporanea_computer'):
+                p.abilita_simulazione_temporanea_computer(False)
 
         if self.canale_audio:
             try:
@@ -926,6 +974,7 @@ class DialogPlayerRegistrazione(QDialog):
         self.btn_stop.setEnabled(False)
 
         if resetta:
+            self.modalita_sgancio_play = "standard"
             self._ultimo_row_sel = -1
             self.tempo_virtuale = 0.0
             self.prossimo_indice_evento = 0

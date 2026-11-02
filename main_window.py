@@ -535,6 +535,7 @@ class MainWindow(QMainWindow):
         self.led_sgancio = QLabel()
         self.led_sgancio.setFixedSize(20, 20)
         self.stato_sgancio_simulato = False
+        self.stato_sgancio_hardware = False
         
         layout_led = QHBoxLayout()
         self.lbl_sgancio_testo = QLabel(tr("label_sgancio"))
@@ -1555,7 +1556,7 @@ class MainWindow(QMainWindow):
                 if pw:
                     self.fila_sopra_layout.addWidget(pw)
 
-    def dispatch_comando(self, ig, cmd):
+    def dispatch_comando(self, ig, cmd, forza_simulazione=False):
         """Inoltra la pressione di un pulsante alla campana simulata o via seriale."""
         if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
             t_rel = self._tempo_registrazione_attuale()
@@ -1564,8 +1565,8 @@ class MainWindow(QMainWindow):
                 "campana": ig,
                 "comando": cmd
             })
-        if self.is_offline:
-            if self.stato_sgancio_simulato:
+        if self.is_offline or forza_simulazione:
+            if self.stato_sgancio_simulato and not forza_simulazione:
                 return
             if ig in self.campane_simulate:
                 self.campane_simulate[ig].elabora_comando(cmd)
@@ -1575,6 +1576,29 @@ class MainWindow(QMainWindow):
 
         if ig in self.campane_widgets:
             self.campane_widgets[ig].simula_pressione_pulsante(cmd)
+
+    def is_sgancio_attivo(self):
+        """Restituisce True se lo sgancio globale (offline simulato o reale hardware) è attualmente attivo."""
+        if self.is_offline:
+            return bool(getattr(self, 'stato_sgancio_simulato', False))
+        return bool(getattr(self, 'stato_sgancio_hardware', False))
+
+    def abilita_simulazione_temporanea_computer(self, attiva=True):
+        """Abilita o disabilita la simulazione fisica locale su PC per riproduzione solo software."""
+        if not self.is_offline:
+            if attiva:
+                if not self.campane_simulate:
+                    for i in range(len(self.campane_widgets)):
+                        self.campane_simulate[i] = CampanaSimulata(i)
+                if self.timer_fisica is None:
+                    self.timer_fisica = QTimer(self)
+                    self.timer_fisica.timeout.connect(self.tick_fisica_simulata)
+                if not self.timer_fisica.isActive():
+                    self.timer_fisica.start(20)
+            else:
+                if hasattr(self, 'timer_fisica') and self.timer_fisica and self.timer_fisica.isActive():
+                    self.timer_fisica.stop()
+                self.campane_simulate.clear()
 
     def tick_fisica_simulata(self):
         """Timer a 50Hz per la simulazione offline: aggiorna la fisica e rinfresca la GUI."""
@@ -1595,6 +1619,7 @@ class MainWindow(QMainWindow):
 
     def aggiorna_stato_generale(self, stati_dict, sganciato):
         """Aggiorna lo stato di sgancio e inoltra le coordinate angolari a ciascun pannello."""
+        self.stato_sgancio_hardware = bool(sganciato)
         self.aggiorna_led_sgancio(bool(sganciato))
         for ic, dati in stati_dict.items():
             if ic in self.campane_widgets:
@@ -2127,10 +2152,8 @@ class MainWindow(QMainWindow):
 
 
     def arresta_e_sgancia_tutte_campane(self):
-        """Arresta immediatamente tutte le campane e azzera il moto (sgancio completo a riposo)."""
+        """Arresta immediatamente tutte le campane e azzera il moto a riposo."""
         if self.is_offline:
-            self.stato_sgancio_simulato = False
-            self.aggiorna_led_sgancio(False)
             stati_azzerati = {}
             for ic, campana in self.campane_simulate.items():
                 campana.fase_operativa = SPINTA
@@ -2154,7 +2177,7 @@ class MainWindow(QMainWindow):
                     'ampiezza': 0.0,
                     'stato': RIPOSO
                 }
-            self.aggiorna_stato_generale(stati_azzerati, 0)
+            self.aggiorna_stato_generale(stati_azzerati, 1 if self.stato_sgancio_simulato else 0)
         else:
             if self.serial_thread:
                 # Arresto graduale e controllato di tutte le campane verso riposo, senza disabilitare i driver

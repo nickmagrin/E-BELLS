@@ -116,3 +116,91 @@ def test_dialog_player_ebells_playback(qtbot):
         if os.path.exists(percorso):
             os.remove(percorso)
 
+
+def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
+    """Verifica la gestione del pop-up quando il pulsante di sgancio è attivo."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    dati = {
+        "applicazione": "EBells26",
+        "formato": "sequenza_campane",
+        "durata_secondi": 2.0,
+        "num_campane": 6,
+        "eventi_comandi": [
+            {"tempo": 0.1, "campana": 1, "comando": "P2"}
+        ],
+        "eventi_audio": [
+            {"tempo": 0.2, "campana": 1}
+        ]
+    }
+    with tempfile.NamedTemporaryFile("w", suffix=".ebells", delete=False) as f:
+        json.dump(dati, f)
+        percorso = f.name
+
+    try:
+        win = MainWindow()
+        win.attiva_modalita_offline()
+        # Attiva il pulsante di sgancio
+        win.stato_sgancio_simulato = True
+        assert win.is_sgancio_attivo()
+
+        win._avvia_dialog_player(percorso)
+        dlg = win.dialog_player
+
+        # 1. Caso Annulla: togliere lo sgancio e riprovare
+        def mock_exec_annulla(self_box):
+            for b in self_box.buttons():
+                if "annulla" in b.text().lower():
+                    self_box._clicked = b
+                    break
+
+        monkeypatch.setattr(QMessageBox, "exec", mock_exec_annulla)
+        monkeypatch.setattr(QMessageBox, "clickedButton", lambda s: getattr(s, '_clicked', None))
+
+        dlg.avvia_esecuzione()
+        assert not dlg.is_in_esecuzione
+
+        # 2. Caso Esegui solo suono da computer
+        def mock_exec_solo_suono(self_box):
+            for b in self_box.buttons():
+                if "solo suono" in b.text().lower():
+                    self_box._clicked = b
+                    break
+
+        monkeypatch.setattr(QMessageBox, "exec", mock_exec_solo_suono)
+        dlg.avvia_esecuzione()
+        assert dlg.is_in_esecuzione
+        assert dlg.modalita_sgancio_play == "solo_suono"
+
+        dlg.tempo_virtuale = 0.5
+        dlg._tick_avanzamento()
+
+        # Campana 1 non deve essersi mossa (RIPOSO)
+        c1 = win.campane_simulate[1]
+        assert c1.stato == 0
+        dlg.ferma_esecuzione(resetta=True)
+
+        # 3. Caso Esegui suono e movimento solo da computer
+        def mock_exec_suono_movimento(self_box):
+            for b in self_box.buttons():
+                if "suono e movimento" in b.text().lower():
+                    self_box._clicked = b
+                    break
+
+        monkeypatch.setattr(QMessageBox, "exec", mock_exec_suono_movimento)
+        dlg.avvia_esecuzione()
+        assert dlg.is_in_esecuzione
+        assert dlg.modalita_sgancio_play == "computer_completo"
+
+        dlg.tempo_virtuale = 0.5
+        dlg._tick_avanzamento()
+
+        # Campana 1 DEVE essersi mossa anche con sgancio attivo
+        assert c1.stato != 0
+        assert c1.A > 0.0
+        dlg.ferma_esecuzione(resetta=True)
+    finally:
+        if os.path.exists(percorso):
+            os.remove(percorso)
+
+
