@@ -128,7 +128,8 @@ static const uint8_t SYNC2 = 0x55;
 enum TipoMessaggio : uint8_t {
     MSG_DATA   = 0x01,  // Telemetria campane
     MSG_TOCCO  = 0x02,  // Evento tocco campana
-    MSG_CONFIG = 0x03   // Configurazione (num_campane, microstepping)
+    MSG_CONFIG = 0x03,  // Configurazione (num_campane, microstepping)
+    MSG_PULSANTE = 0x04 // Evento pressione pulsante fisico
 };
 
 // Invia un frame binario con header sincrono, tipo, lunghezza, payload e checksum XOR.
@@ -152,6 +153,12 @@ static void inviaPacchettoBinario(uint8_t tipo, const uint8_t* payload, uint8_t 
 static void inviaToccoSeriale(uint8_t ic) {
     uint8_t payload[1] = { ic };
     inviaPacchettoBinario(MSG_TOCCO, payload, 1);
+}
+
+// Invia l'evento di pressione pulsante fisico tramite pacchetto binario MSG_PULSANTE.
+static void inviaPulsanteSeriale(uint8_t ig, uint8_t btn) {
+    uint8_t payload[2] = { ig, btn };
+    inviaPacchettoBinario(MSG_PULSANTE, payload, 2);
 }
 
 void inviaConfigSeriale();
@@ -254,6 +261,7 @@ static void aggiornaSwitchEmergenza() {
 
 // Gestisce la pressione del pulsante P1: avvia o interrompe la sonata a distesa.
 void onPulsante1(uint8_t ig) { // P1 - DISTESA
+    inviaPulsanteSeriale(ig, 1);
     if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -265,6 +273,7 @@ void onPulsante1(uint8_t ig) { // P1 - DISTESA
     
 // Gestisce la pressione del pulsante P2: avvia la salita della campana verso il bicchiere.
 void onPulsante2(uint8_t ig) { // P2 - SALITA
+    inviaPulsanteSeriale(ig, 2);
     if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -276,6 +285,7 @@ void onPulsante2(uint8_t ig) { // P2 - SALITA
 
 // Gestisce la pressione del pulsante P3: avvia la sonata a concerto tra i due picchi.
 void onPulsante3(uint8_t ig) { // P3 - CONCERTO
+    inviaPulsanteSeriale(ig, 3);
     if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -286,6 +296,7 @@ void onPulsante3(uint8_t ig) { // P3 - CONCERTO
 
 // Gestisce la pressione del pulsante P4: avvia la calata e la frenata della campana fino al riposo.
 void onPulsante4(uint8_t ig) { // P4 - CALATA
+    inviaPulsanteSeriale(ig, 4);
     if (motoreSganciato) return;
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
@@ -649,18 +660,35 @@ void eseguiComandoSeriale(const char* cmd) {
 
     if (strncmp(cmd, "CMD:", 4) == 0) {
         cmd += 4;
+        if (strncmp(cmd, "ALL,P4", 6) == 0 || strncmp(cmd, "ALL,STOP", 8) == 0) {
+            for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
+                onPulsante4(i);
+            }
+            return;
+        }
+        if (strncmp(cmd, "REARM", 5) == 0) {
+            if (motoreSganciato) eseguiRiagancio();
+            return;
+        }
         const char* virgola = strchr(cmd, ',');
         if (virgola != nullptr) {
             uint8_t ig = (uint8_t)atoi(cmd);
             const char* p = virgola + 1;
+            while (*p == ' ' || *p == '\t') p++;
+            char token_p[16];
+            uint8_t tp_len = 0;
+            while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n' && tp_len < sizeof(token_p) - 1) {
+                token_p[tp_len++] = *p++;
+            }
+            token_p[tp_len] = '\0';
 
             if (ig >= N_GRUPPI_ATTIVI) return;   // indice fuori range dalla GUI
 
-            if (strcmp(p, "P1") == 0) onPulsante1(ig);
-            else if (strcmp(p, "P2") == 0) onPulsante2(ig);
-            else if (strcmp(p, "P3") == 0) onPulsante3(ig);
-            else if (strcmp(p, "P4") == 0) onPulsante4(ig);
-            else if (strcmp(p, "SGANCIOTOGGLE") == 0) {
+            if (strcmp(token_p, "P1") == 0) onPulsante1(ig);
+            else if (strcmp(token_p, "P2") == 0) onPulsante2(ig);
+            else if (strcmp(token_p, "P3") == 0) onPulsante3(ig);
+            else if (strcmp(token_p, "P4") == 0) onPulsante4(ig);
+            else if (strcmp(token_p, "SGANCIOTOGGLE") == 0) {
                 if (!motoreSganciato) {
                     eseguiSgancio();
                 } else if (millis() - tSgancio >= ATTESA_SGANCIO_MS) {

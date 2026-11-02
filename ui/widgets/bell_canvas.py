@@ -11,7 +11,7 @@ from PyQt6.QtGui import (
     QPainter, QColor, QPen, QBrush, QPainterPath,
     QLinearGradient
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from core import config
 
 
@@ -23,6 +23,12 @@ class WidgetCampana(QWidget):
         self.theta_reale = 0.0
         self.setMinimumSize(dim_min, dim_min)
         self.setMaximumSize(dim_max, dim_max)
+
+        self.impulso_attivo = False
+        self.direzione_impulso = 1
+        self.timer_impulso = QTimer(self)
+        self.timer_impulso.setSingleShot(True)
+        self.timer_impulso.timeout.connect(self._reset_impulso)
 
         # Pre-calcolo di tutte le geometrie vettoriali, gradienti e pennelli per prestazioni ottimali
         self._init_geometrie_e_stile()
@@ -124,6 +130,18 @@ class WidgetCampana(QWidget):
         self.theta_reale = theta_reale_rad
         self.update()
 
+    def attiva_impulso_visivo(self, direzione=1):
+        """Attiva un impulso visivo temporaneo del battacchio e del rintocco dorato sul bordo sonoro."""
+        self.impulso_attivo = True
+        self.direzione_impulso = 1 if direzione >= 0 else -1
+        self.timer_impulso.start(140)
+        self.update()
+
+    def _reset_impulso(self):
+        """Ripristina lo stato visivo standard al termine dell'impulso di tocco."""
+        self.impulso_attivo = False
+        self.update()
+
     def paintEvent(self, event):
         """Disegna la ruota motrice e le campane (ideale e reale in bronzo lucido)."""
         painter = QPainter(self)
@@ -206,5 +224,15 @@ class WidgetCampana(QWidget):
         painter.setPen(QPen(col_asta, 1))
         painter.setBrush(QBrush(QColor("#cbd5e1")))
         painter.drawEllipse(-3, -3, 6, 6)
+
+        # 4. Impulso visivo del tocco sonoro (lampo dorato sul labbro e contatto battacchio)
+        if getattr(self, 'impulso_attivo', False):
+            painter.setPen(QPen(QColor(245, 158, 11, 230), 2.2))
+            painter.setBrush(QBrush(QColor(254, 240, 138, 190)))
+            x_rim = 26.5 if self.direzione_impulso > 0 else -26.5
+            painter.drawEllipse(int(x_rim - 6), 90, 12, 12)
+            painter.setPen(QPen(QColor(255, 255, 255, 240), 1.5))
+            painter.setBrush(QBrush(QColor(255, 255, 255, 220)))
+            painter.drawEllipse(int(x_rim - 3), 93, 6, 6)
 
         painter.restore()

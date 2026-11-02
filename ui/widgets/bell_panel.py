@@ -1,7 +1,7 @@
 import math
 from PyQt6.QtWidgets import QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 from PyQt6.QtGui import QColor
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from core import config
 from core.locale import tr
 from ui.widgets.led_widget import LedWidget
@@ -459,6 +459,31 @@ class PannelloCampanaWidget(QFrame):
         self.led_concerto.set_state(stato == 3)
         self.led_calata.set_state(stato == 4)
         self.led_distesa.set_state(stato in [5, 6, 7])
+
+    def segnala_tocco_acustico(self, direzione=1):
+        """Attiva il feedback visivo dell'impatto sonoro del battacchio sul canvas grafico."""
+        if hasattr(self, 'widget_grafico') and self.widget_grafico:
+            self.widget_grafico.attiva_impulso_visivo(direzione)
+
+    def simula_pressione_pulsante(self, cmd):
+        """Evidenzia brevemente il pulsante di comando (P1..P4) per riflettere l'azionamento durante la riproduzione."""
+        if not hasattr(self, 'bottoni_comando') or cmd not in self.bottoni_comando:
+            return
+        entry = self.bottoni_comando[cmd]
+        btn = entry[0] if isinstance(entry, tuple) else entry
+        def_bg = entry[1] if isinstance(entry, tuple) and len(entry) > 1 else "#3b82f6"
+        def_fg = entry[2] if isinstance(entry, tuple) and len(entry) > 2 else "white"
+
+        # Stile di pressione attiva ad alto contrasto
+        btn.setStyleSheet(f"background-color: #f59e0b; color: #000000; font-weight: bold; border: 2px solid #ffffff; padding: {self.padding_btn}px; font-size: {self.font_size_btn}pt;")
+
+        def ripristina():
+            try:
+                btn.setStyleSheet(f"background-color: {def_bg}; color: {def_fg}; font-weight: bold; padding: {self.padding_btn}px; font-size: {self.font_size_btn}pt;")
+            except Exception:
+                pass
+
+        QTimer.singleShot(180, ripristina)
 
     def retranslate_ui(self):
         """Aggiorna le etichette dei pulsanti di comando al cambio lingua."""

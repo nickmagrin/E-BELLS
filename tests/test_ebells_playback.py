@@ -1,0 +1,109 @@
+import os
+import json
+import tempfile
+import pytest
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QApplication
+
+from core.config import SYNC1, SYNC2, MSG_PULSANTE
+from core.physics import CampanaSimulata, DISTESA_REGIME, REGIME
+from main_window import MainWindow
+from ui.dialogs.player_dialog import DialogPlayerRegistrazione
+
+
+def test_serial_thread_msg_pulsante(qtbot):
+    """Verifica che SerialThread decodifichi correttamente MSG_PULSANTE."""
+    from core.serial_comm import SerialThread
+    # Creiamo un'istanza mock di SerialThread senza aprire la porta reale
+    class DummySerialThread(SerialThread):
+        def __init__(self):
+            super().__init__.__wrapped__(self) if hasattr(super().__init__, '__wrapped__') else None
+
+    # Test diretto di _handle_payload
+    thread = DummySerialThread.__new__(DummySerialThread)
+    thread._buffer = bytearray()
+    from PyQt6.QtCore import pyqtSignal, QObject
+    class SignalHolder(QObject):
+        pulsante_received = pyqtSignal(int, str)
+    sh = SignalHolder()
+    thread.pulsante_received = sh.pulsante_received
+
+    ricevuti = []
+    thread.pulsante_received.connect(lambda ig, cmd: ricevuti.append((ig, cmd)))
+
+    thread._handle_payload(MSG_PULSANTE, bytes([2, 1]))
+    assert len(ricevuti) == 1
+    assert ricevuti[0] == (2, "P1")
+
+    thread._handle_payload(MSG_PULSANTE, bytes([0, 2]))
+    assert len(ricevuti) == 2
+    assert ricevuti[1] == (0, "P2")
+
+
+def test_campana_simulata_imposta_in_moto():
+    """Verifica che imposta_in_moto attivi l'oscillazione a regime operativo."""
+    c = CampanaSimulata(0)
+    assert c.stato == 0  # RIPOSO
+    c.imposta_in_moto()
+    assert c.stato == DISTESA_REGIME
+    assert c.fase_operativa == REGIME
+    assert c.A > 0.5
+
+
+def test_widget_campana_impulso_visivo(qtbot):
+    """Verifica l'impulso visivo di tocco su WidgetCampana."""
+    from ui.widgets.bell_canvas import WidgetCampana
+    w = WidgetCampana()
+    assert not w.impulso_attivo
+    w.attiva_impulso_visivo(1)
+    assert w.impulso_attivo
+    assert w.direzione_impulso == 1
+    w._reset_impulso()
+    assert not w.impulso_attivo
+
+
+def test_dialog_player_ebells_playback(qtbot):
+    """Verifica che la riproduzione di un file .ebells muova la grafica e invii comandi."""
+    dati = {
+        "applicazione": "EBells26",
+        "formato": "sequenza_campane",
+        "durata_secondi": 2.0,
+        "num_campane": 6,
+        "eventi_comandi": [
+            {"tempo": 0.1, "campana": 1, "comando": "P2"}
+        ],
+        "eventi_audio": [
+            {"tempo": 0.2, "campana": 1},
+            {"tempo": 0.4, "campana": 2}
+        ]
+    }
+    with tempfile.NamedTemporaryFile("w", suffix=".ebells", delete=False) as f:
+        json.dump(dati, f)
+        percorso = f.name
+
+    try:
+        win = MainWindow()
+        win.attiva_modalita_offline()
+        win._avvia_dialog_player(percorso)
+        dlg = win.dialog_player
+
+        assert dlg.is_sequenza
+        dlg.avvia_esecuzione()
+        assert dlg.is_in_esecuzione
+
+        # Fai avanzare di 0.5 s
+        dlg.tempo_virtuale = 0.5
+        dlg._tick_avanzamento()
+
+        # Verifica che la campana 1 e 2 si siano mosse
+        c1 = win.campane_simulate.get(1)
+        c2 = win.campane_simulate.get(2)
+        assert c1.A > 0.5
+        assert c2.A > 0.5
+
+        dlg.ferma_esecuzione(resetta=True)
+        assert not dlg.is_in_esecuzione
+    finally:
+        if os.path.exists(percorso):
+            os.remove(percorso)
+

@@ -1568,10 +1568,13 @@ class MainWindow(QMainWindow):
             if self.stato_sgancio_simulato:
                 return
             if ig in self.campane_simulate:
-                self.campane_simulate[ig].elabora_comando(cmd)
+                self.campane_simulate[ig].elabora_comando(cmd, avvio_rapido=True)
         else:
             if self.serial_thread:
                 self.serial_thread.send_cmd(ig, cmd)
+
+        if ig in self.campane_widgets:
+            self.campane_widgets[ig].simula_pressione_pulsante(cmd)
 
     def tick_fisica_simulata(self):
         """Timer a 50Hz per la simulazione offline: aggiorna la fisica e rinfresca la GUI."""
@@ -1704,6 +1707,28 @@ class MainWindow(QMainWindow):
     def _on_tocco_seriale(self, id_campana):
         """Intercetta il tocco inviato da Arduino via seriale: riproduce il suono specifico della campana e registra se attivo."""
         self.suona_tocco_campana(id_campana)
+        self.notifica_tocco_visivo(id_campana)
+
+    def _on_pulsante_seriale(self, ig, cmd):
+        """Intercetta la pressione di un pulsante fisico su Arduino: registra l'evento ed evidenzia la grafica."""
+        if getattr(self, 'is_registrazione_audio_attiva', False) and not getattr(self, 'is_registrazione_in_pausa', False):
+            t_rel = self._tempo_registrazione_attuale()
+            self.sequenza_comandi_registrati.append({
+                "tempo": round(t_rel, 3),
+                "campana": ig,
+                "comando": cmd
+            })
+        if ig in self.campane_widgets:
+            self.campane_widgets[ig].simula_pressione_pulsante(cmd)
+
+    def notifica_tocco_visivo(self, id_campana):
+        """Attiva il feedback visivo del rintocco e sincronizza l'oscillazione della campana."""
+        if id_campana in self.campane_widgets:
+            self.campane_widgets[id_campana].segnala_tocco_acustico()
+
+        if self.is_offline and id_campana in self.campane_simulate:
+            cs = self.campane_simulate[id_campana]
+            cs.impulso_rintocco()
 
     def avvia_registrazione_audio(self):
         """Avvia una nuova registrazione audio e della sequenza di segnali delle campane."""
@@ -1781,11 +1806,13 @@ class MainWindow(QMainWindow):
         self._aggiorna_stato_pulsanti_audio()
 
     def avvia_riproduzione_audio(self):
-        """Riproduce la traccia audio precedentemente registrata rispettando gli istanti di tocco."""
+        """Riproduce la traccia audio e la sequenza comandi precedentemente registrate rispettando gli istanti di tocco e moto."""
         if getattr(self, 'is_registrazione_audio_attiva', False):
             self.ferma_registrazione_audio()
 
-        if not getattr(self, 'traccia_audio_registrata', None):
+        has_audio = bool(getattr(self, 'traccia_audio_registrata', None))
+        has_seq = bool(getattr(self, 'traccia_sequenza_registrata', None))
+        if not has_audio and not has_seq:
             QMessageBox.information(
                 self,
                 tr("popup_nessuna_traccia_titolo"),
@@ -1796,6 +1823,13 @@ class MainWindow(QMainWindow):
         self.is_riproduzione_audio_attiva = True
         self.tempo_inizio_riproduzione = time.time()
         self.indice_prossimo_evento_play = 0
+        self.indice_prossimo_comando_play = 0
+
+        # Se offline e sono presenti rintocchi audio, pre-attiva le campane
+        if self.is_offline and getattr(self, 'traccia_audio_registrata', None):
+            for t_ev, id_c in self.traccia_audio_registrata:
+                if id_c in self.campane_simulate:
+                    self.campane_simulate[id_c].imposta_in_moto()
 
         if self.timer_riproduzione_audio is None:
             self.timer_riproduzione_audio = QTimer(self)
@@ -1804,15 +1838,27 @@ class MainWindow(QMainWindow):
         self._aggiorna_stato_pulsanti_audio()
 
     def _tick_riproduzione_audio(self):
-        """Metronomo ad alta risoluzione (10ms) per riprodurre fedelmente la traccia registrata."""
+        """Metronomo ad alta risoluzione (10ms) per riprodurre fedelmente la traccia registrata (suoni e moto)."""
         if not getattr(self, 'is_riproduzione_audio_attiva', False):
             return
 
         t_trascorso = time.time() - self.tempo_inizio_riproduzione
 
-        while (self.indice_prossimo_evento_play < len(self.traccia_audio_registrata) and
-               self.traccia_audio_registrata[self.indice_prossimo_evento_play][0] <= t_trascorso):
-            t_ev, id_c = self.traccia_audio_registrata[self.indice_prossimo_evento_play]
+        # Esecuzione sincronizzata dei comandi registrati
+        traccia_seq = getattr(self, 'traccia_sequenza_registrata', [])
+        while (getattr(self, 'indice_prossimo_comando_play', 0) < len(traccia_seq) and
+               traccia_seq[self.indice_prossimo_comando_play].get("tempo", 0.0) <= t_trascorso):
+            ev_cmd = traccia_seq[self.indice_prossimo_comando_play]
+            c_id = ev_cmd.get("campana", 0)
+            c_val = ev_cmd.get("comando", "P1")
+            self.dispatch_comando(c_id, c_val)
+            self.indice_prossimo_comando_play += 1
+
+        # Esecuzione sincronizzata dei rintocchi audio con feedback visivo
+        traccia_aud = getattr(self, 'traccia_audio_registrata', [])
+        while (self.indice_prossimo_evento_play < len(traccia_aud) and
+               traccia_aud[self.indice_prossimo_evento_play][0] <= t_trascorso):
+            t_ev, id_c = traccia_aud[self.indice_prossimo_evento_play]
             if not getattr(self, 'audio_muto', False):
                 snd = self.ottieni_suono_campana(id_c)
                 if snd:
@@ -1823,10 +1869,14 @@ class MainWindow(QMainWindow):
                             ch.set_volume(1.0)
                     except Exception:
                         pass
+            self.notifica_tocco_visivo(id_c)
             self.indice_prossimo_evento_play += 1
 
-        if (t_trascorso >= self.durata_traccia_registrata and 
-            self.indice_prossimo_evento_play >= len(self.traccia_audio_registrata)):
+        durata_tot = getattr(self, 'durata_traccia_registrata', 0.0)
+        fine_audio = self.indice_prossimo_evento_play >= len(traccia_aud)
+        fine_comandi = getattr(self, 'indice_prossimo_comando_play', 0) >= len(traccia_seq)
+
+        if t_trascorso >= durata_tot and fine_audio and fine_comandi:
             self.ferma_riproduzione_audio()
 
     def ferma_riproduzione_audio(self):
@@ -2117,7 +2167,8 @@ class MainWindow(QMainWindow):
             self.aggiorna_stato_generale(stati_azzerati, 0)
         else:
             if self.serial_thread:
-                self.serial_thread.send_cmd(0, "SGANCIOTOGGLE")
+                # Arresto graduale e controllato di tutte le campane verso riposo, senza disabilitare i driver
+                self.serial_thread.send_raw_command("CMD:ALL,P4")
 
     def _aggiorna_stato_pulsanti_audio(self):
         """Aggiorna testo, stili grafici e stato attivo/disattivo/sbiadito dei pulsanti."""
@@ -2740,6 +2791,7 @@ class MainWindow(QMainWindow):
                 self.serial_thread.num_campanes_received.connect(self.crea_campane_dinamicamente)
                 self.serial_thread.connection_lost.connect(self.attiva_modalita_offline)
                 self.serial_thread.tocco_received.connect(self._on_tocco_seriale)
+                self.serial_thread.pulsante_received.connect(self._on_pulsante_seriale)
                 self.serial_thread.start()
                 self.setWindowTitle(f"EBells26 - Connesso ({port})")
                 self.is_offline = False

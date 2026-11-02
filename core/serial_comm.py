@@ -3,7 +3,7 @@ import struct
 import serial
 from PyQt6.QtCore import QThread, pyqtSignal
 from core.config import (
-    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, NOTE_FREQUENZE_DEFAULT
+    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, MSG_PULSANTE, NOTE_FREQUENZE_DEFAULT
 )
 
 class SerialThread(QThread):
@@ -12,6 +12,7 @@ class SerialThread(QThread):
     num_campanes_received = pyqtSignal(int)
     connection_lost = pyqtSignal(str)
     tocco_received = pyqtSignal(int)
+    pulsante_received = pyqtSignal(int, str)
 
     def __init__(self, port, baudrate=115200):
         super().__init__()
@@ -100,6 +101,14 @@ class SerialThread(QThread):
                     num_campanes = int(payload[0])
                     self.num_campanes_received.emit(num_campanes)
 
+            elif msg_type == MSG_PULSANTE:
+                if len(payload) >= 2:
+                    ig = int(payload[0])
+                    btn_num = int(payload[1])
+                    mappa_btn = {1: "P1", 2: "P2", 3: "P3", 4: "P4"}
+                    cmd_str = mappa_btn.get(btn_num, "P1")
+                    self.pulsante_received.emit(ig, cmd_str)
+
         except Exception:
             pass
 
@@ -107,9 +116,13 @@ class SerialThread(QThread):
         """Invia un comando testuale ad Arduino (es. CMD:0,P1 o CMD:0,SGANCIOTOGGLE)."""
         if self.ser and self.ser.is_open:
             try:
-                self.ser.write(f"CMD:{ig},{cmd}\n".encode('utf-8'))
+                line = f"CMD:{ig},{cmd}\n"
+                self.ser.write(line.encode('utf-8'))
+                self.ser.flush()
+                return True
             except Exception:
                 pass
+        return False
 
     def send_raw_command(self, raw_str):
         """Invia una riga di comando testuale ad Arduino terminata con newline."""

@@ -745,6 +745,22 @@ class DialogPlayerRegistrazione(QDialog):
                 except Exception:
                     pass
 
+        elif self.is_sequenza:
+            # Assicura che i motori siano armati e abilitati su Arduino prima dell'esecuzione
+            p = self.parent()
+            if p and hasattr(p, 'serial_thread') and p.serial_thread and p.serial_thread.isRunning():
+                p.serial_thread.send_raw_command("CMD:REARM")
+
+            # Identifica le campane che hanno tocchi ma non hanno comandi di avvio registrati
+            campane_con_comandi = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "comando"}
+            campane_con_audio = {ev["campana"] for ev in self.eventi_unificati if ev["tipo"] == "audio"}
+            campane_da_avviare = campane_con_audio - campane_con_comandi
+
+            # Avvia in distesa le campane che producono tocchi per muovere sia i motori sia la grafica
+            for id_c in campane_da_avviare:
+                if self.dispatch_comando_callback:
+                    self.dispatch_comando_callback(id_c, "P1")
+
         # Timer a 20 ms per aggiornamento fluido avanzamento ed emissione eventi
         if self.timer_aggiornamento is None:
             self.timer_aggiornamento = QTimer(self)
@@ -843,17 +859,28 @@ class DialogPlayerRegistrazione(QDialog):
         campana = ev["campana"]
         valore = ev["valore"]
 
+        p = self.parent()
+
         if ev["tipo"] == "comando":
             if self.dispatch_comando_callback:
                 if valore == "SGANCIOTOGGLE":
                     # Inoltra sgancio globale se supportato
-                    if hasattr(self.parent(), 'premi_pulsante_sgancio'):
-                        self.parent().premi_pulsante_sgancio()
+                    if hasattr(p, 'premi_pulsante_sgancio'):
+                        p.premi_pulsante_sgancio()
                 else:
                     self.dispatch_comando_callback(campana, valore)
+
+            # Evidenzia graficamente la pressione del pulsante nel riquadro della campana
+            if p and hasattr(p, 'campane_widgets') and campana in p.campane_widgets:
+                p.campane_widgets[campana].simula_pressione_pulsante(valore)
+
         elif ev["tipo"] == "audio":
             if self.suona_tocco_callback:
                 self.suona_tocco_callback(campana)
+
+            # Attiva l'animazione visiva dell'impatto sonoro del battacchio e l'oscillazione del pendolo
+            if p and hasattr(p, 'notifica_tocco_visivo'):
+                p.notifica_tocco_visivo(campana)
 
         # Evidenzia la riga corrispondente nella tabella
         if hasattr(self, 'tabella_eventi') and indice < self.tabella_eventi.rowCount():
