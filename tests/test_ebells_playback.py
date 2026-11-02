@@ -117,6 +117,8 @@ def test_dialog_player_ebells_playback(qtbot):
             os.remove(percorso)
 
 
+
+
 def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
     """Verifica la gestione del pop-up quando il pulsante di sgancio è attivo."""
     from PyQt6.QtWidgets import QMessageBox
@@ -149,6 +151,7 @@ def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
 
         # 1. Caso Annulla: togliere lo sgancio e riprovare
         def mock_exec_annulla(self_box):
+            assert self_box.sizeHint().width() >= 650, f"Larghezza insufficiente: {self_box.sizeHint().width()}"
             for b in self_box.buttons():
                 if "annulla" in b.text().lower():
                     self_box._clicked = b
@@ -204,3 +207,55 @@ def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
             os.remove(percorso)
 
 
+
+
+def test_dialog_player_traduzione_inglese(qtbot):
+    """Verifica che tutte le scritte nella finestra del player siano tradotte in inglese."""
+    from core.locale import imposta_lingua
+
+    dati = {
+        "applicazione": "EBells26",
+        "formato": "sequenza_campane",
+        "durata_secondi": 2.5,
+        "num_campane": 6,
+        "eventi_comandi": [
+            {"tempo": 0.1, "campana": 0, "comando": "P1"}
+        ],
+        "eventi_audio": [
+            {"tempo": 0.3, "campana": 0}
+        ]
+    }
+    with tempfile.NamedTemporaryFile("w", suffix=".ebells", delete=False) as f:
+        json.dump(dati, f)
+        percorso = f.name
+
+    try:
+        win = MainWindow()
+        win.imposta_lingua("en", salva_su_file=False)
+        win.attiva_modalita_offline()
+        win._avvia_dialog_player(percorso)
+        dlg = win.dialog_player
+
+        assert "Sequence Playback" in dlg.windowTitle()
+        assert dlg.btn_play.text() == "▶ Execute Sequence on Campanile"
+        assert dlg.btn_chiudi.text() == "Close"
+        assert dlg.btn_stop.text() == "■ Stop"
+        assert "EBells26 Command Sequence File" in dlg.lbl_tipo.text()
+        assert "Total duration:" in dlg.lbl_durata.text()
+        assert "Commands:" in dlg.lbl_durata.text()
+        assert "Strikes:" in dlg.lbl_durata.text()
+        assert "Path:" in dlg.lbl_percorso.text()
+        assert "Signal timeline:" in dlg.lbl_anteprima.text()
+        assert dlg.tabella_eventi.horizontalHeaderItem(0).text() == "Time (s)"
+        assert dlg.tabella_eventi.horizontalHeaderItem(1).text() == "Bell"
+        assert dlg.tabella_eventi.horizontalHeaderItem(2).text() == "Type"
+        assert dlg.tabella_eventi.horizontalHeaderItem(3).text() == "Action / Signal"
+        assert dlg.tabella_eventi.item(0, 1).text() == "Bell 1"
+        assert dlg.tabella_eventi.item(0, 2).text() == "Motion Command"
+        assert "FULL SWING" in dlg.tabella_eventi.item(0, 3).text()
+
+        dlg.close()
+    finally:
+        imposta_lingua("it")
+        if os.path.exists(percorso):
+            os.remove(percorso)

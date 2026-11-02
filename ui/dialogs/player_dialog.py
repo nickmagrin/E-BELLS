@@ -17,7 +17,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QProgressBar, QTableWidget, QTableWidgetItem, QHeaderView,
-    QMessageBox, QFrame
+    QMessageBox, QFrame, QSpacerItem, QSizePolicy
 )
 
 from core import config
@@ -184,6 +184,59 @@ class DialogPlayerRegistrazione(QDialog):
                 else:
                     self.durata_totale = 5.0
 
+    def _genera_testo_durata(self):
+        """Genera la stringa informativa della durata totale e conteggi localizzata."""
+        minuti_tot = int(self.durata_totale // 60)
+        secondi_tot = self.durata_totale % 60
+        info = f"<b>{tr('player_durata_totale')}</b> {self.durata_totale:.2f} s ({minuti_tot:02d}:{secondi_tot:04.1f})"
+        if self.is_sequenza and self.dati_sequenza:
+            num_c = len(self.dati_sequenza.get("eventi_comandi", []))
+            num_a = len(self.dati_sequenza.get("eventi_audio", []))
+            info += f" &nbsp;|&nbsp; <b>{tr('player_lbl_comandi')}</b> {num_c} &nbsp;|&nbsp; <b>{tr('player_lbl_rintocchi')}</b> {num_a}"
+        return info
+
+    def _genera_testo_percorso(self):
+        """Genera la stringa del percorso file localizzata."""
+        return f"<b>{tr('player_lbl_percorso')}</b> {self.percorso_file}"
+
+    def _popola_tabella_eventi(self):
+        """Popola la tabella degli eventi con intestazioni e valori localizzati nella lingua attiva."""
+        if not hasattr(self, 'tabella_eventi'):
+            return
+        self.tabella_eventi.setHorizontalHeaderLabels([
+            tr("player_col_tempo"),
+            tr("player_col_campana"),
+            tr("player_col_tipo"),
+            tr("player_col_azione")
+        ])
+        nomi_comandi = {
+            "P1": f"P1 - {tr('stato_distesa').upper()}",
+            "P2": f"P2 - {tr('stato_salita').upper()}",
+            "P3": f"P3 - {tr('stato_concerto').upper()}",
+            "P4": f"P4 - {tr('stato_calata').upper()}",
+            "SGANCIOTOGGLE": tr("btn_sgancio_riaggancio"),
+            "Tocco Acustico": tr("player_tocco_acustico")
+        }
+
+        for row, ev in enumerate(self.eventi_unificati):
+            t_str = f"{ev['tempo']:.3f} s"
+            c_str = f"{tr('campana')} {ev['campana'] + 1}"
+            tipo_ev = tr("player_tipo_comando") if ev["tipo"] == "comando" else tr("player_tipo_rintocco")
+            val_ev = nomi_comandi.get(ev["valore"], ev["valore"])
+
+            it_t = QTableWidgetItem(t_str)
+            it_t.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            it_c = QTableWidgetItem(c_str)
+            it_c.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            it_tipo = QTableWidgetItem(tipo_ev)
+            it_tipo.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            it_val = QTableWidgetItem(val_ev)
+
+            self.tabella_eventi.setItem(row, 0, it_t)
+            self.tabella_eventi.setItem(row, 1, it_c)
+            self.tabella_eventi.setItem(row, 2, it_tipo)
+            self.tabella_eventi.setItem(row, 3, it_val)
+
     def _inizializza_ui(self):
         """Costruisce i componenti dell'interfaccia utente in stile coerente con il tema."""
         layout_master = QVBoxLayout(self)
@@ -196,7 +249,7 @@ class DialogPlayerRegistrazione(QDialog):
         lay_hdr.setSpacing(5)
         lay_hdr.setContentsMargins(10, 8, 10, 8)
 
-        tipo_str = "📜 File Sequenza Comandi EBells26" if self.is_sequenza else "🎵 Traccia Audio Registrata"
+        tipo_str = tr("player_tipo_sequenza") if self.is_sequenza else tr("player_tipo_audio")
         self.lbl_tipo = QLabel(f"<b>{tipo_str}</b>")
         self.lbl_tipo.setWordWrap(True)
         lay_hdr.addWidget(self.lbl_tipo)
@@ -206,19 +259,11 @@ class DialogPlayerRegistrazione(QDialog):
         self.lbl_nome.setStyleSheet("font-size: 9pt; border: none; background: transparent;")
         lay_hdr.addWidget(self.lbl_nome)
 
-        minuti_tot = int(self.durata_totale // 60)
-        secondi_tot = self.durata_totale % 60
-        info_durata = f"<b>Durata totale:</b> {self.durata_totale:.2f} s ({minuti_tot:02d}:{secondi_tot:04.1f})"
-        if self.is_sequenza and self.dati_sequenza:
-            num_c = len(self.dati_sequenza.get("eventi_comandi", []))
-            num_a = len(self.dati_sequenza.get("eventi_audio", []))
-            info_durata += f" &nbsp;|&nbsp; <b>Comandi:</b> {num_c} &nbsp;|&nbsp; <b>Rintocchi:</b> {num_a}"
-
-        self.lbl_durata = QLabel(info_durata)
+        self.lbl_durata = QLabel(self._genera_testo_durata())
         self.lbl_durata.setWordWrap(True)
         lay_hdr.addWidget(self.lbl_durata)
 
-        self.lbl_percorso = QLabel(f"<b>Percorso:</b> {self.percorso_file}")
+        self.lbl_percorso = QLabel(self._genera_testo_percorso())
         self.lbl_percorso.setWordWrap(True)
         lay_hdr.addWidget(self.lbl_percorso)
 
@@ -226,13 +271,12 @@ class DialogPlayerRegistrazione(QDialog):
 
         # 2. Se è una sequenza, mostra tabella con anteprima cronologica degli eventi
         if self.is_sequenza:
-            self.lbl_anteprima = QLabel("<b>Sequenza temporale dei segnali:</b>")
+            self.lbl_anteprima = QLabel(f"<b>{tr('player_lbl_anteprima')}</b>")
             self.lbl_anteprima.setStyleSheet("font-size: 8.5pt;")
             layout_master.addWidget(self.lbl_anteprima)
 
             self.tabella_eventi = QTableWidget()
             self.tabella_eventi.setColumnCount(4)
-            self.tabella_eventi.setHorizontalHeaderLabels(["Tempo (s)", "Campana", "Tipo", "Azione / Segnale"])
             self.tabella_eventi.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
             self.tabella_eventi.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
             self.tabella_eventi.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
@@ -242,32 +286,7 @@ class DialogPlayerRegistrazione(QDialog):
             self.tabella_eventi.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
 
             self.tabella_eventi.setRowCount(len(self.eventi_unificati))
-            nomi_comandi = {
-                "P1": "P1 - DISTESA",
-                "P2": "P2 - SALITA",
-                "P3": "P3 - CONCERTO",
-                "P4": "P4 - CALATA",
-                "SGANCIOTOGGLE": "Sgancio / Riaggancio"
-            }
-
-            for row, ev in enumerate(self.eventi_unificati):
-                t_str = f"{ev['tempo']:.3f} s"
-                c_str = f"Campana {ev['campana'] + 1}"
-                tipo_ev = "Comando Moto" if ev["tipo"] == "comando" else "Rintocco"
-                val_ev = nomi_comandi.get(ev["valore"], ev["valore"])
-
-                it_t = QTableWidgetItem(t_str)
-                it_t.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                it_c = QTableWidgetItem(c_str)
-                it_c.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                it_tipo = QTableWidgetItem(tipo_ev)
-                it_tipo.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                it_val = QTableWidgetItem(val_ev)
-
-                self.tabella_eventi.setItem(row, 0, it_t)
-                self.tabella_eventi.setItem(row, 1, it_c)
-                self.tabella_eventi.setItem(row, 2, it_tipo)
-                self.tabella_eventi.setItem(row, 3, it_val)
+            self._popola_tabella_eventi()
 
             layout_master.addWidget(self.tabella_eventi, stretch=1)
         else:
@@ -300,7 +319,7 @@ class DialogPlayerRegistrazione(QDialog):
         layout_controlli.setSpacing(10)
 
         # Pulsante Play / Esegui
-        btn_label = "▶ Esegui Sequenza sul Campanile" if self.is_sequenza else "▶ Riproduci Audio"
+        btn_label = tr("player_btn_esegui_sequenza") if self.is_sequenza else tr("player_btn_riproduci_audio")
         self.btn_play = QPushButton(btn_label)
         self.btn_play.setFixedHeight(32)
         self.btn_play.setStyleSheet("""
@@ -320,7 +339,7 @@ class DialogPlayerRegistrazione(QDialog):
         layout_controlli.addWidget(self.btn_play)
 
         # Pulsante Stop
-        self.btn_stop = QPushButton("■ Stop")
+        self.btn_stop = QPushButton(f"■ {tr('player_ferma')}")
         self.btn_stop.setFixedHeight(32)
         self.btn_stop.setEnabled(False)
         self.btn_stop.setStyleSheet("""
@@ -378,7 +397,7 @@ class DialogPlayerRegistrazione(QDialog):
 
         layout_controlli.addStretch()
 
-        self.btn_chiudi = QPushButton("Chiudi")
+        self.btn_chiudi = QPushButton(tr("btn_chiudi"))
         self.btn_chiudi.setFixedHeight(32)
         self.btn_chiudi.setFixedWidth(90)
         self.btn_chiudi.clicked.connect(self.accept)
@@ -744,10 +763,30 @@ class DialogPlayerRegistrazione(QDialog):
                 box.setInformativeText(tr("popup_sgancio_attivo_msg"))
                 box.setIcon(QMessageBox.Icon.Warning)
 
+                # Allarga la finestra di dialogo per mostrare interamente i testi sui pulsanti
+                lay = box.layout()
+                if lay:
+                    lay.addItem(QSpacerItem(740, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), lay.rowCount(), 0, 1, lay.columnCount())
+
+                box.setStyleSheet("""
+                    QMessageBox {
+                        min-width: 740px;
+                    }
+                    QPushButton {
+                        padding: 6px 14px;
+                        font-size: 8.5pt;
+                        font-weight: bold;
+                        min-height: 28px;
+                    }
+                """)
+
                 btn_solo_suono = box.addButton(tr("btn_sgancio_solo_suono"), QMessageBox.ButtonRole.ActionRole)
                 btn_suono_movimento = box.addButton(tr("btn_sgancio_suono_movimento"), QMessageBox.ButtonRole.ActionRole)
                 btn_annulla = box.addButton(tr("btn_sgancio_annulla"), QMessageBox.ButtonRole.RejectRole)
                 box.setDefaultButton(btn_annulla)
+
+                for btn in [btn_solo_suono, btn_suono_movimento, btn_annulla]:
+                    btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
                 box.exec()
                 clicked = box.clickedButton()
@@ -1006,12 +1045,24 @@ class DialogPlayerRegistrazione(QDialog):
         """Aggiorna le etichette della finestra player al cambio lingua."""
         titolo_fmt = tr("player_titolo_sequenza", nome=self.nome_file) if self.is_sequenza else tr("player_titolo_audio", nome=self.nome_file)
         self.setWindowTitle(titolo_fmt)
+        if hasattr(self, 'lbl_tipo'):
+            tipo_str = tr("player_tipo_sequenza") if self.is_sequenza else tr("player_tipo_audio")
+            self.lbl_tipo.setText(f"<b>{tipo_str}</b>")
+        if hasattr(self, 'lbl_durata'):
+            self.lbl_durata.setText(self._genera_testo_durata())
+        if hasattr(self, 'lbl_percorso'):
+            self.lbl_percorso.setText(self._genera_testo_percorso())
+        if hasattr(self, 'lbl_anteprima'):
+            self.lbl_anteprima.setText(f"<b>{tr('player_lbl_anteprima')}</b>")
+        if hasattr(self, 'tabella_eventi'):
+            self._popola_tabella_eventi()
         if hasattr(self, 'btn_chiudi'):
             self.btn_chiudi.setText(tr("btn_chiudi"))
         if hasattr(self, 'btn_stop'):
             self.btn_stop.setText(f"■ {tr('player_ferma')}")
         if hasattr(self, 'btn_play'):
-            self.btn_play.setText(f"▶ {tr('player_esegui')}")
+            btn_label = tr("player_btn_esegui_sequenza") if self.is_sequenza else tr("player_btn_riproduci_audio")
+            self.btn_play.setText(btn_label)
         if hasattr(self, 'btn_riprendi'):
             self.btn_riprendi.setText(f"⏯ {tr('player_riprendi')}")
             self.btn_riprendi.setToolTip(tr("tooltip_player_riprendi"))
