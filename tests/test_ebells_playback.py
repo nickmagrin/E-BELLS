@@ -40,14 +40,21 @@ def test_serial_thread_msg_pulsante(qtbot):
     assert ricevuti[1] == (0, "P2")
 
 
-def test_campana_simulata_imposta_in_moto():
-    """Verifica che imposta_in_moto attivi l'oscillazione a regime operativo."""
+def test_campana_simulata_avvio_fluido():
+    """Verifica che la campana inizi a oscillare dolcemente da 0 senza salti bruschi di ampiezza o fase."""
     c = CampanaSimulata(0)
     assert c.stato == 0  # RIPOSO
-    c.imposta_in_moto()
-    assert c.stato == DISTESA_REGIME
-    assert c.fase_operativa == REGIME
-    assert c.A > 0.5
+    assert c.theta == 0.0
+    assert c.fase_angolare == 0.0
+
+    # Invia comando P1: avvio distesa
+    c.elabora_comando("P1")
+    assert c.stato != 0
+
+    # Al primo tick (20ms), l'angolo deve iniziare dolcemente vicino a 0.0, senza salti istantanei
+    c.aggiorna(dt=0.02)
+    assert abs(c.theta) < 0.05  # Parte morbidamente da 0.0 rad
+    assert c.A > 0.0
 
 
 def test_widget_campana_impulso_visivo(qtbot):
@@ -98,8 +105,10 @@ def test_dialog_player_ebells_playback(qtbot):
         # Verifica che la campana 1 e 2 si siano mosse
         c1 = win.campane_simulate.get(1)
         c2 = win.campane_simulate.get(2)
-        assert c1.A > 0.5
-        assert c2.A > 0.5
+        assert c1.stato != 0
+        assert c2.stato != 0
+        assert c1.A > 0.0
+        assert c2.A > 0.0
 
         dlg.ferma_esecuzione(resetta=True)
         assert not dlg.is_in_esecuzione

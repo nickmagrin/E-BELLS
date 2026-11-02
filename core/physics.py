@@ -40,7 +40,7 @@ class CampanaSimulata:
         
         self.fase_operativa = SPINTA
         self.A = self.cfg["aIniziale"]
-        self.fase_angolare = -PI / 2.0
+        self.fase_angolare = 0.0
         self.theta = 0.0
         self.theta_prec = 0.0
         self.vel_theta = 0.0    # velocita' angolare istantanea [rad/s] — feed-forward
@@ -59,11 +59,14 @@ class CampanaSimulata:
         
         self.ultimo_tempo = time.time()
 
-    def aggiorna(self):
-        """Evolve il modello fisico del pendolo nel tempo."""
+    def aggiorna(self, dt=None):
+        """Evolve il modello fisico del pendolo nel tempo (o su intervallo dt custom)."""
         ora = time.time()
-        dt = ora - self.ultimo_tempo
-        self.ultimo_tempo = ora
+        if dt is None:
+            dt = ora - self.ultimo_tempo
+            self.ultimo_tempo = ora
+        else:
+            self.ultimo_tempo = ora
         if dt <= 0.0 or dt > 0.1: 
             return
 
@@ -160,41 +163,15 @@ class CampanaSimulata:
                 self.fase_operativa = REGIME
                 self.stato = DISTESA_REGIME
 
-    def imposta_in_moto(self, ampiezza=None):
-        """Avvia istantaneamente l'oscillazione a regime operativo (per riproduzione fedele sequenze/audio)."""
-        target_a = ampiezza or self.cfg.get("aMaxDistesa", 70.0 * PI / 180.0)
-        self.A = max(self.A, target_a)
-        self.stato = DISTESA_REGIME
-        self.fase_operativa = REGIME
-        if abs(self.theta) < 0.05:
-            self.fase_angolare = PI / 2.0
-            self.theta = self.A
-            self.step_attuale = float(round(self.theta * self.passi_per_rad))
-            self.step_target = int(self.step_attuale)
-
-    def impulso_rintocco(self, lato=1):
-        """Sincronizza l'oscillazione in corrispondenza del tocco acustico."""
-        if self.stato == RIPOSO or self.A < self.cfg.get("aMaxDistesa", 70.0 * PI / 180.0) * 0.4:
-            self.imposta_in_moto()
-        self.fase_angolare = (PI / 2.0) if lato >= 0 else (3.0 * PI / 2.0)
-        self.theta = self.A * math.sin(self.fase_angolare)
-        self.step_target = int(round(self.theta * self.passi_per_rad))
-        self.step_attuale = float(self.step_target)
-        self.suona_tocco = False
-
-    def elabora_comando(self, cmd, avvio_rapido=False):
+    def elabora_comando(self, cmd):
         """Applica i comandi dei pulsanti (P1..P4) modificando stato e fase operativa."""
         if cmd == "P1":
             if self.stato == RIPOSO:
                 self.fase_operativa, self.stato = SPINTA, DISTESA_SALITA
-                if avvio_rapido:
-                    self.A = max(self.A, self.cfg["aMaxDistesa"] * 0.6)
             elif self.stato == BICCHIERE:
                 self.fase_operativa, self.stato = SMORZAMENTO, DISTESA_DISCESA
         elif cmd == "P2" and self.stato in [RIPOSO, DISTESA_SALITA, DISTESA_REGIME]:
             self.fase_operativa, self.stato = SPINTA, SALITA
-            if avvio_rapido and self.A < self.cfg["aMaxDistesa"] * 0.5:
-                self.A = max(self.A, self.cfg["aMaxDistesa"] * 0.6)
         elif cmd == "P3" and self.stato == BICCHIERE:
             self.fase_operativa, self.concerto_passato_zero, self.stato = REGIME, False, CONCERTO
         elif cmd == "P4" and self.stato in [SALITA, BICCHIERE, DISTESA_SALITA, DISTESA_DISCESA, DISTESA_REGIME]:

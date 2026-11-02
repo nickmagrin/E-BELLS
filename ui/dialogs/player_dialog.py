@@ -733,6 +733,7 @@ class DialogPlayerRegistrazione(QDialog):
         self.tempo_virtuale = 0.0
         self.ultimo_tempo_reale = time.time()
         self.prossimo_indice_evento = 0
+        self._ultimo_row_sel = -1
         self.btn_play.setEnabled(False)
         self.btn_stop.setEnabled(True)
         self.btn_riprendi.setEnabled(False)
@@ -844,11 +845,18 @@ class DialogPlayerRegistrazione(QDialog):
 
         # Se sequenza, emette i comandi alle campane e i tocchi
         if self.is_sequenza and self.eventi_unificati:
+            ultimo_idx = -1
             while (self.prossimo_indice_evento < len(self.eventi_unificati) and
                    self.eventi_unificati[self.prossimo_indice_evento]["tempo"] <= self.tempo_virtuale):
                 ev = self.eventi_unificati[self.prossimo_indice_evento]
                 self._esegui_singolo_evento(ev, self.prossimo_indice_evento)
+                ultimo_idx = self.prossimo_indice_evento
                 self.prossimo_indice_evento += 1
+
+            if ultimo_idx >= 0 and hasattr(self, 'tabella_eventi') and ultimo_idx < self.tabella_eventi.rowCount():
+                if getattr(self, '_ultimo_row_sel', -1) != ultimo_idx:
+                    self._ultimo_row_sel = ultimo_idx
+                    self.tabella_eventi.selectRow(ultimo_idx)
 
         # Controllo completamento naturale al termine della traccia
         if self.tempo_virtuale >= self.durata_totale:
@@ -870,21 +878,13 @@ class DialogPlayerRegistrazione(QDialog):
                 else:
                     self.dispatch_comando_callback(campana, valore)
 
-            # Evidenzia graficamente la pressione del pulsante nel riquadro della campana
-            if p and hasattr(p, 'campane_widgets') and campana in p.campane_widgets:
-                p.campane_widgets[campana].simula_pressione_pulsante(valore)
-
         elif ev["tipo"] == "audio":
             if self.suona_tocco_callback:
                 self.suona_tocco_callback(campana)
 
-            # Attiva l'animazione visiva dell'impatto sonoro del battacchio e l'oscillazione del pendolo
+            # Attiva l'animazione visiva dell'impatto sonoro del battacchio
             if p and hasattr(p, 'notifica_tocco_visivo'):
                 p.notifica_tocco_visivo(campana)
-
-        # Evidenzia la riga corrispondente nella tabella
-        if hasattr(self, 'tabella_eventi') and indice < self.tabella_eventi.rowCount():
-            self.tabella_eventi.selectRow(indice)
 
     def ferma_esecuzione(self, resetta=False):
         """Interrompe l'audio o la sequenza attiva, arrestando le campane e abilitando Riprendi se fermato a metà."""
@@ -926,6 +926,7 @@ class DialogPlayerRegistrazione(QDialog):
         self.btn_stop.setEnabled(False)
 
         if resetta:
+            self._ultimo_row_sel = -1
             self.tempo_virtuale = 0.0
             self.prossimo_indice_evento = 0
             self.progress_bar.setValue(0)

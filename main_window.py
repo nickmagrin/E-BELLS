@@ -1568,7 +1568,7 @@ class MainWindow(QMainWindow):
             if self.stato_sgancio_simulato:
                 return
             if ig in self.campane_simulate:
-                self.campane_simulate[ig].elabora_comando(cmd, avvio_rapido=True)
+                self.campane_simulate[ig].elabora_comando(cmd)
         else:
             if self.serial_thread:
                 self.serial_thread.send_cmd(ig, cmd)
@@ -1633,7 +1633,7 @@ class MainWindow(QMainWindow):
                     campana.fase_operativa = SPINTA
                     campana.stato = RIPOSO
                     campana.A = campana.cfg["aIniziale"]
-                    campana.fase_angolare = -math.pi / 2.0
+                    campana.fase_angolare = 0.0
                     campana.theta = 0.0
                     campana.theta_prec = 0.0
                     campana.vel_theta = 0.0
@@ -1722,13 +1722,9 @@ class MainWindow(QMainWindow):
             self.campane_widgets[ig].simula_pressione_pulsante(cmd)
 
     def notifica_tocco_visivo(self, id_campana):
-        """Attiva il feedback visivo del rintocco e sincronizza l'oscillazione della campana."""
+        """Attiva il feedback visivo del rintocco sulla campana."""
         if id_campana in self.campane_widgets:
             self.campane_widgets[id_campana].segnala_tocco_acustico()
-
-        if self.is_offline and id_campana in self.campane_simulate:
-            cs = self.campane_simulate[id_campana]
-            cs.impulso_rintocco()
 
     def avvia_registrazione_audio(self):
         """Avvia una nuova registrazione audio e della sequenza di segnali delle campane."""
@@ -1824,12 +1820,6 @@ class MainWindow(QMainWindow):
         self.tempo_inizio_riproduzione = time.time()
         self.indice_prossimo_evento_play = 0
         self.indice_prossimo_comando_play = 0
-
-        # Se offline e sono presenti rintocchi audio, pre-attiva le campane
-        if self.is_offline and getattr(self, 'traccia_audio_registrata', None):
-            for t_ev, id_c in self.traccia_audio_registrata:
-                if id_c in self.campane_simulate:
-                    self.campane_simulate[id_c].imposta_in_moto()
 
         if self.timer_riproduzione_audio is None:
             self.timer_riproduzione_audio = QTimer(self)
@@ -2146,7 +2136,7 @@ class MainWindow(QMainWindow):
                 campana.fase_operativa = SPINTA
                 campana.stato = RIPOSO
                 campana.A = campana.cfg.get("aIniziale", 0.0)
-                campana.fase_angolare = -math.pi / 2.0
+                campana.fase_angolare = 0.0
                 campana.theta = 0.0
                 campana.theta_prec = 0.0
                 campana.vel_theta = 0.0

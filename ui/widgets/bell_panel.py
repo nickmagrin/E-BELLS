@@ -471,19 +471,11 @@ class PannelloCampanaWidget(QFrame):
             return
         entry = self.bottoni_comando[cmd]
         btn = entry[0] if isinstance(entry, tuple) else entry
-        def_bg = entry[1] if isinstance(entry, tuple) and len(entry) > 1 else "#3b82f6"
-        def_fg = entry[2] if isinstance(entry, tuple) and len(entry) > 2 else "white"
-
-        # Stile di pressione attiva ad alto contrasto
-        btn.setStyleSheet(f"background-color: #f59e0b; color: #000000; font-weight: bold; border: 2px solid #ffffff; padding: {self.padding_btn}px; font-size: {self.font_size_btn}pt;")
-
-        def ripristina():
-            try:
-                btn.setStyleSheet(f"background-color: {def_bg}; color: {def_fg}; font-weight: bold; padding: {self.padding_btn}px; font-size: {self.font_size_btn}pt;")
-            except Exception:
-                pass
-
-        QTimer.singleShot(180, ripristina)
+        try:
+            btn.setDown(True)
+            QTimer.singleShot(150, lambda: btn.setDown(False) if btn else None)
+        except Exception:
+            pass
 
     def retranslate_ui(self):
         """Aggiorna le etichette dei pulsanti di comando al cambio lingua."""
