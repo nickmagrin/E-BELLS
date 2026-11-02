@@ -149,11 +149,15 @@ def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
         win._avvia_dialog_player(percorso)
         dlg = win.dialog_player
 
-        # 1. Caso Annulla: togliere lo sgancio e riprovare
+        # 1. Caso Annulla (Opzione 3): togliere lo sgancio e riprovare
         def mock_exec_annulla(self_box):
             assert self_box.sizeHint().width() >= 650, f"Larghezza insufficiente: {self_box.sizeHint().width()}"
+            info_txt = self_box.informativeText()
+            assert "Opzione 1:" in info_txt
+            assert "Opzione 2:" in info_txt
+            assert "Opzione 3:" in info_txt
             for b in self_box.buttons():
-                if "annulla" in b.text().lower():
+                if "opzione 3" in b.text().lower() or "option 3" in b.text().lower() or "annulla" in b.text().lower():
                     self_box._clicked = b
                     break
 
@@ -163,10 +167,10 @@ def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
         dlg.avvia_esecuzione()
         assert not dlg.is_in_esecuzione
 
-        # 2. Caso Esegui solo suono da computer
+        # 2. Caso Opzione 1: Esegui solo suono da computer
         def mock_exec_solo_suono(self_box):
             for b in self_box.buttons():
-                if "solo suono" in b.text().lower():
+                if "opzione 1" in b.text().lower() or "option 1" in b.text().lower() or "solo suono" in b.text().lower():
                     self_box._clicked = b
                     break
 
@@ -183,10 +187,10 @@ def test_dialog_player_sgancio_attivo_opzioni(qtbot, monkeypatch):
         assert c1.stato == 0
         dlg.ferma_esecuzione(resetta=True)
 
-        # 3. Caso Esegui suono e movimento solo da computer
+        # 3. Caso Opzione 2: Esegui suono e movimento solo da computer
         def mock_exec_suono_movimento(self_box):
             for b in self_box.buttons():
-                if "suono e movimento" in b.text().lower():
+                if "opzione 2" in b.text().lower() or "option 2" in b.text().lower() or "suono e movimento" in b.text().lower():
                     self_box._clicked = b
                     break
 
@@ -259,3 +263,54 @@ def test_dialog_player_traduzione_inglese(qtbot):
         imposta_lingua("it")
         if os.path.exists(percorso):
             os.remove(percorso)
+
+
+def test_dialog_player_audio_altezza_e_tooltip(qtbot):
+    """Verifica che la finestra di Audio Playback abbia altezza aumentata e tooltip su percorso."""
+    # Crea un file audio dummy wav
+    with tempfile.NamedTemporaryFile("wb", suffix=".wav", delete=False) as f:
+        # Header WAV minimale
+        f.write(b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
+        percorso = f.name
+
+    try:
+        dlg = DialogPlayerRegistrazione(percorso)
+        qtbot.addWidget(dlg)
+
+        assert not dlg.is_sequenza
+        assert dlg.is_audio
+        assert dlg.height() >= 380
+        assert dlg.minimumHeight() >= 340
+        assert dlg.lbl_percorso.toolTip() == percorso
+
+        dlg.close()
+    finally:
+        if os.path.exists(percorso):
+            os.remove(percorso)
+
+
+def test_popup_sgancio_attivo_scritte_it_e_en():
+    """Verifica che la finestra di pop-up sgancio attivo mostri le 3 opzioni nel testo e nei pulsanti."""
+    from core.locale import imposta_lingua, tr
+
+    # Italiano
+    imposta_lingua("it")
+    msg_it = tr("popup_sgancio_attivo_msg")
+    assert "• <b>Opzione 1:</b> Esegui solo suono da computer" in msg_it
+    assert "• <b>Opzione 2:</b> Esegui suono e movimento solo da computer" in msg_it
+    assert "• <b>Opzione 3:</b> Annulla: togliere lo sgancio e riprovare" in msg_it
+    assert tr("btn_sgancio_opzione_1") == "Opzione 1"
+    assert tr("btn_sgancio_opzione_2") == "Opzione 2"
+    assert tr("btn_sgancio_opzione_3") == "Opzione 3"
+
+    # English
+    imposta_lingua("en")
+    msg_en = tr("popup_sgancio_attivo_msg")
+    assert "• <b>Option 1:</b> Play sound only from computer" in msg_en
+    assert "• <b>Option 2:</b> Play sound and movement only from computer" in msg_en
+    assert "• <b>Option 3:</b> Cancel: release disengage and retry" in msg_en
+    assert tr("btn_sgancio_opzione_1") == "Option 1"
+    assert tr("btn_sgancio_opzione_2") == "Option 2"
+    assert tr("btn_sgancio_opzione_3") == "Option 3"
+
+    imposta_lingua("it")

@@ -351,7 +351,16 @@ STRINGS: Dict[str, Dict[str, str]] = {
 
         # Pop-up e Messaggi di Dialogo
         "popup_sgancio_attivo_titolo": "Attenzione: pulsante di sgancio attivo",
-        "popup_sgancio_attivo_msg": "<b>Attenzione: pulsante di sgancio attivo</b><br><br>Il pulsante di sgancio è attualmente attivo.<br>Come desideri procedere per l'esecuzione del file?",
+        "popup_sgancio_attivo_msg": (
+            "Il pulsante di sgancio è attualmente attivo.<br>"
+            "Come desideri procedere per l'esecuzione del file?<br><br>"
+            "• <b>Opzione 1:</b> Esegui solo suono da computer<br>"
+            "• <b>Opzione 2:</b> Esegui suono e movimento solo da computer<br>"
+            "• <b>Opzione 3:</b> Annulla: togliere lo sgancio e riprovare"
+        ),
+        "btn_sgancio_opzione_1": "Opzione 1",
+        "btn_sgancio_opzione_2": "Opzione 2",
+        "btn_sgancio_opzione_3": "Opzione 3",
         "btn_sgancio_solo_suono": "Esegui solo suono da computer",
         "btn_sgancio_suono_movimento": "Esegui suono e movimento solo da computer",
         "btn_sgancio_annulla": "Annulla: togliere lo sgancio e riprovare",
@@ -784,7 +793,16 @@ STRINGS: Dict[str, Dict[str, str]] = {
 
         # Pop-up and Dialog Messages
         "popup_sgancio_attivo_titolo": "Warning: Disengage button active",
-        "popup_sgancio_attivo_msg": "<b>Warning: Disengage button active</b><br><br>The disengage button is currently active.<br>How would you like to proceed with file playback?",
+        "popup_sgancio_attivo_msg": (
+            "The disengage button is currently active.<br>"
+            "How would you like to proceed with file playback?<br><br>"
+            "• <b>Option 1:</b> Play sound only from computer<br>"
+            "• <b>Option 2:</b> Play sound and movement only from computer<br>"
+            "• <b>Option 3:</b> Cancel: release disengage and retry"
+        ),
+        "btn_sgancio_opzione_1": "Option 1",
+        "btn_sgancio_opzione_2": "Option 2",
+        "btn_sgancio_opzione_3": "Option 3",
         "btn_sgancio_solo_suono": "Play sound only from computer",
         "btn_sgancio_suono_movimento": "Play sound and movement only from computer",
         "btn_sgancio_annulla": "Cancel: release disengage and retry",

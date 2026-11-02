@@ -64,8 +64,8 @@ class DialogPlayerRegistrazione(QDialog):
             self.resize(680, 520)
             self.setMinimumSize(540, 400)
         else:
-            self.resize(680, 320)
-            self.setMinimumSize(520, 270)
+            self.resize(680, 390)
+            self.setMinimumSize(520, 340)
 
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.setModal(False)
@@ -265,6 +265,7 @@ class DialogPlayerRegistrazione(QDialog):
 
         self.lbl_percorso = QLabel(self._genera_testo_percorso())
         self.lbl_percorso.setWordWrap(True)
+        self.lbl_percorso.setToolTip(self.percorso_file)
         lay_hdr.addWidget(self.lbl_percorso)
 
         layout_master.addWidget(self.frame_header)
@@ -763,30 +764,35 @@ class DialogPlayerRegistrazione(QDialog):
                 box.setInformativeText(tr("popup_sgancio_attivo_msg"))
                 box.setIcon(QMessageBox.Icon.Warning)
 
-                # Allarga la finestra di dialogo per mostrare interamente i testi sui pulsanti
-                lay = box.layout()
-                if lay:
-                    lay.addItem(QSpacerItem(740, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), lay.rowCount(), 0, 1, lay.columnCount())
+                btn_solo_suono = box.addButton(tr("btn_sgancio_opzione_1"), QMessageBox.ButtonRole.ActionRole)
+                btn_suono_movimento = box.addButton(tr("btn_sgancio_opzione_2"), QMessageBox.ButtonRole.ActionRole)
+                btn_annulla = box.addButton(tr("btn_sgancio_opzione_3"), QMessageBox.ButtonRole.RejectRole)
+                box.setDefaultButton(btn_annulla)
+
+                btn_solo_suono.setToolTip(tr("btn_sgancio_solo_suono"))
+                btn_suono_movimento.setToolTip(tr("btn_sgancio_suono_movimento"))
+                btn_annulla.setToolTip(tr("btn_sgancio_annulla"))
+
+                for btn in [btn_solo_suono, btn_suono_movimento, btn_annulla]:
+                    btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
                 box.setStyleSheet("""
                     QMessageBox {
-                        min-width: 740px;
+                        min-width: 660px;
                     }
                     QPushButton {
-                        padding: 6px 14px;
-                        font-size: 8.5pt;
+                        padding: 6px 18px;
+                        font-size: 9pt;
                         font-weight: bold;
+                        min-width: 110px;
                         min-height: 28px;
                     }
                 """)
 
-                btn_solo_suono = box.addButton(tr("btn_sgancio_solo_suono"), QMessageBox.ButtonRole.ActionRole)
-                btn_suono_movimento = box.addButton(tr("btn_sgancio_suono_movimento"), QMessageBox.ButtonRole.ActionRole)
-                btn_annulla = box.addButton(tr("btn_sgancio_annulla"), QMessageBox.ButtonRole.RejectRole)
-                box.setDefaultButton(btn_annulla)
-
-                for btn in [btn_solo_suono, btn_suono_movimento, btn_annulla]:
-                    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                # Allarga la finestra di dialogo per mostrare comodamente opzioni e testi
+                lay = box.layout()
+                if lay:
+                    lay.addItem(QSpacerItem(660, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), lay.rowCount(), 0, 1, lay.columnCount())
 
                 box.exec()
                 clicked = box.clickedButton()
