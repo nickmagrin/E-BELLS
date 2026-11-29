@@ -1,0 +1,17 @@
+EBells26 - Istruzioni Eseguibile Standalone
+===========================================
+
+Per utilizzare l'eseguibile su un qualsiasi computer Windows:
+1. Copia l'intera cartella 'dist'.
+2. La cartella 'config/' contiene i parametri fisici e le preferenze (parametri_campane.json, tema_config.json, colori_led.json).
+3. La cartella 'docs/' contiene la documentazione tecnica e schemi di cablaggio (Guida.md, CABLAGGIO.md, Upgrade_Codice.md, README.md).
+4. La cartella 'assets/' contiene il campione audio e le risorse grafiche (bell_sound.mp3, app_icon.ico).
+5. La cartella 'Registrazioni/' è la cartella predefinita per l'apertura e il salvataggio dei file audio e sequenze.
+6. Le cartelle 'tools/avrdude/' e 'firmware/' contengono il motore di caricamento autonomo del firmware su Arduino MEGA 2560.
+   Non è richiesta l'installazione di PlatformIO né di Python sul PC: il caricamento firmware avviene autonomamente.
+7. Avvia EBells26.exe facendo doppio click.
+
+Compatibilità Sistema Operativo:
+Questo eseguibile è compilato con Python 3.8.10 + PyQt6 ed è ottimizzato
+per Windows 10 e Windows 11.
+Per generare la versione compatibile con Windows 7, compilare l'app avviandola con Python 3.8.
