@@ -69,9 +69,9 @@ Connect the physical OLED and 4 buttons to the Arduino Mega and test them alongs
 * **Button Handling:** Reuse the debounce pattern from `lib/Pulsanti` (or a dedicated 4-button menu handler) with short press / long press support if needed.
 
 ### 3.2 Tasks
-- [ ] Add OLED library to `platformio.ini` and initialize display + 4 buttons in `src/main.cpp`.
+- [x] Add OLED library to `platformio.ini` and initialize display + 4 buttons in `src/main.cpp`.
 - [ ] (Optional) Add OLED + 4 buttons to `diagram.json` for Wokwi simulation testing.
-- [ ] Test physical OLED + buttons on the bench and confirm the GUI OLED mirror stays in sync.
+- [x] Test physical OLED + buttons on the bench and confirm the GUI OLED mirror stays in sync.
 
 ---
 

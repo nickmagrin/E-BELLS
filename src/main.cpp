@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <EEPROM.h>
+#include <Wire.h>
+#include <U8g2lib.h>
 #include "motore_stepper.h"
 #include "pulsanti.h"
 #include "campane.h"
@@ -214,6 +216,8 @@ static void eseguiSgancio() {
     tSgancio         = millis();
     motoreSganciato  = true;
     ledSgancioErrore = false;
+    extern void segnaOledDirty();
+    segnaOledDirty();
 }
 
 // Riabilita i driver motore e riaggancia le campane allo stato operativo normale.
@@ -226,6 +230,8 @@ static void eseguiRiagancio() {
     }
     tone(PIN_BUZZER, 880, 150);
     motoreSganciato = false;
+    extern void segnaOledDirty();
+    segnaOledDirty();
 }
 
 // Gestisce l'accensione e il lampeggio del LED di sgancio per indicare stato o errori di manovra.
@@ -345,8 +351,10 @@ void aggiornaStateMachine(uint8_t ig) {
 }
 
 // ============================================================================
-// STATO DISPLAY OLED & SOFTKEY CONTESTUALI (FASE 2: MIRROR SERIALE)
+// DISPLAY OLED 0.96" (U8G2 PAGE-BUFFER) & 4 SOFTKEY CONTESTUALI (FASE 3)
 // ============================================================================
+static U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+
 enum SchermoOledId : uint8_t {
     OLED_HOME = 0,
     OLED_BELLS = 1,
@@ -355,35 +363,127 @@ enum SchermoOledId : uint8_t {
 };
 static uint8_t oledScreenId = OLED_HOME;
 static int8_t  oledCursor   = 0;
+static bool    oledDirty    = true;
+
+static void compilaSchermoOled(char* title, char lines[3][22], char btns[4][8], int8_t& cursorOut) {
+    cursorOut = -1;
+    if (motoreSganciato) {
+        snprintf(title, 22, "EMERGENZA");
+        snprintf(lines[0], 22, "Motori sganciati");
+        snprintf(lines[1], 22, "Premi switch A4");
+        snprintf(lines[2], 22, "per riaggancio");
+        snprintf(btns[0], 8, "---");
+        snprintf(btns[1], 8, "---");
+        snprintf(btns[2], 8, "---");
+        snprintf(btns[3], 8, "MENU");
+    } else if (oledScreenId == OLED_HOME) {
+        snprintf(title, 22, "EBells26 [%d]", N_GRUPPI_ATTIVI);
+        snprintf(lines[0], 22, "Campane attive");
+        snprintf(lines[1], 22, "Pronto (Mega)");
+        snprintf(lines[2], 22, "Stato: OK");
+        snprintf(btns[0], 8, "BELL");
+        snprintf(btns[1], 8, "DIAG");
+        snprintf(btns[2], 8, "SD");
+        snprintf(btns[3], 8, "INFO");
+    } else if (oledScreenId == OLED_BELLS) {
+        cursorOut = 0;
+        snprintf(title, 22, "CONTROLLO CAMP.");
+        snprintf(lines[0], 22, "> Campana %d", (oledCursor % N_GRUPPI_ATTIVI) + 1);
+        snprintf(lines[1], 22, "Premi P1: Distesa");
+        snprintf(lines[2], 22, "UP/DOWN: Seleziona");
+        snprintf(btns[0], 8, "UP");
+        snprintf(btns[1], 8, "DOWN");
+        snprintf(btns[2], 8, "P1");
+        snprintf(btns[3], 8, "BACK");
+    } else if (oledScreenId == OLED_DIAG) {
+        snprintf(title, 22, "DIAGNOSTICA");
+        snprintf(lines[0], 22, "EEPROM: OK");
+        snprintf(lines[1], 22, "Pulsanti: OK");
+        snprintf(lines[2], 22, "Motori: PRONTI");
+        snprintf(btns[0], 8, "SKIP");
+        snprintf(btns[1], 8, "RESTART");
+        snprintf(btns[2], 8, "OK");
+        snprintf(btns[3], 8, "BACK");
+    } else {
+        snprintf(title, 22, "ARCHIVIO SD");
+        snprintf(lines[0], 22, "SPI: D50-D53");
+        snprintf(lines[1], 22, "Nessuna SD/Fase5");
+        snprintf(lines[2], 22, "Solo anteprima");
+        snprintf(btns[0], 8, "UP");
+        snprintf(btns[1], 8, "DOWN");
+        snprintf(btns[2], 8, "PLAY");
+        snprintf(btns[3], 8, "BACK");
+    }
+}
 
 static void inviaOledSeriale() {
+    char title[22];
+    char lines[3][22];
+    char btns[4][8];
+    int8_t cursorOut = -1;
+    compilaSchermoOled(title, lines, btns, cursorOut);
+
     uint8_t payload[120];
     payload[0] = oledScreenId;
-    payload[1] = (uint8_t)oledCursor;
+    payload[1] = (uint8_t)cursorOut;
     payload[2] = motoreSganciato ? 0x01 : 0x00;
     char textBuf[116];
-    if (motoreSganciato) {
-        snprintf(textBuf, sizeof(textBuf),
-            "EMERGENZA\nMotori sganciati\nPremi switch A4\nper riaggancio\n---|---|-|MENU");
-    } else if (oledScreenId == OLED_HOME) {
-        snprintf(textBuf, sizeof(textBuf),
-            "EBells26 [%d]\nCampane attive\nPronto (Mega)\nStato: OK\nBELL|DIAG|SD|INFO",
-            N_GRUPPI_ATTIVI);
-    } else if (oledScreenId == OLED_BELLS) {
-        snprintf(textBuf, sizeof(textBuf),
-            "CONTROLLO CAMP.\n> Campana %d\nPremi OK: P1\nPremi DOWN: +1\nUP|DOWN|P1|BACK",
-            (oledCursor % N_GRUPPI_ATTIVI) + 1);
-    } else if (oledScreenId == OLED_DIAG) {
-        snprintf(textBuf, sizeof(textBuf),
-            "DIAGNOSTICA\nEEPROM: OK\nPulsanti: OK\nMotori: PRONTI\nSKIP|RESTART|OK|BACK");
-    } else {
-        snprintf(textBuf, sizeof(textBuf),
-            "ARCHIVIO SD\nSPI: D50-D53\nNessuna SD/Fase5\nSolo anteprima\nUP|DOWN|PLAY|BACK");
-    }
+    snprintf(textBuf, sizeof(textBuf), "%s\n%s\n%s\n%s\n%s|%s|%s|%s",
+        title, lines[0], lines[1], lines[2], btns[0], btns[1], btns[2], btns[3]);
     size_t tlen = strlen(textBuf);
     if (tlen > sizeof(payload) - 3) tlen = sizeof(payload) - 3;
     memcpy(payload + 3, textBuf, tlen);
     inviaPacchettoBinario(MSG_OLED, payload, (uint8_t)(3 + tlen));
+}
+
+void segnaOledDirty() {
+    oledDirty = true;
+    inviaOledSeriale();
+}
+
+static void aggiornaOledFisico() {
+    static unsigned long ultimoRedraw = 0;
+    unsigned long now = millis();
+    if (!oledDirty || (now - ultimoRedraw < 100UL)) return;
+    ultimoRedraw = now;
+    oledDirty = false;
+
+    char title[22];
+    char lines[3][22];
+    char btns[4][8];
+    int8_t cursorOut = -1;
+    compilaSchermoOled(title, lines, btns, cursorOut);
+
+    u8g2.firstPage();
+    do {
+        u8g2.setFont(u8g2_font_6x10_tf);
+        u8g2.setDrawColor(1);
+        u8g2.drawStr(2, 11, title);
+        u8g2.drawHLine(0, 14, 128);
+
+        u8g2.setFont(u8g2_font_5x8_tf);
+        for (uint8_t i = 0; i < 3; i++) {
+            uint8_t y = 25 + i * 11;
+            if ((int8_t)i == cursorOut && lines[i][0] != '\0') {
+                u8g2.drawBox(0, y - 8, 128, 10);
+                u8g2.setDrawColor(0);
+                u8g2.drawStr(2, y, lines[i]);
+                u8g2.setDrawColor(1);
+            } else {
+                u8g2.drawStr(2, y, lines[i]);
+            }
+        }
+
+        u8g2.drawHLine(0, 52, 128);
+        u8g2.setFont(u8g2_font_5x7_tf);
+        for (uint8_t b = 0; b < 4; b++) {
+            if (btns[b][0] != '\0' && strcmp(btns[b], "---") != 0) {
+                uint8_t x = b * 32;
+                u8g2.drawFrame(x + 1, 54, 30, 10);
+                u8g2.drawStr(x + 3, 62, btns[b]);
+            }
+        }
+    } while (u8g2.nextPage());
 }
 
 static void gestisciPulsanteOled(uint8_t btn) {
@@ -401,7 +501,24 @@ static void gestisciPulsanteOled(uint8_t btn) {
     } else {
         if (btn == 3 || btn == 0) { oledScreenId = OLED_HOME; oledCursor = 0; }
     }
-    inviaOledSeriale();
+    segnaOledDirty();
+}
+
+static void aggiornaPulsantiOled() {
+    static bool          raw[4]        = { HIGH, HIGH, HIGH, HIGH };
+    static bool          confermato[4] = { HIGH, HIGH, HIGH, HIGH };
+    static unsigned long tCambio[4]    = { 0, 0, 0, 0 };
+    unsigned long now = millis();
+    for (uint8_t i = 0; i < 4; i++) {
+        bool lettura = digitalRead(PIN_OLED_BTN[i]);
+        if (lettura != raw[i]) { raw[i] = lettura; tCambio[i] = now; }
+        if ((now - tCambio[i]) >= 50UL && raw[i] != confermato[i]) {
+            confermato[i] = raw[i];
+            if (confermato[i] == LOW) {
+                gestisciPulsanteOled(i);
+            }
+        }
+    }
 }
 
 // ============================================================================
@@ -658,6 +775,9 @@ void setup() {
         pinMode(PIN_OLED_BTN[i], INPUT_PULLUP);
     }
     pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
+    u8g2.begin();
+    Wire.setClock(400000UL);
+    oledDirty = true;
     Serial.begin(115200);
     inviaConfigSeriale();
 }
@@ -952,6 +1072,8 @@ void loop() {
     aggiornaSwitchEmergenza();
     aggiornaLedSgancio();
     aggiornaPulsanti();
+    aggiornaPulsantiOled();
+    aggiornaOledFisico();
     leggiComandiSeriali();
     inviaStatoSeriale();
 
