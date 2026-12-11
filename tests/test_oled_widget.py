@@ -31,6 +31,13 @@ def test_oled_widget_offline_softkeys(qtbot):
     assert w.softkeys[0].text() == "SKIP"
     assert w.softkeys[1].text() == "RESTART"
 
+    # Verifica scaling con slider zoom
+    w_100 = w.width()
+    w.imposta_scala(1.4)
+    assert w.width() > w_100
+    w.imposta_scala(0.6)
+    assert w.width() < w_100
+
 
 def test_serial_msg_oled_decode(qtbot):
     class SignalHolder(QObject):

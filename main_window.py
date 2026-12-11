@@ -516,23 +516,28 @@ class MainWindow(QMainWindow):
 
         self.campane_layout = self.fila_sopra_layout
 
-        self.campane_container = QWidget()
-        self.campane_container.setLayout(self.campane_box_layout)
-        self.scroll = QScrollArea()
-        self.scroll.setWidget(self.campane_container)
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        layout_master.addWidget(self.scroll, stretch=1)
-
-        # 1b. Display OLED virtuale 0.96" + 4 softkey contestuali (affiancato alle 6 campane)
+        # Display OLED virtuale 0.96" + 4 softkey contestuali (subito accanto alle 6 campane)
         self.pannello_oled = PannelloOledWidget(self)
-        self.pannello_oled.setFixedWidth(245)
         self.pannello_oled.softkey_pressed.connect(self._on_oled_softkey)
         self.pannello_oled.offline_bell_command.connect(self.dispatch_comando)
         layout_oled = QVBoxLayout()
         layout_oled.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         layout_oled.addWidget(self.pannello_oled)
-        layout_master.addLayout(layout_oled)
+
+        layout_campane_e_oled = QHBoxLayout()
+        layout_campane_e_oled.setContentsMargins(0, 0, 0, 0)
+        layout_campane_e_oled.setSpacing(12)
+        layout_campane_e_oled.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        layout_campane_e_oled.addLayout(self.campane_box_layout)
+        layout_campane_e_oled.addLayout(layout_oled)
+
+        self.campane_container = QWidget()
+        self.campane_container.setLayout(layout_campane_e_oled)
+        self.scroll = QScrollArea()
+        self.scroll.setWidget(self.campane_container)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        layout_master.addWidget(self.scroll, stretch=1)
 
         # 2. Zona destra: Pannello Globale
         layout_destro = QVBoxLayout()
@@ -1470,6 +1475,8 @@ class MainWindow(QMainWindow):
         for pw in self.campane_widgets.values():
             if hasattr(pw, 'imposta_scala'):
                 pw.imposta_scala(scala_effettiva)
+        if hasattr(self, 'pannello_oled'):
+            self.pannello_oled.imposta_scala(valore / 100.0)
 
     def crea_campane_dinamicamente(self, num_campane, forza=False):
         """Crea e dispone i riquadri di controllo per il numero specificato di campane."""

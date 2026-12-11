@@ -22,11 +22,22 @@ class OledCanvasWidget(QWidget):
         self.setMinimumSize(224, 112)
         self.setMaximumHeight(136)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._scala = 1.0
         self._title = "EBells26"
         self._lines = ["Campane pronte", "Modalita' locale", "Stato: OK"]
         self._buttons = ["BELL", "DIAG", "SD", "INFO"]
         self._cursor = -1
         self._flags = 0
+
+    def imposta_scala(self, scala):
+        """Scala le dimensioni del canvas OLED in base allo zoom (0.5 - 1.5)."""
+        self._scala = max(0.5, min(1.8, float(scala)))
+        w = max(120, int(224 * self._scala))
+        h = max(64, int(116 * self._scala))
+        self.setMinimumSize(w, h)
+        self.setMaximumHeight(int(136 * self._scala))
+        self.updateGeometry()
+        self.update()
 
     def set_state(self, title, lines, buttons, cursor=-1, flags=0):
         """Aggiorna il contenuto testuale del display OLED e ridisegna."""
@@ -72,7 +83,8 @@ class OledCanvasWidget(QWidget):
         col_body = QColor("#fca5a5") if emergenza else QColor("#38bdf8")
 
         painter.setPen(col_top)
-        painter.setFont(QFont("Consolas", 9, QFont.Weight.Bold))
+        s = getattr(self, '_scala', 1.0)
+        painter.setFont(QFont("Consolas", max(6, round(9 * s)), QFont.Weight.Bold))
         painter.drawText(
             QRectF(sx + 3, sy, sw - 6, top_h),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -89,7 +101,7 @@ class OledCanvasWidget(QWidget):
         body_h = sh - top_h - footer_h - 4
         row_h = body_h / 3.0
 
-        painter.setFont(QFont("Consolas", 8))
+        painter.setFont(QFont("Consolas", max(5, round(8 * s))))
         for i, line in enumerate(self._lines):
             ry = body_y + i * row_h
             if i == self._cursor and line:
@@ -108,7 +120,7 @@ class OledCanvasWidget(QWidget):
         # Barra inferiore softkey (4 etichette contestuali)
         fy = sy + sh - footer_h
         slot_w = sw / 4.0
-        painter.setFont(QFont("Consolas", 7, QFont.Weight.Bold))
+        painter.setFont(QFont("Consolas", max(5, round(7 * s)), QFont.Weight.Bold))
         for idx, lbl in enumerate(self._buttons):
             bx = sx + idx * slot_w + 1
             bw = slot_w - 2
@@ -175,8 +187,22 @@ class PannelloOledWidget(QFrame):
             self.softkeys.append(btn)
         layout.addLayout(btn_row)
 
+        self._scala = 1.0
+        self.setFixedWidth(245)
+
         self._render_offline()
         self.imposta_tema()
+
+    def imposta_scala(self, scala):
+        """Scala il pannello OLED e i suoi 4 softkey in sincronia con lo slider zoom."""
+        self._scala = max(0.5, min(1.8, float(scala)))
+        self.setFixedWidth(max(140, int(245 * self._scala)))
+        self.canvas.imposta_scala(self._scala)
+        btn_h = max(18, int(26 * self._scala))
+        for btn in self.softkeys:
+            btn.setMinimumHeight(btn_h)
+        self.imposta_tema()
+        self.updateGeometry()
 
     def imposta_modalita_online(self, online, num_campane=None):
         """Commuta tra modalita' mirror seriale (Arduino) e simulazione offline."""
@@ -305,6 +331,8 @@ class PannelloOledWidget(QFrame):
             btn_bg = "#e2e8f0"
             btn_hv = "#cbd5e1"
 
+        font_lbl = max(6.5, round(8.5 * getattr(self, '_scala', 1.0), 1))
+        font_btn = max(6.0, round(7.5 * getattr(self, '_scala', 1.0), 1))
         self.setStyleSheet(f"""
             QFrame#pannello_oled {{
                 background-color: {bg};
@@ -313,14 +341,14 @@ class PannelloOledWidget(QFrame):
             }}
             QFrame#pannello_oled QLabel {{
                 color: {fg};
-                font-size: 8.5pt;
+                font-size: {font_lbl}pt;
             }}
             QFrame#pannello_oled QPushButton {{
                 background-color: {btn_bg};
                 color: {fg};
                 border: 1px solid {bd};
                 border-radius: 4px;
-                font-size: 7.5pt;
+                font-size: {font_btn}pt;
                 font-weight: bold;
                 padding: 2px 4px;
             }}
