@@ -143,10 +143,10 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 | STEP | **D33** | TB6600 `PUL+` (`PUL-` a GND) | `PIN_STEP[5]` |
 | DIR | **D49** | TB6600 `DIR+` (`DIR-` a GND) | `PIN_DIR[5]` |
 | EN | **D7** | TB6600 `ENA+` (`ENA-` a GND) | `PIN_EN[5]` |
-| Pulsante P1 (DISTESA) | **D50** | Pulsante verso GND | `INPUT_PULLUP` (MISO) |
-| Pulsante P2 (SALITA) | **D51** | Pulsante verso GND | `INPUT_PULLUP` (MOSI) |
-| Pulsante P3 (CONCERTO) | **D52** | Pulsante verso GND | `INPUT_PULLUP` (SCK) |
-| Pulsante P4 (CALATA) | **D53** | Pulsante verso GND | `INPUT_PULLUP` (SS) |
+| Pulsante P1 (DISTESA) | **D24** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P2 (SALITA) | **D25** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P3 (CONCERTO) | **D28** | Pulsante verso GND | `INPUT_PULLUP` |
+| Pulsante P4 (CALATA) | **D29** | Pulsante verso GND | `INPUT_PULLUP` |
 | *LED P1..P4* | *Solo GUI* | Visualizzati a schermo | Nessun pin fisico |
 
 ---
@@ -155,7 +155,7 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 > **Nessun vincolo di spazio pin**: Tutti i LED di stato delle campane sono gestiti esclusivamente a schermo nella GUI Python, azzerando l'impiego di pin fisici sulla scheda. Ogni campana richiede solamente 7 pin (3 per il driver motore + 4 per i pulsanti). Su Arduino Mega 2560 sono disponibili decine di pin GPIO liberi, consentendo l'espansione e l'aggiunta di nuove campane senza problemi di pin.
 
 > [!NOTE]
-> **Pin SPI (D50-D53)**: I pin D50-D53 sono usati come normali ingressi digitali GPIO con `INPUT_PULLUP` per i pulsanti della Campana 6. Nessuna libreria SPI è attiva nel firmware; non collegare periferiche bus SPI contemporaneamente.
+> **Bus SPI (D50-D53) e I2C (D20-D21)**: I pin `D50-D53` sono riservati al modulo SD Card (SPI hardware), mentre `D20-D21` sono riservati al display OLED 0.96" (I2C). I pulsanti della Campana 6 sono stati spostati su `D24, D25, D28, D29`.
 
 ---
 
@@ -166,6 +166,9 @@ stepper e pannello pulsanti (4 pulsanti fisici).
 | Buzzer passivo | **D9** | Terminale + buzzer verso GND | Tocchi di tutte le campane |
 | Switch Sgancio Emergenza | **A4** | Switch a levetta verso GND | Agisce su **tutte le campane** |
 | LED Stato Sgancio | **A5** | LED + R 220Ω verso GND | Unico LED fisico sul quadro |
+| Display OLED 0.96" (I2C) | **D20 (SDA), D21 (SCL)** | OLED `SDA` / `SCL` (`VCC` 5V, `GND`) | Interfaccia operatore locale |
+| Pulsanti OLED (B1..B4) | **D18, D19, D22, D23** | Pulsanti verso GND (`INPUT_PULLUP`) | Softkey contestuali (configurabili da GUI) |
+| Modulo SD Card (SPI) | **D50–D53** | `MISO` (D50), `MOSI` (D51), `SCK` (D52), `CS` (D53) | Archiviazione autonoma `.ebc` |
 | **GND comune** | **GND (Mega)** | Stella di massa | Comune a Mega e tutti i driver |
 | Serial (USB/GUI) | **D0, D1** | Riservati | Comunicazione con GUI Python |
 
@@ -185,17 +188,16 @@ Con la rimozione di tutti i LED fisici delle campane (ora gestiti esclusivamente
 | **D10, D11, D12**| Motore 1 (Camp. 2) | Output | STEP (D10), EN (D11), DIR (D12) |
 | **D13** | **LIBERO** | — | LED onboard Mega non utilizzato |
 | **D14-D17** | Pulsanti Campana 5 | Input | P1-P4 con `INPUT_PULLUP` |
-| **D18-D20** | Motore 6 (Camp. 7) | Output | STEP (D18), DIR (D19), EN (D20) |
-| **D21-D24** | Pulsanti Campana 7 | Input | P1-P4 con `INPUT_PULLUP` |
-| **D25** | **LIBERO** | — | Pin digitale disponibile per espansione |
+| **D18, D19, D22, D23** | Pulsanti OLED (B1..B4) | Input | Softkey menu OLED (`INPUT_PULLUP`, configurabili) |
+| **D20, D21** | OLED 0.96" I2C | I2C | `SDA` (D20), `SCL` (D21) |
+| **D24, D25, D28, D29** | Pulsanti Campana 6 | Input | P1-P4 con `INPUT_PULLUP` |
 | **D26, D27, D32**| Motore 4 (Camp. 5) | Output | STEP (D26), DIR (D27), EN (D32) |
-| **D28-D31** | **LIBERI** | — | 4 pin completamente disponibili (Campana 8) |
-| **D34-D37** | **LIBERI** | — | 4 pin completamente disponibili |
+| **D30, D31, D34-D37** | **LIBERI** | — | Pin disponibili per espansioni |
 | **D38-D41** | Pulsanti Campana 4 | Input | P1-P4 con `INPUT_PULLUP` |
 | **D42, D43** | **LIBERI** | — | 2 pin completamente disponibili |
 | **D44-D46** | Motore 3 (Camp. 4) | Output | STEP (D44), DIR (D45), EN (D46) |
 | **D47, D48** | **LIBERI** | — | 2 pin completamente disponibili |
-| **D50-D53** | Pulsanti Campana 6 | Input | P1-P4 con `INPUT_PULLUP` |
+| **D50-D53** | Modulo SD Card (SPI) | SPI | `MISO` (D50), `MOSI` (D51), `SCK` (D52), `CS` (D53) |
 | **A0-A3** | Pulsanti Campana 1 | Input | P1-P4 con `INPUT_PULLUP` |
 | **A4** | Switch Emergenza | Input | Toggle verso GND |
 | **A5** | LED Sgancio Fisico | Output | LED segnalazione stato sgancio emergenza |

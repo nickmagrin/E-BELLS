@@ -8,6 +8,13 @@ static const uint8_t PIN_BUZZER           = 9;
 static const uint8_t PIN_SWITCH_EMERGENZA = A4;  
 static const uint8_t PIN_LED_SGANCIO     = A5;  
 
+// Interfaccia OLED I2C (D20=SDA, D21=SCL) + 4 Pulsanti Menu + Modulo SD SPI (D50-D53)
+static const uint8_t PIN_OLED_SDA            = 20;
+static const uint8_t PIN_OLED_SCL            = 21;
+static const uint8_t PIN_SD_CS               = 53;
+static const uint8_t PIN_OLED_BTN_DEFAULT[4] = { 18, 19, 22, 23 };
+static uint8_t       PIN_OLED_BTN[4]         = { 18, 19, 22, 23 };
+
 #define N_GRUPPI_ATTIVI 6  
 
 #if (N_GRUPPI_ATTIVI > 1)
@@ -26,7 +33,7 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
         { A10, A11, A12, A13 },
         { 38, 39, 40, 41 },
         { 14, 15, 16, 17 },
-        { 50, 51, 52, 53 }
+        { 24, 25, 28, 29 }
     };
 
     // Array dinamici attivi (inizializzati con i default, aggiornabili da EEPROM / seriale)
@@ -40,7 +47,7 @@ static const uint8_t PIN_LED_SGANCIO     = A5;
         { {A10, A11, A12, A13} },
         { {38, 39, 40, 41} },
         { {14, 15, 16, 17} },
-        { {50, 51, 52, 53} }
+        { {24, 25, 28, 29} }
     };
 
     static uint8_t campanaPerGruppo[] = { 0, 1, 2, 3, 4, 5 };
@@ -129,12 +136,13 @@ enum TipoMessaggio : uint8_t {
     MSG_DATA   = 0x01,  // Telemetria campane
     MSG_TOCCO  = 0x02,  // Evento tocco campana
     MSG_CONFIG = 0x03,  // Configurazione (num_campane, microstepping)
-    MSG_PULSANTE = 0x04 // Evento pressione pulsante fisico
+    MSG_PULSANTE = 0x04, // Evento pressione pulsante fisico
+    MSG_OLED     = 0x05  // Stato/testo display OLED + etichette softkey
 };
 
 // Invia un frame binario con header sincrono, tipo, lunghezza, payload e checksum XOR.
 static void inviaPacchettoBinario(uint8_t tipo, const uint8_t* payload, uint8_t len) {
-    uint8_t frame[64];
+    uint8_t frame[128];
     if ((uint16_t)(4 + len + 1) > sizeof(frame)) return;
     frame[0] = SYNC1;
     frame[1] = SYNC2;
@@ -162,6 +170,7 @@ static void inviaPulsanteSeriale(uint8_t ig, uint8_t btn) {
 }
 
 void inviaConfigSeriale();
+
 
 // Rileva il punto di tocco del battacchio, attiva il buzzer e invia l'evento alla GUI.
 void verificaTocco(uint8_t ic) {
@@ -336,11 +345,71 @@ void aggiornaStateMachine(uint8_t ig) {
 }
 
 // ============================================================================
+// STATO DISPLAY OLED & SOFTKEY CONTESTUALI (FASE 2: MIRROR SERIALE)
+// ============================================================================
+enum SchermoOledId : uint8_t {
+    OLED_HOME = 0,
+    OLED_BELLS = 1,
+    OLED_DIAG = 2,
+    OLED_SD = 3
+};
+static uint8_t oledScreenId = OLED_HOME;
+static int8_t  oledCursor   = 0;
+
+static void inviaOledSeriale() {
+    uint8_t payload[120];
+    payload[0] = oledScreenId;
+    payload[1] = (uint8_t)oledCursor;
+    payload[2] = motoreSganciato ? 0x01 : 0x00;
+    char textBuf[116];
+    if (motoreSganciato) {
+        snprintf(textBuf, sizeof(textBuf),
+            "EMERGENZA\nMotori sganciati\nPremi switch A4\nper riaggancio\n---|---|-|MENU");
+    } else if (oledScreenId == OLED_HOME) {
+        snprintf(textBuf, sizeof(textBuf),
+            "EBells26 [%d]\nCampane attive\nPronto (Mega)\nStato: OK\nBELL|DIAG|SD|INFO",
+            N_GRUPPI_ATTIVI);
+    } else if (oledScreenId == OLED_BELLS) {
+        snprintf(textBuf, sizeof(textBuf),
+            "CONTROLLO CAMP.\n> Campana %d\nPremi OK: P1\nPremi DOWN: +1\nUP|DOWN|P1|BACK",
+            (oledCursor % N_GRUPPI_ATTIVI) + 1);
+    } else if (oledScreenId == OLED_DIAG) {
+        snprintf(textBuf, sizeof(textBuf),
+            "DIAGNOSTICA\nEEPROM: OK\nPulsanti: OK\nMotori: PRONTI\nSKIP|RESTART|OK|BACK");
+    } else {
+        snprintf(textBuf, sizeof(textBuf),
+            "ARCHIVIO SD\nSPI: D50-D53\nNessuna SD/Fase5\nSolo anteprima\nUP|DOWN|PLAY|BACK");
+    }
+    size_t tlen = strlen(textBuf);
+    if (tlen > sizeof(payload) - 3) tlen = sizeof(payload) - 3;
+    memcpy(payload + 3, textBuf, tlen);
+    inviaPacchettoBinario(MSG_OLED, payload, (uint8_t)(3 + tlen));
+}
+
+static void gestisciPulsanteOled(uint8_t btn) {
+    if (btn >= 4) return;
+    if (oledScreenId == OLED_HOME) {
+        if (btn == 0) { oledScreenId = OLED_BELLS; oledCursor = 0; }
+        else if (btn == 1) { oledScreenId = OLED_DIAG; oledCursor = 0; }
+        else if (btn == 2) { oledScreenId = OLED_SD; oledCursor = 0; }
+        else if (btn == 3) { oledScreenId = OLED_HOME; }
+    } else if (oledScreenId == OLED_BELLS) {
+        if (btn == 0) oledCursor = (oledCursor + N_GRUPPI_ATTIVI - 1) % N_GRUPPI_ATTIVI;
+        else if (btn == 1) oledCursor = (oledCursor + 1) % N_GRUPPI_ATTIVI;
+        else if (btn == 2) onPulsante1((uint8_t)(oledCursor % N_GRUPPI_ATTIVI));
+        else if (btn == 3) { oledScreenId = OLED_HOME; oledCursor = 0; }
+    } else {
+        if (btn == 3 || btn == 0) { oledScreenId = OLED_HOME; oledCursor = 0; }
+    }
+    inviaOledSeriale();
+}
+
+// ============================================================================
 // GESTIONE MEMORIZZAZIONE PIN E PARAMETRI SU EEPROM
 // ============================================================================
 #define EEPROM_MAGIC_0 0xEB
 #define EEPROM_MAGIC_1 0x26
-#define EEPROM_VERSION 2
+#define EEPROM_VERSION 3
 #define EEPROM_START_ADDR 0
 
 struct PinCampanaEEPROM {
@@ -370,6 +439,8 @@ struct ConfigEEPROM {
     uint8_t nCampane;
     uint8_t hasPins;
     PinCampanaEEPROM pinCampane[N_GRUPPI_ATTIVI];
+    uint8_t hasOledPins;
+    uint8_t oledBtnPins[4];
     uint8_t hasParams;
     ParamCampanaEEPROM paramCampane[N_MAX_CAMPANE];
     uint8_t checksum;
@@ -444,6 +515,11 @@ static bool caricaDatiDaEEPROM() {
                 gruppi[i].pinBtn[3] = cfg.pinCampane[i].p4;
             }
         }
+        if (cfg.hasOledPins) {
+            for (uint8_t i = 0; i < 4; i++) {
+                PIN_OLED_BTN[i] = cfg.oledBtnPins[i];
+            }
+        }
         if (cfg.hasParams) {
             for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
                 applicaParametriCampana(i,
@@ -483,6 +559,10 @@ static void salvaPinSuEEPROM() {
         cfg.pinCampane[i].p3   = gruppi[i].pinBtn[2];
         cfg.pinCampane[i].p4   = gruppi[i].pinBtn[3];
     }
+    cfg.hasOledPins = 1;
+    for (uint8_t i = 0; i < 4; i++) {
+        cfg.oledBtnPins[i] = PIN_OLED_BTN[i];
+    }
     cfg.checksum = calcolaChecksumEEPROM(cfg);
     EEPROM.put(EEPROM_START_ADDR, cfg);
 }
@@ -511,6 +591,7 @@ static void resetPinEEPROM() {
     EEPROM.get(EEPROM_START_ADDR, cfg);
     if (cfg.magic0 == EEPROM_MAGIC_0 && cfg.magic1 == EEPROM_MAGIC_1 && cfg.version == EEPROM_VERSION) {
         cfg.hasPins = 0;
+        cfg.hasOledPins = 0;
         cfg.checksum = calcolaChecksumEEPROM(cfg);
         EEPROM.put(EEPROM_START_ADDR, cfg);
     }
@@ -530,6 +611,9 @@ static void applicaPinHardware() {
     for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
         uint8_t ic = campanaPerGruppo[ig];
         motoreAggiornaPin(&motori[ic], PIN_STEP[ig], PIN_DIR[ig], PIN_EN[ig]);
+    }
+    for (uint8_t i = 0; i < 4; i++) {
+        pinMode(PIN_OLED_BTN[i], INPUT_PULLUP);
     }
     pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
 }
@@ -569,6 +653,9 @@ void setup() {
         uint8_t ic = campanaPerGruppo[ig];
         motoreStepperInit(&motori[ic], PIN_STEP[ig], PIN_DIR[ig], PIN_EN[ig]);
         configuraMotore(ic);
+    }
+    for (uint8_t i = 0; i < 4; i++) {
+        pinMode(PIN_OLED_BTN[i], INPUT_PULLUP);
     }
     pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
     Serial.begin(115200);
@@ -734,6 +821,30 @@ void eseguiComandoSeriale(const char* cmd) {
                 gruppi[idx].pinBtn[3] = decodificaPin(tokens[7]);
             }
         }
+    } else if (strncmp(cmd, "SETOLEDPINS:", 12) == 0) {
+        // Formato: SETOLEDPINS:<b1>,<b2>,<b3>,<b4>
+        char temp[40];
+        strncpy(temp, cmd + 12, sizeof(temp) - 1);
+        temp[sizeof(temp) - 1] = '\0';
+        char* tokens[4];
+        uint8_t n_tokens = 0;
+        char* token = strtok(temp, ",");
+        while (token != nullptr && n_tokens < 4) {
+            tokens[n_tokens++] = token;
+            token = strtok(nullptr, ",");
+        }
+        if (n_tokens == 4) {
+            for (uint8_t i = 0; i < 4; i++) {
+                PIN_OLED_BTN[i] = decodificaPin(tokens[i]);
+            }
+        }
+    } else if (strcmp(cmd, "GETOLEDPINS") == 0) {
+        Serial.print("OLEDPININFO:");
+        for (uint8_t i = 0; i < 4; i++) {
+            Serial.print(PIN_OLED_BTN[i]);
+            if (i < 3) Serial.print(',');
+        }
+        Serial.println();
     } else if (strcmp(cmd, "SAVEPINS") == 0) {
         salvaPinSuEEPROM();
         applicaPinHardware();
@@ -749,8 +860,15 @@ void eseguiComandoSeriale(const char* cmd) {
             gruppi[i].pinBtn[2] = GRUPPI_DEFAULT[i][2];
             gruppi[i].pinBtn[3] = GRUPPI_DEFAULT[i][3];
         }
+        for (uint8_t i = 0; i < 4; i++) {
+            PIN_OLED_BTN[i] = PIN_OLED_BTN_DEFAULT[i];
+        }
         applicaPinHardware();
         Serial.println("PINS:RESET");
+    } else if (strncmp(cmd, "OLEDBTN:", 8) == 0) {
+        gestisciPulsanteOled((uint8_t)atoi(cmd + 8));
+    } else if (strcmp(cmd, "GETOLED") == 0) {
+        inviaOledSeriale();
     } else if (strcmp(cmd, "GETPINS") == 0) {
         for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) {
             Serial.print("PININFO:");

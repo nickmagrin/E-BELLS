@@ -3,7 +3,7 @@ import struct
 import serial
 from PyQt6.QtCore import QThread, pyqtSignal
 from core.config import (
-    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, MSG_PULSANTE, NOTE_FREQUENZE_DEFAULT
+    SYNC1, SYNC2, MSG_DATA, MSG_TOCCO, MSG_CONFIG, MSG_PULSANTE, MSG_OLED, NOTE_FREQUENZE_DEFAULT
 )
 
 class SerialThread(QThread):
@@ -13,6 +13,7 @@ class SerialThread(QThread):
     connection_lost = pyqtSignal(str)
     tocco_received = pyqtSignal(int)
     pulsante_received = pyqtSignal(int, str)
+    oled_received = pyqtSignal(dict)
 
     def __init__(self, port, baudrate=115200):
         super().__init__()
@@ -109,6 +110,30 @@ class SerialThread(QThread):
                     cmd_str = mappa_btn.get(btn_num, "P1")
                     self.pulsante_received.emit(ig, cmd_str)
 
+            elif msg_type == MSG_OLED:
+                if len(payload) >= 3:
+                    screen_id = int(payload[0])
+                    cursor = struct.unpack_from('<b', payload, 1)[0]
+                    flags = int(payload[2])
+                    raw_text = payload[3:].decode('ascii', errors='replace')
+                    parts = raw_text.split('\n')
+                    title = parts[0] if len(parts) > 0 else ""
+                    lines = parts[1:4] if len(parts) > 1 else []
+                    while len(lines) < 3:
+                        lines.append("")
+                    btns_raw = parts[4] if len(parts) > 4 else ""
+                    buttons = btns_raw.split('|') if btns_raw else ["", "", "", ""]
+                    while len(buttons) < 4:
+                        buttons.append("")
+                    self.oled_received.emit({
+                        "screen_id": screen_id,
+                        "cursor": cursor,
+                        "flags": flags,
+                        "title": title,
+                        "lines": lines[:3],
+                        "buttons": buttons[:4],
+                    })
+
         except Exception:
             pass
 
@@ -153,6 +178,39 @@ class SerialThread(QThread):
                 self.send_raw_command(f"SETPIN:{idx},{step},{dir_},{en},{p1},{p2},{p3},{p4}")
                 time.sleep(0.01)
             self.send_raw_command("SAVEPINS")
+            return True
+        except Exception:
+            return False
+
+    def invia_configurazione_oled_pin(self, oled_pins):
+        """Invia i 4 pin dei pulsanti OLED all'Arduino e salva in EEPROM."""
+        if not (self.ser and self.ser.is_open):
+            return False
+        try:
+            b1, b2, b3, b4 = oled_pins[:4]
+            self.send_raw_command(f"SETOLEDPINS:{b1},{b2},{b3},{b4}")
+            time.sleep(0.01)
+            self.send_raw_command("SAVEPINS")
+            return True
+        except Exception:
+            return False
+
+    def invia_pulsante_oled(self, btn_idx):
+        """Invia alla scheda Arduino la pressione di uno dei 4 pulsanti virtuali OLED (0..3)."""
+        if not (self.ser and self.ser.is_open):
+            return False
+        try:
+            self.send_raw_command(f"OLEDBTN:{int(btn_idx)}")
+            return True
+        except Exception:
+            return False
+
+    def richiedi_stato_oled(self):
+        """Richiede all'Arduino l'invio immediato dello stato corrente del display OLED."""
+        if not (self.ser and self.ser.is_open):
+            return False
+        try:
+            self.send_raw_command("GETOLED")
             return True
         except Exception:
             return False

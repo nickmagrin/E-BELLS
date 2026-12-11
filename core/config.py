@@ -124,6 +124,7 @@ MSG_DATA   = 0x01
 MSG_TOCCO  = 0x02
 MSG_CONFIG = 0x03
 MSG_PULSANTE = 0x04
+MSG_OLED     = 0x05
 
 NOTE_FREQUENZE_DEFAULT = [880, 440, 523, 587, 784, 988]
 
@@ -440,8 +441,51 @@ PIN_DEFAULT_BASE_CAMPANE = [
     {"step": "D3", "dir": "D4", "en": "D6", "p1": "A10", "p2": "A11", "p3": "A12", "p4": "A13"},
     {"step": "D44", "dir": "D45", "en": "D46", "p1": "D38", "p2": "D39", "p3": "D40", "p4": "D41"},
     {"step": "D26", "dir": "D27", "en": "D32", "p1": "D14", "p2": "D15", "p3": "D16", "p4": "D17"},
-    {"step": "D33", "dir": "D49", "en": "D7", "p1": "D50", "p2": "D51", "p3": "D52", "p4": "D53"},
+    {"step": "D33", "dir": "D49", "en": "D7", "p1": "D24", "p2": "D25", "p3": "D28", "p4": "D29"},
 ]
+
+PIN_OLED_FIXED = {"sda": "D20", "scl": "D21"}
+PIN_SD_FIXED   = {"miso": "D50", "mosi": "D51", "sck": "D52", "cs": "D53"}
+PIN_OLED_BTN_DEFAULT = ["D18", "D19", "D22", "D23"]
+OLED_BTN_PINS = list(PIN_OLED_BTN_DEFAULT)
+
+def carica_oled_pins_json():
+    """Carica i pin dei 4 pulsanti OLED da config/oled_pins.json, se presente."""
+    global OLED_BTN_PINS
+    f_path = _risolvi_file_config("oled_pins.json")
+    if os.path.exists(f_path):
+        try:
+            with open(f_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            pins = data.get("oled_buttons", [])
+            if isinstance(pins, list) and len(pins) == 4:
+                OLED_BTN_PINS = [formatta_pin_standard(p) for p in pins]
+                return list(OLED_BTN_PINS)
+        except Exception:
+            pass
+    OLED_BTN_PINS = list(PIN_OLED_BTN_DEFAULT)
+    return list(OLED_BTN_PINS)
+
+def salva_oled_pins_json(pins):
+    """Salva i pin dei 4 pulsanti OLED in config/oled_pins.json (e in dist/config se presente)."""
+    global OLED_BTN_PINS
+    norm = [formatta_pin_standard(p) for p in pins[:4]]
+    while len(norm) < 4:
+        norm.append(PIN_OLED_BTN_DEFAULT[len(norm)])
+    OLED_BTN_PINS = norm
+    percorsi = [os.path.join(CONFIG_DIR, "oled_pins.json")]
+    dist_cfg_dir = os.path.join(BASE_DIR, "dist", "config")
+    if os.path.isdir(dist_cfg_dir):
+        percorsi.append(os.path.join(dist_cfg_dir, "oled_pins.json"))
+    for p_out in percorsi:
+        try:
+            os.makedirs(os.path.dirname(p_out), exist_ok=True)
+            with open(p_out, "w", encoding="utf-8") as f:
+                json.dump({"oled_buttons": norm}, f, indent=2)
+        except Exception:
+            pass
+
+carica_oled_pins_json()
 
 def formatta_pin_standard(p):
     """Normalizza la notazione del pin (es. 'A0', 'D2', '2') in formato standard 'D2' o 'A0'."""
@@ -453,12 +497,12 @@ def formatta_pin_standard(p):
     return p_str
 
 PIN_DEFAULT_NUOVE_CAMPANE = [
-    # Campana 7 (Idx 6)
-    {"step": "D18", "dir": "D19", "en": "D20", "p1": "D21", "p2": "D22", "p3": "D23", "p4": "D24"},
+    # Campana 7 (Idx 6) — evita D18-D25, D28-D29 (OLED/Campana 6) e D50-D53 (SD SPI)
+    {"step": "D30", "dir": "D31", "en": "D34", "p1": "D35", "p2": "D36", "p3": "D37", "p4": "D42"},
     # Campana 8 (Idx 7)
-    {"step": "D25", "dir": "D28", "en": "D29", "p1": "D30", "p2": "D31", "p3": "D34", "p4": "D35"},
+    {"step": "D43", "dir": "D47", "en": "D48", "p1": "A14", "p2": "A15", "p3": "D13", "p4": "D50"},
     # Campana 9 (Idx 8)
-    {"step": "D36", "dir": "D37", "en": "D42", "p1": "D43", "p2": "D47", "p3": "D48", "p4": "A14"},
+    {"step": "D51", "dir": "D52", "en": "D53", "p1": "D18", "p2": "D19", "p3": "D22", "p4": "D23"},
 ]
 
 def ottieni_pin_proposti_campana(id_campana):

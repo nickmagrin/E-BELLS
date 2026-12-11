@@ -143,10 +143,10 @@ stepper driver and push-button panel (4 physical buttons).
 | STEP | **D33** | TB6600 `PUL+` (`PUL-` to GND) | `PIN_STEP[5]` |
 | DIR | **D49** | TB6600 `DIR+` (`DIR-` to GND) | `PIN_DIR[5]` |
 | EN | **D7** | TB6600 `ENA+` (`ENA-` to GND) | `PIN_EN[5]` |
-| Button P1 (SWING) | **D50** | Button to GND | `INPUT_PULLUP` (MISO) |
-| Button P2 (RAISE) | **D51** | Button to GND | `INPUT_PULLUP` (MOSI) |
-| Button P3 (CONCERT) | **D52** | Button to GND | `INPUT_PULLUP` (SCK) |
-| Button P4 (LOWER) | **D53** | Button to GND | `INPUT_PULLUP` (SS) |
+| Button P1 (SWING) | **D24** | Button to GND | `INPUT_PULLUP` |
+| Button P2 (RAISE) | **D25** | Button to GND | `INPUT_PULLUP` |
+| Button P3 (CONCERT) | **D28** | Button to GND | `INPUT_PULLUP` |
+| Button P4 (LOWER) | **D29** | Button to GND | `INPUT_PULLUP` |
 | *LEDs P1..P4* | *GUI only*| On-screen virtual LEDs | No physical pin |
 
 ---
@@ -158,6 +158,9 @@ stepper driver and push-button panel (4 physical buttons).
 | Passive Buzzer | **D9** | Buzzer + terminal to GND | Acoustic strikes for all bells |
 | Emergency Release Switch | **A4** | Toggle switch to GND | Affects **all bells** simultaneously |
 | Release Status LED | **A5** | LED + 220Ω resistor to GND | Sole physical LED on control panel |
+| OLED 0.96" Display (I²C) | **D20 (SDA), D21 (SCL)** | OLED `SDA` / `SCL` (`VCC` 5V, `GND`) | Local operator interface (`U8g2`) |
+| OLED Control Buttons (B1..B4) | **D18, D19, D22, D23** | Buttons to GND (`INPUT_PULLUP`) | Context-sensitive softkeys (GUI-configurable) |
+| SD Card Module (SPI) | **D50–D53** | `MISO` (D50), `MOSI` (D51), `SCK` (D52), `CS` (D53) | Autonomous `.ebc` recording storage |
 | **Common GND** | **GND (Mega)** | Central star ground | Common to Mega and all drivers |
 | Serial (USB/GUI) | **D0, D1** | Reserved | Communication with Python GUI |
 

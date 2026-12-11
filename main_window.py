@@ -55,6 +55,7 @@ from datetime import datetime
 
 from ui.styles import genera_foglio_stile_globale
 from ui.widgets.bell_panel import PannelloCampanaWidget
+from ui.widgets.oled_widget import PannelloOledWidget
 from ui.dialogs.process_dialogs import DialogCaricamento, DialogEstraiExe
 from ui.dialogs.control_panel import FinestraPannelloControllo
 from ui.dialogs.bell_manager import DialogAggiungiCampana, DialogRiordinaCampane
@@ -500,7 +501,7 @@ class MainWindow(QMainWindow):
         # 1. Zona sinistra: Area scrollabile per le campane (disposte su 1 o 2 file centrate)
         self.campane_box_layout = QVBoxLayout()
         self.campane_box_layout.setSpacing(10)
-        self.campane_box_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.campane_box_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
         self.fila_sopra_layout = QHBoxLayout()
         self.fila_sopra_layout.setSpacing(8)
@@ -520,8 +521,18 @@ class MainWindow(QMainWindow):
         self.scroll = QScrollArea()
         self.scroll.setWidget(self.campane_container)
         self.scroll.setWidgetResizable(True)
-        self.scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         layout_master.addWidget(self.scroll, stretch=1)
+
+        # 1b. Display OLED virtuale 0.96" + 4 softkey contestuali (affiancato alle 6 campane)
+        self.pannello_oled = PannelloOledWidget(self)
+        self.pannello_oled.setFixedWidth(245)
+        self.pannello_oled.softkey_pressed.connect(self._on_oled_softkey)
+        self.pannello_oled.offline_bell_command.connect(self.dispatch_comando)
+        layout_oled = QVBoxLayout()
+        layout_oled.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        layout_oled.addWidget(self.pannello_oled)
+        layout_master.addLayout(layout_oled)
 
         # 2. Zona destra: Pannello Globale
         layout_destro = QVBoxLayout()
@@ -858,6 +869,9 @@ class MainWindow(QMainWindow):
         if hasattr(self, 'azione_tema_notte'):
             self.azione_tema_notte.setChecked(tema_norm == "notte")
         if hasattr(self, 'azione_tema_scuro'):
+            self.azione_tema_scuro.setChecked(tema_norm == "scuro")
+        if hasattr(self, 'pannello_oled'):
+            self.pannello_oled.imposta_tema(tema_norm)
             self.azione_tema_scuro.setChecked(tema_norm == "scuro")
 
         app_inst = QApplication.instance()
@@ -1526,7 +1540,9 @@ class MainWindow(QMainWindow):
             return
 
         num_campane = len(self.campane_widgets)
-        usa_due_file = (num_campane >= 4) and (self.isMaximized() or (self.height() >= 650 and self.width() >= 650))
+        usa_due_file = (num_campane >= 4)
+        if hasattr(self, 'pannello_oled'):
+            self.pannello_oled.imposta_num_campane(num_campane)
 
         modalita_attuale = getattr(self, '_modalita_due_file_attiva', None)
         if not forza and modalita_attuale == usa_due_file:
@@ -2805,7 +2821,10 @@ class MainWindow(QMainWindow):
                 self.serial_thread.connection_lost.connect(self.attiva_modalita_offline)
                 self.serial_thread.tocco_received.connect(self._on_tocco_seriale)
                 self.serial_thread.pulsante_received.connect(self._on_pulsante_seriale)
+                self.serial_thread.oled_received.connect(self.pannello_oled.aggiorna_da_seriale)
                 self.serial_thread.start()
+                if hasattr(self, 'pannello_oled'):
+                    self.pannello_oled.imposta_modalita_online(True)
                 self.setWindowTitle(f"EBells26 - Connesso ({port})")
                 self.is_offline = False
                 if hasattr(self, 'timer_fisica') and self.timer_fisica and self.timer_fisica.isActive():
@@ -2828,6 +2847,10 @@ class MainWindow(QMainWindow):
                     lista_pins.append(p)
             if lista_pins:
                 self.serial_thread.invia_configurazione_pin(lista_pins)
+            oled_pins = getattr(config, "OLED_BTN_PINS", None)
+            if oled_pins:
+                self.serial_thread.invia_configurazione_oled_pin(oled_pins)
+            self.serial_thread.richiedi_stato_oled()
 
             tutti_params = [config.calcola_parametri_campana(c) for c in config.CAMPANE_CONFIG]
             if tutti_params:
@@ -2836,11 +2859,18 @@ class MainWindow(QMainWindow):
     def sincronizza_pin_hardware(self):
         self.sincronizza_configurazione_hardware()
 
+    def _on_oled_softkey(self, btn_idx):
+        """Inoltra la pressione di un softkey OLED virtuale ad Arduino se connesso."""
+        if hasattr(self, 'serial_thread') and self.serial_thread and self.serial_thread.isRunning():
+            self.serial_thread.invia_pulsante_oled(btn_idx)
+
     def attiva_modalita_offline(self):
         """Attiva la modalità offline con fisica simulata (metronomo interno a 50Hz)."""
         print("Nessun hardware rilevato (o disconnesso). Avvio motore fisico simulato (Offline).")
         self.setWindowTitle("EBells26 - SIMULAZIONE OFFLINE")
         self.is_offline = True
+        if hasattr(self, 'pannello_oled'):
+            self.pannello_oled.imposta_modalita_online(False)
         if not self.campane_widgets:
             self.crea_campane_dinamicamente(len(config.CAMPANE_CONFIG))
         if self.timer_fisica is None:

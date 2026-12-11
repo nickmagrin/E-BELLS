@@ -17,7 +17,8 @@ from core.locale import tr
 from core.config import (
     NOTE_FREQUENZE_DEFAULT, CAMPANE_CONFIG, PIN_DEFAULT_BASE_CAMPANE,
     PIN_MEGA_TUTTI, formatta_pin_standard, ottieni_pin_proposti_campana,
-    calcola_parametri_campana, salva_file_parametri_json
+    calcola_parametri_campana, salva_file_parametri_json,
+    PIN_OLED_FIXED, PIN_SD_FIXED, PIN_OLED_BTN_DEFAULT, salva_oled_pins_json
 )
 from core.codegen import (
     aggiorna_tutti_pin_in_cablaggio_md,
@@ -289,10 +290,13 @@ class DialogConfigurazioneCablaggio(QDialog):
         self.lbl_stato_conflitti = QLabel(tr("cablaggio_nessun_conflitto"))
         box_destro.addWidget(self.lbl_stato_conflitti)
 
-        # Barra Servizi Comuni (Buzzer, Sgancio)
+        # Barra Servizi Comuni (Buzzer, Sgancio, OLED I2C, SD SPI, 4 Pulsanti OLED)
         self.box_servizi = QFrame()
-        lay_serv = QHBoxLayout(self.box_servizi)
-        lay_serv.setContentsMargins(8, 4, 8, 4)
+        lay_serv_outer = QVBoxLayout(self.box_servizi)
+        lay_serv_outer.setContentsMargins(8, 6, 8, 6)
+        lay_serv_outer.setSpacing(4)
+
+        lay_serv = QHBoxLayout()
         lay_serv.setSpacing(8)
 
         self.lbl_titolo_serv = QLabel(f"<b>{tr('cablaggio_servizi')}</b>")
@@ -305,11 +309,35 @@ class DialogConfigurazioneCablaggio(QDialog):
         combo_sgancio = self._crea_combo_pin("A5")
         lay_serv.addWidget(QLabel("LED Sgancio:"))
         lay_serv.addWidget(combo_sgancio)
+
+        lbl_oled_hw = QLabel(f"OLED I2C: <b>{PIN_OLED_FIXED['sda']}/{PIN_OLED_FIXED['scl']}</b>")
+        lay_serv.addWidget(lbl_oled_hw)
+        lbl_sd_hw = QLabel(f"SD SPI: <b>{PIN_SD_FIXED['miso']}–{PIN_SD_FIXED['cs']}</b>")
+        lay_serv.addWidget(lbl_sd_hw)
         lay_serv.addStretch()
+
+        lay_oled_btns = QHBoxLayout()
+        lay_oled_btns.setSpacing(6)
+        lay_oled_btns.addWidget(QLabel("<b>OLED Buttons:</b>"))
+        oled_defaults = getattr(config, "OLED_BTN_PINS", PIN_OLED_BTN_DEFAULT)
+        combo_oled = []
+        for idx_ob in range(4):
+            cb_ob = self._crea_combo_pin(oled_defaults[idx_ob] if idx_ob < len(oled_defaults) else PIN_OLED_BTN_DEFAULT[idx_ob])
+            lay_oled_btns.addWidget(QLabel(f"B{idx_ob + 1}:"))
+            lay_oled_btns.addWidget(cb_ob)
+            combo_oled.append(cb_ob)
+        lay_oled_btns.addStretch()
+
+        lay_serv_outer.addLayout(lay_serv)
+        lay_serv_outer.addLayout(lay_oled_btns)
 
         self.combo_servizi = {
             "buzzer": combo_buzzer,
-            "sgancio": combo_sgancio
+            "sgancio": combo_sgancio,
+            "oled_b1": combo_oled[0],
+            "oled_b2": combo_oled[1],
+            "oled_b3": combo_oled[2],
+            "oled_b4": combo_oled[3],
         }
         box_destro.addWidget(self.box_servizi)
 
@@ -524,6 +552,22 @@ class DialogConfigurazioneCablaggio(QDialog):
             if p_sganc not in mappa:
                 mappa[p_sganc] = []
             mappa[p_sganc].append("Servizio (LED Sgancio)")
+
+            for idx_ob in range(4):
+                key_ob = f"oled_b{idx_ob + 1}"
+                if key_ob in self.combo_servizi:
+                    p_ob = formatta_pin_standard(self.combo_servizi[key_ob].currentText())
+                    mappa.setdefault(p_ob, []).append(f"OLED (Pulsante B{idx_ob + 1})")
+
+        # 3. Pin hardware fissi OLED I2C (D20/D21 + alias SDA/SCL) e SD SPI
+        mappa.setdefault(PIN_OLED_FIXED["sda"], []).append("OLED I2C (SDA)")
+        mappa.setdefault(PIN_OLED_FIXED["scl"], []).append("OLED I2C (SCL)")
+        mappa.setdefault("SDA", []).append("OLED I2C (SDA - alias D20)")
+        mappa.setdefault("SCL", []).append("OLED I2C (SCL - alias D21)")
+        mappa.setdefault(PIN_SD_FIXED["miso"], []).append("SD SPI (MISO)")
+        mappa.setdefault(PIN_SD_FIXED["mosi"], []).append("SD SPI (MOSI)")
+        mappa.setdefault(PIN_SD_FIXED["sck"], []).append("SD SPI (SCK)")
+        mappa.setdefault(PIN_SD_FIXED["cs"], []).append("SD SPI (CS)")
 
         return mappa
 
@@ -779,6 +823,12 @@ class DialogConfigurazioneCablaggio(QDialog):
             idx_s = self.combo_servizi["sgancio"].findText("A5")
             if idx_s >= 0:
                 self.combo_servizi["sgancio"].setCurrentIndex(idx_s)
+            for idx_ob, def_pin in enumerate(PIN_OLED_BTN_DEFAULT):
+                key_ob = f"oled_b{idx_ob + 1}"
+                if key_ob in self.combo_servizi:
+                    idx_cb = self.combo_servizi[key_ob].findText(def_pin)
+                    if idx_cb >= 0:
+                        self.combo_servizi[key_ob].setCurrentIndex(idx_cb)
 
         self.aggiorna_stato_conflitti()
 
@@ -806,9 +856,14 @@ class DialogConfigurazioneCablaggio(QDialog):
                 config.CAMPANE_CONFIG[idx]["pins"] = pins_c
             lista_nuovi_pins.append(pins_c)
 
-        # 2. Salva nei file JSON (parametri_campane.json e dist/ se presente)
+        # 2. Salva nei file JSON (parametri_campane.json, oled_pins.json e dist/ se presente)
         tutti_params = [calcola_parametri_campana(cfg) for cfg in config.CAMPANE_CONFIG]
         salva_file_parametri_json(tutti_params)
+        oled_pins = [
+            formatta_pin_standard(self.combo_servizi[f"oled_b{i + 1}"].currentText())
+            for i in range(4)
+        ] if self.combo_servizi else list(PIN_OLED_BTN_DEFAULT)
+        salva_oled_pins_json(oled_pins)
 
         # 3. Aggiorna documentazione CABLAGGIO.md
         aggiorna_tutti_pin_in_cablaggio_md(lista_nuovi_pins)
@@ -821,6 +876,8 @@ class DialogConfigurazioneCablaggio(QDialog):
         main_win = self.parent() or getattr(self, 'parent_dialog', None)
         if main_win and hasattr(main_win, 'serial_thread') and main_win.serial_thread and main_win.serial_thread.isRunning():
             sincronizzato_arduino = main_win.serial_thread.invia_configurazione_pin(lista_nuovi_pins)
+            if sincronizzato_arduino:
+                main_win.serial_thread.invia_configurazione_oled_pin(oled_pins)
 
         self._stato_iniziale = self.ottieni_stato_cablaggio()
         self._forza_chiusura = True
