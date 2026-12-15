@@ -377,22 +377,32 @@ The bottom bar provides two critical status indicators:
 
 The **0.96" OLED panel** (physically wired over I²C on `D20/D21` with 4 menu buttons on `D18, D19, D22, D23`) is also mirrored live in the main application window alongside the 6 bell panels—working both with an Arduino connected (**`MEGA` mode**) and in standalone simulation (**`SIM` mode**), scaling smoothly with the **Zoom** slider.
 
-### 🖥️ How the Screen and 4 Context-Sensitive Softkeys Work
-The 4 buttons below the screen dynamically adapt their labels and actions to the active screen:
+### 🖥️ How the Screen, Safety Lock, and 4 Context-Sensitive Softkeys Work
+The 4 buttons below the screen dynamically adapt their labels and actions to the active screen. At power-on, the Arduino Mega automatically probes the OLED over I²C (`0x3C` / `0x3D`):
+* **If the OLED is disconnected or unresponsive:** the bells automatically unlock into **Free Music** mode (physical bell buttons work immediately).
+* **If the OLED is connected:** the bells remain **locked** during startup checks until you select **Free Music** (or run **Deep Check**), while **from the PC you can always bypass this lock** (sending any GUI command unlocks Free Music, and the 4 virtual OLED softkeys remain available).
 
-1. **Home / Live Status (`HOME`)**:
+Screen flow:
+1. **Boot Auto-Check (`BOOT AUTO-CHECK`)**:
+   * Runs passive checks (`EEPROM`, `Timer1`, stuck buttons, `E-Stop`) and presents the first choice: `DEEP` (run guided motor check), `SKIP` (go directly to mode selection), or `RETRY` (re-scan).
+2. **Mode Selection (`SELEZIONA MODO`)**:
+   * Shown after `SKIP` or when `DEEP` finishes:
+     * `LIBERA` (**Free Music**): unlocks the bells and opens `HOME`.
+     * `BRANI` (**Recorded Songs / SD**): opens the SD archive placeholder (Phase 5, physical bell buttons remain locked; `BACK` returns to mode selection).
+     * `DEEP`: runs or repeats the guided motor check.
+3. **Home / Live Status (`HOME` — Free Music)**:
    * Displays live 3-letter state abbreviations for all bells (`RIP` = Rest, `DIS` = Swing, `SAL` = Raise, `BIC` = Inverted Hold, `CON` = Concert, `CAL` = Lower), active microstepping (`uStep:1/8`), and Emergency Stop status (`E:OK` or `E:SGAN`).
-   * **Softkeys**: `BELL` (Bell Control), `DIAG` (Diagnostics), `SD` (SD Archive, Phase 5 preview), `SYS` (System & Config).
-2. **Bell Control (`BELL`)**:
+   * **Softkeys**: `BELL` (Bell Control), `DIAG` (Diagnostics), `MODE` (return to `SELEZIONA MODO` when all bells are at `RIPOSO`), `SYS` (System & Config).
+4. **Bell Control (`BELL`)**:
    * Lets you control an individual bell or all bells directly from the OLED:
      * `BELL+`: cycles the target (`Campana 1..6` or `TUTTE` / All).
      * `CMD+`: cycles the command (`P1:Distesa` / Swing, `P2:Salita` / Raise, `P3:Concerto` / Concert, `P4:Calata` / Lower).
      * `INVIA`: executes the selected command on the chosen target.
      * `BACK`: returns to `HOME`.
-3. **System & Config (`SYS`)**:
+5. **System & Config (`SYS`)**:
    * Shows firmware version (`EBells26 v2.0`), microstepping, and active bell count.
    * **Softkeys**: `SAVE` (saves pinout & parameters to EEPROM), `RST_P` (resets parameters to factory defaults), `BOOT` (re-opens Boot Auto-Check), `BACK`.
-4. **Emergency Screen (`EMERGENZA`)**:
+6. **Emergency Screen (`EMERGENZA`)**:
    * Appears automatically when the Emergency Stop switch (`A4`) is triggered, showing re-engagement instructions and quick access to `DIAG` and `HOME`.
 
 ### 🔍 How the Diagnostic Functions Work
@@ -404,8 +414,7 @@ The system includes automatic startup checks and on-demand manual verification t
      * **Timer1 (`T1`)**: `OK` if the 10 kHz step-generator interrupt is running (`ERR` otherwise).
      * **Pushbuttons (`Pulsanti`)**: scans all bell and OLED `INPUT_PULLUP` inputs for stuck or shorted (`LOW`) buttons (`OK` or `BLK(n)`).
      * **E-Stop (`E-Stop`)**: reports whether the emergency switch is clear (`OK`) or engaged (`SGANC`).
-   * If all checks pass at startup, the display automatically advances to `HOME` after ~**2.5 seconds**; if an issue is detected, it waits for operator action.
-   * **Softkeys**: `SKIP` (go to `HOME`), `RETRY` (re-scan), `MOT` (start Guided Motor Check), `OK` (confirm and go to `HOME`).
+   * **Softkeys**: `DEEP` (start Guided Motor Check), `SKIP` (go to `SELEZIONA MODO`), `RETRY` (re-scan).
 2. **On-Demand Diagnostics (`DIAGNOSTICA`)**:
    * Shows the live summary of EEPROM, Timer1, pushbuttons, and E-Stop.
    * **Softkeys**: `SCAN` (re-run hardware scan immediately), `MOTORI` (launch Guided Motor Check), `BOOT` (open Boot Auto-Check), `BACK`.

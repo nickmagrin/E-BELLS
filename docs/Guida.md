@@ -380,22 +380,32 @@ Alla base della schermata principale si trovano due strumenti fondamentali:
 
 Il pannello **OLED 0.96"** (collegato fisicamente via I²C sui pin `D20/D21` con 4 pulsanti sui pin `D18, D19, D22, D23`) è riprodotto in tempo reale anche nella finestra principale del programma accanto alle 6 campane, sia con Arduino connesso (**modalità `MEGA`**) sia in simulazione autonoma (**modalità `SIM`**), scalando insieme allo slider **Zoom**.
 
-### 🖥️ Funzionamento dello Schermo e dei 4 Softkey Contestuali
-I 4 pulsanti sotto lo schermo cambiano funzione ed etichetta in base alla schermata attiva:
+### 🖥️ Funzionamento dello Schermo, Blocco Sicurezza e 4 Softkey Contestuali
+I 4 pulsanti sotto lo schermo cambiano funzione ed etichetta in base alla schermata attiva. All'accensione della scheda Mega viene eseguito un rilevamento automatico I²C (`0x3C` / `0x3D`) dello schermo:
+* **Se l'OLED è scollegato o non risponde:** le campane vengono impostate automaticamente in **Musica Libera** (pulsanti fisici subito attivi).
+* **Se l'OLED è collegato:** le campane restano **bloccate** fino al completamento della procedura guidata di avvio, ma **dal PC è sempre possibile bypassare il blocco** (inviando qualsiasi comando dalla GUI o usando i 4 softkey virtuali).
 
-1. **Schermata Principale (`HOME`)**:
+Flusso delle schermate:
+1. **Controllo Automatico all'Avvio (`BOOT AUTO-CHECK`)**:
+   * Esegue i controlli passivi (`EEPROM`, `Timer1`, pulsanti bloccati, `E-Stop`) e propone la prima scelta: `DEEP` (avvia il controllo approfondito motori), `SKIP` (salta direttamente alla scelta modalità) oppure `RETRY` (ripete la scansione).
+2. **Scelta Modalità (`SELEZIONA MODO`)**:
+   * Dopo `SKIP` o al termine del controllo approfondito, permette di scegliere:
+     * `LIBERA` (**Musica Libera**): sblocca le campane e apre la schermata principale `HOME`.
+     * `BRANI` (**Brani Registrati SD**): apre l'anteprima dell'archivio SD (Fase 5, campane fisiche bloccate; `BACK` torna alla scelta modalità).
+     * `DEEP`: avvia o ripete il controllo approfondito dei motori.
+3. **Schermata Principale (`HOME` — Musica Libera)**:
    * Mostra in tempo reale lo stato abbreviato di tutte le campane (`RIP` = Riposo, `DIS` = Distesa, `SAL` = Salita, `BIC` = Bicchiere, `CON` = Concerto, `CAL` = Calata), il microstepping attivo (`uStep:1/8`) e lo stato dell'arresto di emergenza (`E:OK` o `E:SGAN`).
-   * **Pulsanti**: `BELL` (Controllo Campane), `DIAG` (Diagnostica), `SD` (Archivio SD, anteprima Fase 5), `SYS` (Sistema & Configurazione).
-2. **Controllo Campane (`BELL`)**:
+   * **Pulsanti**: `BELL` (Controllo Campane), `DIAG` (Diagnostica), `MODE` (torna a `SELEZIONA MODO` se tutte le campane sono a `RIPOSO`), `SYS` (Sistema & Configurazione).
+4. **Controllo Campane (`BELL`)**:
    * Permette di comandare una singola campana o tutte insieme direttamente dal display:
      * `BELL+`: seleziona la campana (`Campana 1..6` oppure `TUTTE`).
      * `CMD+`: seleziona il comando (`P1:Distesa`, `P2:Salita`, `P3:Concerto`, `P4:Calata`).
      * `INVIA`: esegue il comando selezionato sul target scelto.
      * `BACK`: torna alla schermata `HOME`.
-3. **Sistema & Configurazione (`SYS`)**:
+5. **Sistema & Configurazione (`SYS`)**:
    * Visualizza versione firmware (`EBells26 v2.0`), microstepping e numero di campane attive.
    * **Pulsanti**: `SAVE` (salva pin e parametri in EEPROM), `RST_P` (ripristina i parametri di fabbrica), `BOOT` (riapre il controllo automatico di avvio), `BACK`.
-4. **Schermata di Emergenza (`EMERGENZA`)**:
+6. **Schermata di Emergenza (`EMERGENZA`)**:
    * Compare automaticamente quando viene attivato lo switch di sgancio (`A4`), mostrando le istruzioni di riaggancio e l'accesso rapido a `DIAG` e `HOME`.
 
 ### 🔍 Funzionamento della Diagnostica
@@ -407,8 +417,7 @@ Il sistema integra controlli automatici all'avvio e strumenti di verifica manual
      * **Timer1 (`T1`)**: `OK` se l'interrupt di generazione passi a 10 kHz è attivo (`ERR` in caso contrario).
      * **Pulsanti (`Pulsanti`)**: scansiona tutti gli ingressi `INPUT_PULLUP` delle campane e dell'OLED per rilevare eventuali tasti bloccati o in corto verso massa (`OK` oppure `BLK(n)`).
      * **E-Stop (`E-Stop`)**: indica se lo switch di emergenza è libero (`OK`) o sganciato (`SGANC`).
-   * Se all'avvio tutti i controlli sono `OK`, lo schermo passa automaticamente alla schermata `HOME` dopo circa **2,5 secondi**; in presenza di anomalie resta in attesa di intervento.
-   * **Pulsanti**: `SKIP` (vai a `HOME`), `RETRY` (ripeti scansione), `MOT` (avvia test guidato motori), `OK` (conferma e vai a `HOME`).
+   * **Pulsanti**: `DEEP` (avvia il controllo guidato motori), `SKIP` (vai a `SELEZIONA MODO`), `RETRY` (ripeti scansione).
 2. **Diagnostica su Richiesta (`DIAGNOSTICA`)**:
    * Mostra il riepilogo live di EEPROM, Timer1, pulsanti ed E-Stop.
    * **Pulsanti**: `SCAN` (riesegue subito la scansione), `MOTORI` (avvia il test guidato motori), `BOOT` (apre il Boot Auto-Check), `BACK`.

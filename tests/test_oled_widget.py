@@ -9,8 +9,33 @@ def test_oled_widget_offline_softkeys(qtbot):
     w = PannelloOledWidget()
     qtbot.addWidget(w)
 
-    # Schermata HOME iniziale con stato live campane
-    assert [b.text() for b in w.softkeys] == ["BELL", "DIAG", "SD", "SYS"]
+    # 1) Schermata iniziale BOOT AUTO-CHECK con campane bloccate -> Scelta 1: DEEP / SKIP / RETRY
+    assert [b.text() for b in w.softkeys] == ["DEEP", "SKIP", "RETRY", "---"]
+    assert w._bells_locked is True
+
+    # Premo DEEP -> avvia TEST MOTORI; confermo OK sul primo e SKIP sul resto -> va a SELEZIONA MODO
+    qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)
+    assert [b.text() for b in w.softkeys] == ["SKIP", "RETRY", "OK", "BACK"]
+    qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK motore 1
+    for _ in range(w._num_campane - 1):
+        qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)  # SKIP
+    assert "Test completato!" in w.canvas._lines[0]
+    qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK -> SELEZIONA MODO
+
+    # 2) Scelta 2: LIBERA / BRANI / DEEP
+    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "DEEP", "---"]
+    assert w._bells_locked is True
+
+    # Provo BRANI -> apre ARCHIVIO SD e torna a SELEZIONA MODO
+    qtbot.mouseClick(w.softkeys[1], Qt.MouseButton.LeftButton)
+    assert w.canvas._title == "ARCHIVIO SD"
+    qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
+    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "DEEP", "---"]
+
+    # Scelgo LIBERA -> sblocca campane e apre HOME (Musica Libera)
+    qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)
+    assert w._bells_locked is False
+    assert [b.text() for b in w.softkeys] == ["BELL", "DIAG", "MODE", "SYS"]
     w.aggiorna_stati_offline(["DISTESA_REGIME", "RIPOSO", "SALITA", "RIPOSO", "RIPOSO", "RIPOSO"])
     assert "1:DIS 2:RIP 3:SAL" in w.canvas._lines[0]
 
@@ -24,25 +49,7 @@ def test_oled_widget_offline_softkeys(qtbot):
         qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)
     assert sig.args == [0, "P2"]
 
-    # Torno indietro e apro DIAG -> SCAN / MOTORI / BOOT / BACK
-    qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
-    qtbot.mouseClick(w.softkeys[1], Qt.MouseButton.LeftButton)
-    assert [b.text() for b in w.softkeys] == ["SCAN", "MOTORI", "BOOT", "BACK"]
-
-    # Apro BOOT auto-check e verifico SKIP/RETRY/MOT/OK
-    qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)
-    assert [b.text() for b in w.softkeys] == ["SKIP", "RETRY", "MOT", "OK"]
-
-    # Avvio TEST MOTORI da BOOT -> confermo OK sul primo e SKIP sul resto fino a fine
-    qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)
-    assert [b.text() for b in w.softkeys] == ["SKIP", "RETRY", "OK", "BACK"]
-    qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK motore 1
-    for _ in range(w._num_campane - 1):
-        qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)  # SKIP
-    assert "Test completato!" in w.canvas._lines[0]
-
-    # Torno a DIAG -> HOME -> SYS
-    qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
+    # Torno a HOME -> apro SYS -> SAVE
     qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
     qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
     assert [b.text() for b in w.softkeys] == ["SAVE", "RST_P", "BOOT", "BACK"]

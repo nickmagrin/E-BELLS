@@ -149,6 +149,7 @@ class PannelloOledWidget(QFrame):
     OLED_MOTOR_TEST = 4
     OLED_BOOT_CHECK = 5
     OLED_SYS = 6
+    OLED_MODE_SELECT = 7
 
     _BELL_CMDS = ("P1", "P2", "P3", "P4")
     _BELL_CMD_NAMES = ("P1:Distesa", "P2:Salita", "P3:Concerto", "P4:Calata")
@@ -176,10 +177,11 @@ class PannelloOledWidget(QFrame):
         self.setObjectName("pannello_oled")
 
         self._online_mode = False
-        self._screen_id = self.OLED_HOME
+        self._screen_id = self.OLED_BOOT_CHECK
         self._cursor = 0
         self._bell_cmd = 0
         self._sganciato = False
+        self._bells_locked = True
         self._num_campane = len(getattr(config, "CAMPANE_CONFIG", [])) or 6
         self._bell_states = ["RIP"] * self._num_campane
         self._microstepping = getattr(config, "MICROSTEPPING", 8)
@@ -272,6 +274,9 @@ class PannelloOledWidget(QFrame):
             if not self._online_mode and self._screen_id in (self.OLED_HOME, self.OLED_BELLS, self.OLED_BOOT_CHECK, self.OLED_DIAG):
                 self._render_offline()
 
+    def _tutte_campane_a_riposo(self):
+        return all(st == "RIP" for st in self._bell_states)
+
     def _avvia_test_motore_bell(self, bell_idx):
         self._motor_timer.stop()
         if bell_idx >= self._num_campane:
@@ -324,14 +329,31 @@ class PannelloOledWidget(QFrame):
             return
 
         if self._screen_id == self.OLED_BOOT_CHECK:
-            if idx in (0, 3):
+            if idx == 0:
+                if not self._sganciato and self._tutte_campane_a_riposo():
+                    self._motor_test_passed = 0
+                    self._motor_test_skipped = 0
+                    self._screen_id = self.OLED_MOTOR_TEST
+                    self._avvia_test_motore_bell(0)
+            elif idx == 1:
+                self._bells_locked = True
+                self._screen_id = self.OLED_MODE_SELECT
+                self._cursor = 0
+        elif self._screen_id == self.OLED_MODE_SELECT:
+            if idx == 0:
+                self._bells_locked = False
                 self._screen_id = self.OLED_HOME
                 self._cursor = 0
+            elif idx == 1:
+                self._bells_locked = True
+                self._screen_id = self.OLED_SD
+                self._cursor = 0
             elif idx == 2:
-                self._motor_test_passed = 0
-                self._motor_test_skipped = 0
-                self._screen_id = self.OLED_MOTOR_TEST
-                self._avvia_test_motore_bell(0)
+                if not self._sganciato and self._tutte_campane_a_riposo():
+                    self._motor_test_passed = 0
+                    self._motor_test_skipped = 0
+                    self._screen_id = self.OLED_MOTOR_TEST
+                    self._avvia_test_motore_bell(0)
         elif self._screen_id == self.OLED_HOME:
             if idx == 0:
                 self._screen_id = self.OLED_BELLS
@@ -340,8 +362,10 @@ class PannelloOledWidget(QFrame):
                 self._screen_id = self.OLED_DIAG
                 self._cursor = 0
             elif idx == 2:
-                self._screen_id = self.OLED_SD
-                self._cursor = 0
+                if self._tutte_campane_a_riposo():
+                    self._bells_locked = True
+                    self._screen_id = self.OLED_MODE_SELECT
+                    self._cursor = 0
             elif idx == 3:
                 self._screen_id = self.OLED_SYS
                 self._cursor = 0
@@ -364,10 +388,11 @@ class PannelloOledWidget(QFrame):
                 self._cursor = 0
         elif self._screen_id == self.OLED_DIAG:
             if idx == 1:
-                self._motor_test_passed = 0
-                self._motor_test_skipped = 0
-                self._screen_id = self.OLED_MOTOR_TEST
-                self._avvia_test_motore_bell(0)
+                if not self._sganciato and self._tutte_campane_a_riposo():
+                    self._motor_test_passed = 0
+                    self._motor_test_skipped = 0
+                    self._screen_id = self.OLED_MOTOR_TEST
+                    self._avvia_test_motore_bell(0)
             elif idx == 2:
                 self._screen_id = self.OLED_BOOT_CHECK
             elif idx == 3:
@@ -380,7 +405,8 @@ class PannelloOledWidget(QFrame):
                     self._motor_test_skipped = 0
                     self._avvia_test_motore_bell(0)
                 elif idx in (2, 3):
-                    self._screen_id = self.OLED_DIAG
+                    self._bells_locked = True
+                    self._screen_id = self.OLED_MODE_SELECT
             else:
                 if idx == 0:
                     self._motor_test_skipped += 1
@@ -392,7 +418,7 @@ class PannelloOledWidget(QFrame):
                     self._avvia_test_motore_bell(self._motor_test_bell + 1)
                 elif idx == 3:
                     self._motor_timer.stop()
-                    self._screen_id = self.OLED_DIAG
+                    self._screen_id = self.OLED_MODE_SELECT
         elif self._screen_id == self.OLED_SYS:
             if idx == 0:
                 self._sys_status_msg = "EEPROM: Salvata!"
@@ -405,7 +431,8 @@ class PannelloOledWidget(QFrame):
                 self._cursor = 0
         else:
             if idx in (0, 3):
-                self._screen_id = self.OLED_HOME
+                self._bells_locked = True
+                self._screen_id = self.OLED_MODE_SELECT
                 self._cursor = 0
 
         self._render_offline()
@@ -422,9 +449,19 @@ class PannelloOledWidget(QFrame):
             lines = [
                 "EEP:OK(sim) T1:OK",
                 "Pulsanti: OK",
-                f"E-Stop: {'SGANC' if self._sganciato else 'OK'}",
+                f"E-Stop:{'SGANC' if self._sganciato else 'OK'} (Blocc.)",
             ]
-            buttons = ["SKIP", "RETRY", "MOT", "OK"]
+            buttons = ["DEEP", "SKIP", "RETRY", "---"]
+            cursor = -1
+            flags = 0
+        elif self._screen_id == self.OLED_MODE_SELECT:
+            title = "SELEZIONA MODO"
+            lines = [
+                "1: Musica Libera",
+                "2: Brani SD (Fase5)",
+                "Campane bloccate",
+            ]
+            buttons = ["LIBERA", "BRANI", "DEEP", "---"]
             cursor = -1
             flags = 0
         elif self._screen_id == self.OLED_HOME:
@@ -434,9 +471,9 @@ class PannelloOledWidget(QFrame):
             line0 = " ".join(f"{i+1}:{stati[i]}" for i in range(min(3, self._num_campane)))
             line1 = " ".join(f"{i+1}:{stati[i]}" for i in range(3, min(6, self._num_campane)))
             if not line1:
-                line1 = "Simulazione offline"
+                line1 = "Musica Libera"
             lines = [line0, line1, f"uStep:1/{self._microstepping}  E:{e_str}"]
-            buttons = ["BELL", "DIAG", "SD", "SYS"]
+            buttons = ["BELL", "DIAG", "MODE", "SYS"]
             cursor = -1
             flags = 0
         elif self._screen_id == self.OLED_BELLS:
