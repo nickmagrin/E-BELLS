@@ -5,7 +5,7 @@ Riproduce graficamente lo schermo OLED fisico e i 4 pulsanti di comando:
 - In modalita' offline/simulata: esegue localmente la stessa macchina a stati dei menu.
 """
 
-from PyQt6.QtCore import Qt, QRectF, pyqtSignal
+from PyQt6.QtCore import Qt, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget, QSizePolicy
@@ -146,6 +146,29 @@ class PannelloOledWidget(QFrame):
     OLED_BELLS = 1
     OLED_DIAG = 2
     OLED_SD = 3
+    OLED_MOTOR_TEST = 4
+    OLED_BOOT_CHECK = 5
+    OLED_SYS = 6
+
+    _BELL_CMDS = ("P1", "P2", "P3", "P4")
+    _BELL_CMD_NAMES = ("P1:Distesa", "P2:Salita", "P3:Concerto", "P4:Calata")
+
+    @staticmethod
+    def _stato_sigla(stato):
+        s = str(stato).upper()
+        if "RIPOS" in s:
+            return "RIP"
+        if "SALIT" in s and "DISTESA" not in s:
+            return "SAL"
+        if "BICCH" in s:
+            return "BIC"
+        if "CONCE" in s:
+            return "CON"
+        if "CALAT" in s:
+            return "CAL"
+        if "DISTE" in s:
+            return "DIS"
+        return s[:3] if s else "RIP"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -155,8 +178,21 @@ class PannelloOledWidget(QFrame):
         self._online_mode = False
         self._screen_id = self.OLED_HOME
         self._cursor = 0
+        self._bell_cmd = 0
         self._sganciato = False
         self._num_campane = len(getattr(config, "CAMPANE_CONFIG", [])) or 6
+        self._bell_states = ["RIP"] * self._num_campane
+        self._microstepping = getattr(config, "MICROSTEPPING", 8)
+        self._sys_status_msg = "EEPROM: Pronta (sim)"
+
+        # Stato test guidato motori (simulazione offline)
+        self._motor_test_bell = 0
+        self._motor_test_phase = 0  # 1=nudge, 4=confirm, 5=done
+        self._motor_test_passed = 0
+        self._motor_test_skipped = 0
+        self._motor_timer = QTimer(self)
+        self._motor_timer.setSingleShot(True)
+        self._motor_timer.timeout.connect(self._on_motor_nudge_done)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -215,12 +251,43 @@ class PannelloOledWidget(QFrame):
 
     def imposta_num_campane(self, n):
         self._num_campane = max(1, int(n))
+        self._bell_states = ["RIP"] * self._num_campane
         if not self._online_mode:
             self._render_offline()
 
     def imposta_sgancio(self, sganciato):
         self._sganciato = bool(sganciato)
         if not self._online_mode:
+            self._render_offline()
+
+    def aggiorna_stati_offline(self, stati_list, sganciato=None):
+        """Aggiorna gli stati live delle campane nella simulazione OLED offline."""
+        sigle = [self._stato_sigla(s) for s in stati_list]
+        changed = (sigle != self._bell_states)
+        if sganciato is not None and bool(sganciato) != self._sganciato:
+            self._sganciato = bool(sganciato)
+            changed = True
+        if changed:
+            self._bell_states = sigle
+            if not self._online_mode and self._screen_id in (self.OLED_HOME, self.OLED_BELLS, self.OLED_BOOT_CHECK, self.OLED_DIAG):
+                self._render_offline()
+
+    def _avvia_test_motore_bell(self, bell_idx):
+        self._motor_timer.stop()
+        if bell_idx >= self._num_campane:
+            self._motor_test_phase = 5
+            return
+        self._motor_test_bell = bell_idx
+        st = self._bell_states[bell_idx] if bell_idx < len(self._bell_states) else "RIP"
+        if self._sganciato or st != "RIP":
+            self._motor_test_phase = 4
+            return
+        self._motor_test_phase = 1
+        self._motor_timer.start(500)
+
+    def _on_motor_nudge_done(self):
+        if not self._online_mode and self._screen_id == self.OLED_MOTOR_TEST and self._motor_test_phase == 1:
+            self._motor_test_phase = 4
             self._render_offline()
 
     def aggiorna_da_seriale(self, data):
@@ -248,10 +315,24 @@ class PannelloOledWidget(QFrame):
             return
 
         # Simulazione offline identica alla macchina a stati del firmware
-        if self._sganciato:
+        if self._sganciato and self._screen_id not in (self.OLED_BOOT_CHECK, self.OLED_DIAG):
+            if idx == 2:
+                self._screen_id = self.OLED_DIAG
+            elif idx == 3:
+                self._screen_id = self.OLED_HOME
+            self._render_offline()
             return
 
-        if self._screen_id == self.OLED_HOME:
+        if self._screen_id == self.OLED_BOOT_CHECK:
+            if idx in (0, 3):
+                self._screen_id = self.OLED_HOME
+                self._cursor = 0
+            elif idx == 2:
+                self._motor_test_passed = 0
+                self._motor_test_skipped = 0
+                self._screen_id = self.OLED_MOTOR_TEST
+                self._avvia_test_motore_bell(0)
+        elif self._screen_id == self.OLED_HOME:
             if idx == 0:
                 self._screen_id = self.OLED_BELLS
                 self._cursor = 0
@@ -261,13 +342,64 @@ class PannelloOledWidget(QFrame):
             elif idx == 2:
                 self._screen_id = self.OLED_SD
                 self._cursor = 0
+            elif idx == 3:
+                self._screen_id = self.OLED_SYS
+                self._cursor = 0
         elif self._screen_id == self.OLED_BELLS:
+            max_target = self._num_campane + 1
             if idx == 0:
-                self._cursor = (self._cursor - 1) % self._num_campane
+                self._cursor = (self._cursor + 1) % max_target
             elif idx == 1:
-                self._cursor = (self._cursor + 1) % self._num_campane
+                self._bell_cmd = (self._bell_cmd + 1) % 4
             elif idx == 2:
-                self.offline_bell_command.emit(self._cursor % self._num_campane, "P1")
+                sel = self._cursor % max_target
+                cmd_str = self._BELL_CMDS[self._bell_cmd % 4]
+                if sel < self._num_campane:
+                    self.offline_bell_command.emit(sel, cmd_str)
+                else:
+                    for i in range(self._num_campane):
+                        self.offline_bell_command.emit(i, cmd_str)
+            elif idx == 3:
+                self._screen_id = self.OLED_HOME
+                self._cursor = 0
+        elif self._screen_id == self.OLED_DIAG:
+            if idx == 1:
+                self._motor_test_passed = 0
+                self._motor_test_skipped = 0
+                self._screen_id = self.OLED_MOTOR_TEST
+                self._avvia_test_motore_bell(0)
+            elif idx == 2:
+                self._screen_id = self.OLED_BOOT_CHECK
+            elif idx == 3:
+                self._screen_id = self.OLED_HOME
+                self._cursor = 0
+        elif self._screen_id == self.OLED_MOTOR_TEST:
+            if self._motor_test_phase == 5:
+                if idx == 1:
+                    self._motor_test_passed = 0
+                    self._motor_test_skipped = 0
+                    self._avvia_test_motore_bell(0)
+                elif idx in (2, 3):
+                    self._screen_id = self.OLED_DIAG
+            else:
+                if idx == 0:
+                    self._motor_test_skipped += 1
+                    self._avvia_test_motore_bell(self._motor_test_bell + 1)
+                elif idx == 1:
+                    self._avvia_test_motore_bell(self._motor_test_bell)
+                elif idx == 2:
+                    self._motor_test_passed += 1
+                    self._avvia_test_motore_bell(self._motor_test_bell + 1)
+                elif idx == 3:
+                    self._motor_timer.stop()
+                    self._screen_id = self.OLED_DIAG
+        elif self._screen_id == self.OLED_SYS:
+            if idx == 0:
+                self._sys_status_msg = "EEPROM: Salvata!"
+            elif idx == 1:
+                self._sys_status_msg = "Param: Default!"
+            elif idx == 2:
+                self._screen_id = self.OLED_BOOT_CHECK
             elif idx == 3:
                 self._screen_id = self.OLED_HOME
                 self._cursor = 0
@@ -279,29 +411,92 @@ class PannelloOledWidget(QFrame):
         self._render_offline()
 
     def _render_offline(self):
-        if self._sganciato:
+        if self._sganciato and self._screen_id not in (self.OLED_BOOT_CHECK, self.OLED_DIAG):
             title = "EMERGENZA"
             lines = ["Motori sganciati", "Premi switch A4", "per riaggancio"]
-            buttons = ["---", "---", "---", "MENU"]
+            buttons = ["---", "---", "DIAG", "HOME"]
             cursor = -1
             flags = 1
+        elif self._screen_id == self.OLED_BOOT_CHECK:
+            title = "BOOT AUTO-CHECK"
+            lines = [
+                "EEP:OK(sim) T1:OK",
+                "Pulsanti: OK",
+                f"E-Stop: {'SGANC' if self._sganciato else 'OK'}",
+            ]
+            buttons = ["SKIP", "RETRY", "MOT", "OK"]
+            cursor = -1
+            flags = 0
         elif self._screen_id == self.OLED_HOME:
-            title = f"EBells26 [{self._num_campane}]"
-            lines = ["Campane attive", "Simulazione offline", "Stato: OK"]
-            buttons = ["BELL", "DIAG", "SD", "INFO"]
+            e_str = "SGAN" if self._sganciato else "OK"
+            title = f"EBells26 [{self._num_campane}] {e_str}"
+            stati = self._bell_states + ["RIP"] * max(0, self._num_campane - len(self._bell_states))
+            line0 = " ".join(f"{i+1}:{stati[i]}" for i in range(min(3, self._num_campane)))
+            line1 = " ".join(f"{i+1}:{stati[i]}" for i in range(3, min(6, self._num_campane)))
+            if not line1:
+                line1 = "Simulazione offline"
+            lines = [line0, line1, f"uStep:1/{self._microstepping}  E:{e_str}"]
+            buttons = ["BELL", "DIAG", "SD", "SYS"]
             cursor = -1
             flags = 0
         elif self._screen_id == self.OLED_BELLS:
-            c_idx = (self._cursor % self._num_campane) + 1
-            title = "CONTROLLO CAMP."
-            lines = [f"> Campana {c_idx}", "Premi P1: Distesa", "UP/DOWN: Seleziona"]
-            buttons = ["UP", "DOWN", "P1", "BACK"]
+            max_target = self._num_campane + 1
+            sel = self._cursor % max_target
+            title = "CONTROLLO CAMPANE"
+            if sel < self._num_campane:
+                st = self._bell_states[sel] if sel < len(self._bell_states) else "RIP"
+                line0 = f"> Campana {sel + 1} [{st}]"
+            else:
+                line0 = f"> TUTTE ({self._num_campane} camp.)"
+            lines = [
+                line0,
+                f"Cmd: {self._BELL_CMD_NAMES[self._bell_cmd % 4]}",
+                "INVIA per eseguire",
+            ]
+            buttons = ["BELL+", "CMD+", "INVIA", "BACK"]
             cursor = 0
             flags = 0
         elif self._screen_id == self.OLED_DIAG:
             title = "DIAGNOSTICA"
-            lines = ["EEPROM: OK (sim)", "Pulsanti: OK", "Motori: PRONTI"]
-            buttons = ["SKIP", "RESTART", "OK", "BACK"]
+            lines = [
+                "EEP:OK(sim) T1:OK",
+                "Pulsanti: OK",
+                f"E-Stop: {'SGANC' if self._sganciato else 'OK'}",
+            ]
+            buttons = ["SCAN", "MOTORI", "BOOT", "BACK"]
+            cursor = -1
+            flags = 0
+        elif self._screen_id == self.OLED_MOTOR_TEST:
+            title = "TEST MOTORI"
+            if self._motor_test_phase == 5:
+                lines = [
+                    "Test completato!",
+                    f"OK:{self._motor_test_passed}  Saltati:{self._motor_test_skipped}",
+                    f"Totale: {self._num_campane} motori",
+                ]
+                buttons = ["---", "RETRY", "OK", "BACK"]
+            else:
+                st = self._bell_states[self._motor_test_bell] if self._motor_test_bell < len(self._bell_states) else "RIP"
+                if self._sganciato:
+                    l1, l2 = "Motori sganciati!", "Riaggancia o SKIP"
+                elif st != "RIP":
+                    l1, l2 = "Campana in moto", "Attendi o SKIP"
+                elif self._motor_test_phase < 4:
+                    l1, l2 = "Impulso +/-16 step", "Verifica movimento"
+                else:
+                    l1, l2 = f"Motore {self._motor_test_bell + 1} si muove?", "Conferma OK o SKIP"
+                lines = [f"Motore {self._motor_test_bell + 1} / {self._num_campane}", l1, l2]
+                buttons = ["SKIP", "RETRY", "OK", "BACK"]
+            cursor = -1
+            flags = 0
+        elif self._screen_id == self.OLED_SYS:
+            title = "SISTEMA & CONFIG"
+            lines = [
+                "FW: EBells26 v2.0",
+                f"uStep:1/{self._microstepping} Camp:{self._num_campane}",
+                self._sys_status_msg,
+            ]
+            buttons = ["SAVE", "RST_P", "BOOT", "BACK"]
             cursor = -1
             flags = 0
         else:

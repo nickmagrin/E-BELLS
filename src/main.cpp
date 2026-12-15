@@ -351,58 +351,210 @@ void aggiornaStateMachine(uint8_t ig) {
 }
 
 // ============================================================================
-// DISPLAY OLED 0.96" (U8G2 PAGE-BUFFER) & 4 SOFTKEY CONTESTUALI (FASE 3)
+// DISPLAY OLED 0.96" (U8G2 PAGE-BUFFER) & 4 SOFTKEY CONTESTUALI (FASE 3 + 4)
 // ============================================================================
 static U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
+static void salvaPinSuEEPROM();
+static void salvaParametriSuEEPROM();
+static void resetParamEEPROM();
+
 enum SchermoOledId : uint8_t {
-    OLED_HOME = 0,
-    OLED_BELLS = 1,
-    OLED_DIAG = 2,
-    OLED_SD = 3
+    OLED_HOME       = 0,
+    OLED_BELLS      = 1,
+    OLED_DIAG       = 2,
+    OLED_SD         = 3,
+    OLED_MOTOR_TEST = 4,
+    OLED_BOOT_CHECK = 5,
+    OLED_SYS        = 6
 };
-static uint8_t oledScreenId = OLED_HOME;
+static uint8_t oledScreenId = OLED_BOOT_CHECK;
 static int8_t  oledCursor   = 0;
+static uint8_t oledBellCmd  = 0;  // 0=P1(Dis), 1=P2(Sal), 2=P3(Con), 3=P4(Cal)
 static bool    oledDirty    = true;
+
+// Stato diagnostica boot / on-demand e test guidato motori
+static bool          diagEepromOk     = false;
+static bool          diagTimer1Ok     = false;
+static uint8_t       diagButtonsStuck = 0;
+static bool          bootAutoAdvance  = true;
+static unsigned long bootCheckStartMs = 0;
+
+static uint8_t       motorTestBell    = 0;
+static uint8_t       motorTestPhase   = 0;  // 1=NUDGE+, 2=NUDGE-, 3=ZERO, 4=CONFIRM, 5=DONE
+static unsigned long motorTestTimerMs = 0;
+static uint8_t       motorTestPassed  = 0;
+static uint8_t       motorTestSkipped = 0;
+
+static char          sysStatusMsg[22] = "EEPROM: Pronta";
+
+static const char* statoCampanaSigla(StatoCampana s) {
+    switch (s) {
+        case RIPOSO:          return "RIP";
+        case SALITA:          return "SAL";
+        case BICCHIERE:       return "BIC";
+        case CONCERTO:        return "CON";
+        case CALATA:          return "CAL";
+        case DISTESA_SALITA:
+        case DISTESA_DISCESA:
+        case DISTESA_REGIME:  return "DIS";
+        default:              return "---";
+    }
+}
+
+static void eseguiScanDiagnostica() {
+    diagTimer1Ok = ((TCCR1B & 0x07) != 0) && ((TIMSK1 & (1 << OCIE1A)) != 0);
+    uint8_t stuck = 0;
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        for (uint8_t b = 0; b < 4; b++) {
+            if (digitalRead(gruppi[ig].pinBtn[b]) == LOW) stuck++;
+        }
+    }
+    for (uint8_t b = 0; b < 4; b++) {
+        if (digitalRead(PIN_OLED_BTN[b]) == LOW) stuck++;
+    }
+    diagButtonsStuck = stuck;
+}
+
+static void avviaTestMotoreBell(uint8_t bellIdx) {
+    if (bellIdx >= N_GRUPPI_ATTIVI) {
+        motorTestPhase = 5;
+        return;
+    }
+    motorTestBell = bellIdx;
+    uint8_t ic = campanaPerGruppo[bellIdx];
+    if (motoreSganciato || istanze[ic].stato != RIPOSO) {
+        motorTestPhase = 4;
+        return;
+    }
+    motori[ic].stepTarget = 16;
+    motorTestPhase = 1;
+    motorTestTimerMs = millis();
+}
+
+static void fermaTestMotoreCorrente() {
+    if (motorTestBell < N_GRUPPI_ATTIVI) {
+        uint8_t ic = campanaPerGruppo[motorTestBell];
+        if (istanze[ic].stato == RIPOSO) {
+            motori[ic].stepTarget = 0;
+        }
+    }
+}
 
 static void compilaSchermoOled(char* title, char lines[3][22], char btns[4][8], int8_t& cursorOut) {
     cursorOut = -1;
-    if (motoreSganciato) {
+    if (motoreSganciato && oledScreenId != OLED_BOOT_CHECK && oledScreenId != OLED_DIAG) {
         snprintf(title, 22, "EMERGENZA");
         snprintf(lines[0], 22, "Motori sganciati");
         snprintf(lines[1], 22, "Premi switch A4");
         snprintf(lines[2], 22, "per riaggancio");
         snprintf(btns[0], 8, "---");
         snprintf(btns[1], 8, "---");
-        snprintf(btns[2], 8, "---");
-        snprintf(btns[3], 8, "MENU");
+        snprintf(btns[2], 8, "DIAG");
+        snprintf(btns[3], 8, "HOME");
+    } else if (oledScreenId == OLED_BOOT_CHECK) {
+        snprintf(title, 22, "BOOT AUTO-CHECK");
+        snprintf(lines[0], 22, "EEP:%s  T1:%s", diagEepromOk ? "OK" : "DEF", diagTimer1Ok ? "OK" : "ERR");
+        if (diagButtonsStuck > 0) {
+            snprintf(lines[1], 22, "Pulsanti: BLK(%u)", diagButtonsStuck);
+        } else {
+            snprintf(lines[1], 22, "Pulsanti: OK");
+        }
+        snprintf(lines[2], 22, "E-Stop: %s", motoreSganciato ? "SGANC" : "OK");
+        snprintf(btns[0], 8, "SKIP");
+        snprintf(btns[1], 8, "RETRY");
+        snprintf(btns[2], 8, "MOT");
+        snprintf(btns[3], 8, "OK");
     } else if (oledScreenId == OLED_HOME) {
-        snprintf(title, 22, "EBells26 [%d]", N_GRUPPI_ATTIVI);
-        snprintf(lines[0], 22, "Campane attive");
-        snprintf(lines[1], 22, "Pronto (Mega)");
-        snprintf(lines[2], 22, "Stato: OK");
+        snprintf(title, 22, "EBells26 [%d] %s", N_GRUPPI_ATTIVI, motoreSganciato ? "SGAN" : "OK");
+        char buf0[22] = "";
+        char buf1[22] = "";
+        for (uint8_t i = 0; i < N_GRUPPI_ATTIVI && i < 3; i++) {
+            char item[8];
+            snprintf(item, sizeof(item), "%u:%s ", i + 1, statoCampanaSigla(istanze[campanaPerGruppo[i]].stato));
+            strncat(buf0, item, sizeof(buf0) - strlen(buf0) - 1);
+        }
+        for (uint8_t i = 3; i < N_GRUPPI_ATTIVI && i < 6; i++) {
+            char item[8];
+            snprintf(item, sizeof(item), "%u:%s ", i + 1, statoCampanaSigla(istanze[campanaPerGruppo[i]].stato));
+            strncat(buf1, item, sizeof(buf1) - strlen(buf1) - 1);
+        }
+        snprintf(lines[0], 22, "%s", buf0);
+        snprintf(lines[1], 22, "%s", buf1[0] ? buf1 : "Pronto (Mega)");
+        snprintf(lines[2], 22, "uStep:1/%u  E:%s", microstepping, motoreSganciato ? "SGAN" : "OK");
         snprintf(btns[0], 8, "BELL");
         snprintf(btns[1], 8, "DIAG");
         snprintf(btns[2], 8, "SD");
-        snprintf(btns[3], 8, "INFO");
+        snprintf(btns[3], 8, "SYS");
     } else if (oledScreenId == OLED_BELLS) {
+        static const char* const cmdNames[4] = { "P1:Distesa", "P2:Salita", "P3:Concerto", "P4:Calata" };
         cursorOut = 0;
-        snprintf(title, 22, "CONTROLLO CAMP.");
-        snprintf(lines[0], 22, "> Campana %d", (oledCursor % N_GRUPPI_ATTIVI) + 1);
-        snprintf(lines[1], 22, "Premi P1: Distesa");
-        snprintf(lines[2], 22, "UP/DOWN: Seleziona");
-        snprintf(btns[0], 8, "UP");
-        snprintf(btns[1], 8, "DOWN");
-        snprintf(btns[2], 8, "P1");
+        snprintf(title, 22, "CONTROLLO CAMPANE");
+        uint8_t maxTarget = N_GRUPPI_ATTIVI + 1;
+        uint8_t sel = (uint8_t)((oledCursor % maxTarget + maxTarget) % maxTarget);
+        if (sel < N_GRUPPI_ATTIVI) {
+            snprintf(lines[0], 22, "> Campana %u [%s]", sel + 1, statoCampanaSigla(istanze[campanaPerGruppo[sel]].stato));
+        } else {
+            snprintf(lines[0], 22, "> TUTTE (%u camp.)", N_GRUPPI_ATTIVI);
+        }
+        snprintf(lines[1], 22, "Cmd: %s", cmdNames[oledBellCmd % 4]);
+        snprintf(lines[2], 22, "INVIA per eseguire");
+        snprintf(btns[0], 8, "BELL+");
+        snprintf(btns[1], 8, "CMD+");
+        snprintf(btns[2], 8, "INVIA");
         snprintf(btns[3], 8, "BACK");
     } else if (oledScreenId == OLED_DIAG) {
         snprintf(title, 22, "DIAGNOSTICA");
-        snprintf(lines[0], 22, "EEPROM: OK");
-        snprintf(lines[1], 22, "Pulsanti: OK");
-        snprintf(lines[2], 22, "Motori: PRONTI");
-        snprintf(btns[0], 8, "SKIP");
-        snprintf(btns[1], 8, "RESTART");
-        snprintf(btns[2], 8, "OK");
+        snprintf(lines[0], 22, "EEP:%s  T1:%s", diagEepromOk ? "OK" : "DEF", diagTimer1Ok ? "OK" : "ERR");
+        if (diagButtonsStuck > 0) {
+            snprintf(lines[1], 22, "Pulsanti: BLK(%u)", diagButtonsStuck);
+        } else {
+            snprintf(lines[1], 22, "Pulsanti: OK");
+        }
+        snprintf(lines[2], 22, "E-Stop: %s", motoreSganciato ? "SGANC" : "OK");
+        snprintf(btns[0], 8, "SCAN");
+        snprintf(btns[1], 8, "MOTORI");
+        snprintf(btns[2], 8, "BOOT");
+        snprintf(btns[3], 8, "BACK");
+    } else if (oledScreenId == OLED_MOTOR_TEST) {
+        snprintf(title, 22, "TEST MOTORI");
+        if (motorTestPhase == 5) {
+            snprintf(lines[0], 22, "Test completato!");
+            snprintf(lines[1], 22, "OK:%u  Saltati:%u", motorTestPassed, motorTestSkipped);
+            snprintf(lines[2], 22, "Totale: %u motori", N_GRUPPI_ATTIVI);
+            snprintf(btns[0], 8, "---");
+            snprintf(btns[1], 8, "RETRY");
+            snprintf(btns[2], 8, "OK");
+            snprintf(btns[3], 8, "BACK");
+        } else {
+            uint8_t ic = campanaPerGruppo[motorTestBell];
+            snprintf(lines[0], 22, "Motore %u / %u", motorTestBell + 1, N_GRUPPI_ATTIVI);
+            if (motoreSganciato) {
+                snprintf(lines[1], 22, "Motori sganciati!");
+                snprintf(lines[2], 22, "Riaggancia o SKIP");
+            } else if (istanze[ic].stato != RIPOSO) {
+                snprintf(lines[1], 22, "Campana in moto");
+                snprintf(lines[2], 22, "Attendi o SKIP");
+            } else if (motorTestPhase < 4) {
+                snprintf(lines[1], 22, "Impulso +/-16 step");
+                snprintf(lines[2], 22, "Verifica movimento");
+            } else {
+                snprintf(lines[1], 22, "Motore %u si muove?", motorTestBell + 1);
+                snprintf(lines[2], 22, "Conferma OK o SKIP");
+            }
+            snprintf(btns[0], 8, "SKIP");
+            snprintf(btns[1], 8, "RETRY");
+            snprintf(btns[2], 8, "OK");
+            snprintf(btns[3], 8, "BACK");
+        }
+    } else if (oledScreenId == OLED_SYS) {
+        snprintf(title, 22, "SISTEMA & CONFIG");
+        snprintf(lines[0], 22, "FW: EBells26 v2.0");
+        snprintf(lines[1], 22, "uStep:1/%u Camp:%u", microstepping, N_GRUPPI_ATTIVI);
+        snprintf(lines[2], 22, "%s", sysStatusMsg);
+        snprintf(btns[0], 8, "SAVE");
+        snprintf(btns[1], 8, "RST_P");
+        snprintf(btns[2], 8, "BOOT");
         snprintf(btns[3], 8, "BACK");
     } else {
         snprintf(title, 22, "ARCHIVIO SD");
@@ -488,20 +640,166 @@ static void aggiornaOledFisico() {
 
 static void gestisciPulsanteOled(uint8_t btn) {
     if (btn >= 4) return;
-    if (oledScreenId == OLED_HOME) {
+    if (motoreSganciato && oledScreenId != OLED_BOOT_CHECK && oledScreenId != OLED_DIAG) {
+        if (btn == 2) {
+            eseguiScanDiagnostica();
+            oledScreenId = OLED_DIAG;
+        } else if (btn == 3) {
+            oledScreenId = OLED_HOME;
+        }
+        segnaOledDirty();
+        return;
+    }
+
+    if (oledScreenId == OLED_BOOT_CHECK) {
+        bootAutoAdvance = false;
+        if (btn == 0 || btn == 3) {
+            oledScreenId = OLED_HOME;
+            oledCursor = 0;
+        } else if (btn == 1) {
+            eseguiScanDiagnostica();
+            bootCheckStartMs = millis();
+        } else if (btn == 2) {
+            motorTestPassed = 0;
+            motorTestSkipped = 0;
+            oledScreenId = OLED_MOTOR_TEST;
+            avviaTestMotoreBell(0);
+        }
+    } else if (oledScreenId == OLED_HOME) {
         if (btn == 0) { oledScreenId = OLED_BELLS; oledCursor = 0; }
-        else if (btn == 1) { oledScreenId = OLED_DIAG; oledCursor = 0; }
+        else if (btn == 1) { eseguiScanDiagnostica(); oledScreenId = OLED_DIAG; oledCursor = 0; }
         else if (btn == 2) { oledScreenId = OLED_SD; oledCursor = 0; }
-        else if (btn == 3) { oledScreenId = OLED_HOME; }
+        else if (btn == 3) { oledScreenId = OLED_SYS; oledCursor = 0; }
     } else if (oledScreenId == OLED_BELLS) {
-        if (btn == 0) oledCursor = (oledCursor + N_GRUPPI_ATTIVI - 1) % N_GRUPPI_ATTIVI;
-        else if (btn == 1) oledCursor = (oledCursor + 1) % N_GRUPPI_ATTIVI;
-        else if (btn == 2) onPulsante1((uint8_t)(oledCursor % N_GRUPPI_ATTIVI));
-        else if (btn == 3) { oledScreenId = OLED_HOME; oledCursor = 0; }
+        uint8_t maxTarget = N_GRUPPI_ATTIVI + 1;
+        if (btn == 0) {
+            oledCursor = (oledCursor + 1) % maxTarget;
+        } else if (btn == 1) {
+            oledBellCmd = (oledBellCmd + 1) % 4;
+        } else if (btn == 2) {
+            uint8_t sel = (uint8_t)(oledCursor % maxTarget);
+            uint8_t startIdx = (sel < N_GRUPPI_ATTIVI) ? sel : 0;
+            uint8_t endIdx   = (sel < N_GRUPPI_ATTIVI) ? (sel + 1) : N_GRUPPI_ATTIVI;
+            for (uint8_t i = startIdx; i < endIdx; i++) {
+                switch (oledBellCmd % 4) {
+                    case 0: onPulsante1(i); break;
+                    case 1: onPulsante2(i); break;
+                    case 2: onPulsante3(i); break;
+                    case 3: onPulsante4(i); break;
+                }
+            }
+        } else if (btn == 3) {
+            oledScreenId = OLED_HOME;
+            oledCursor = 0;
+        }
+    } else if (oledScreenId == OLED_DIAG) {
+        if (btn == 0) {
+            eseguiScanDiagnostica();
+        } else if (btn == 1) {
+            motorTestPassed = 0;
+            motorTestSkipped = 0;
+            oledScreenId = OLED_MOTOR_TEST;
+            avviaTestMotoreBell(0);
+        } else if (btn == 2) {
+            eseguiScanDiagnostica();
+            bootAutoAdvance = false;
+            bootCheckStartMs = millis();
+            oledScreenId = OLED_BOOT_CHECK;
+        } else if (btn == 3) {
+            oledScreenId = OLED_HOME;
+            oledCursor = 0;
+        }
+    } else if (oledScreenId == OLED_MOTOR_TEST) {
+        if (motorTestPhase == 5) {
+            if (btn == 1) {
+                motorTestPassed = 0;
+                motorTestSkipped = 0;
+                avviaTestMotoreBell(0);
+            } else if (btn == 2 || btn == 3) {
+                oledScreenId = OLED_DIAG;
+            }
+        } else {
+            if (btn == 0) {
+                fermaTestMotoreCorrente();
+                motorTestSkipped++;
+                avviaTestMotoreBell(motorTestBell + 1);
+            } else if (btn == 1) {
+                avviaTestMotoreBell(motorTestBell);
+            } else if (btn == 2) {
+                fermaTestMotoreCorrente();
+                motorTestPassed++;
+                avviaTestMotoreBell(motorTestBell + 1);
+            } else if (btn == 3) {
+                fermaTestMotoreCorrente();
+                oledScreenId = OLED_DIAG;
+            }
+        }
+    } else if (oledScreenId == OLED_SYS) {
+        if (btn == 0) {
+            salvaPinSuEEPROM();
+            salvaParametriSuEEPROM();
+            diagEepromOk = true;
+            snprintf(sysStatusMsg, 22, "EEPROM: Salvata!");
+        } else if (btn == 1) {
+            resetParamEEPROM();
+            for (uint8_t i = 0; i < N_MAX_CAMPANE; i++) {
+                campane[i] = campane_default[i];
+                configuraMotore(i);
+            }
+            snprintf(sysStatusMsg, 22, "Param: Default!");
+        } else if (btn == 2) {
+            eseguiScanDiagnostica();
+            bootAutoAdvance = false;
+            bootCheckStartMs = millis();
+            oledScreenId = OLED_BOOT_CHECK;
+        } else if (btn == 3) {
+            oledScreenId = OLED_HOME;
+            oledCursor = 0;
+        }
     } else {
         if (btn == 3 || btn == 0) { oledScreenId = OLED_HOME; oledCursor = 0; }
     }
     segnaOledDirty();
+}
+
+static void aggiornaMacchinaDiagnosticaOled() {
+    unsigned long now = millis();
+    if (oledScreenId == OLED_BOOT_CHECK && bootAutoAdvance) {
+        if (diagButtonsStuck == 0 && !motoreSganciato && diagTimer1Ok && (now - bootCheckStartMs >= 2500UL)) {
+            bootAutoAdvance = false;
+            oledScreenId = OLED_HOME;
+            segnaOledDirty();
+        }
+    } else if (oledScreenId == OLED_MOTOR_TEST && motorTestBell < N_GRUPPI_ATTIVI) {
+        uint8_t ic = campanaPerGruppo[motorTestBell];
+        if (motorTestPhase == 1 && (now - motorTestTimerMs >= 250UL)) {
+            motorTestPhase = 2;
+            motorTestTimerMs = now;
+            if (istanze[ic].stato == RIPOSO && !motoreSganciato) motori[ic].stepTarget = -16;
+        } else if (motorTestPhase == 2 && (now - motorTestTimerMs >= 250UL)) {
+            motorTestPhase = 3;
+            motorTestTimerMs = now;
+            if (istanze[ic].stato == RIPOSO) motori[ic].stepTarget = 0;
+        } else if (motorTestPhase == 3 && (now - motorTestTimerMs >= 200UL)) {
+            motorTestPhase = 4;
+            segnaOledDirty();
+        }
+    }
+
+    static StatoCampana prevStati[N_MAX_CAMPANE] = {};
+    static bool prevInit = false;
+    bool statoCambiato = false;
+    for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
+        uint8_t ic = campanaPerGruppo[ig];
+        if (!prevInit || prevStati[ic] != istanze[ic].stato) {
+            prevStati[ic] = istanze[ic].stato;
+            statoCambiato = true;
+        }
+    }
+    prevInit = true;
+    if (statoCambiato && (oledScreenId == OLED_HOME || oledScreenId == OLED_BELLS)) {
+        segnaOledDirty();
+    }
 }
 
 static void aggiornaPulsantiOled() {
@@ -764,7 +1062,7 @@ void setup() {
     if (N_MAX_CAMPANE > 5) paramsAttivi[5] = { 8, 20, 70.0f, 165.0f, 1.00f, 4.0f, 988 };
 
     // Carica mappatura personalizzata e parametri dalla EEPROM se presenti
-    caricaDatiDaEEPROM();
+    diagEepromOk = caricaDatiDaEEPROM();
 
     for (uint8_t ig = 0; ig < N_GRUPPI_ATTIVI; ig++) {
         uint8_t ic = campanaPerGruppo[ig];
@@ -777,9 +1075,14 @@ void setup() {
     pulsantiInit(gruppi, N_GRUPPI_ATTIVI, {onPulsante1, onPulsante2, onPulsante3, onPulsante4});
     u8g2.begin();
     Wire.setClock(400000UL);
+    eseguiScanDiagnostica();
+    bootCheckStartMs = millis();
+    bootAutoAdvance = true;
+    oledScreenId = OLED_BOOT_CHECK;
     oledDirty = true;
     Serial.begin(115200);
     inviaConfigSeriale();
+    inviaOledSeriale();
 }
 
 // Invia alla GUI il pacchetto di configurazione (numero campane attive e microstepping).
@@ -1073,6 +1376,7 @@ void loop() {
     aggiornaLedSgancio();
     aggiornaPulsanti();
     aggiornaPulsantiOled();
+    aggiornaMacchinaDiagnosticaOled();
     aggiornaOledFisico();
     leggiComandiSeriali();
     inviaStatoSeriale();

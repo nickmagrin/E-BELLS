@@ -94,8 +94,8 @@ Proposed menu screens:
 4. **System / Config:** View microstepping, firmware version, and trigger EEPROM save/reset.
 
 ### 4.2 Tasks
-- [ ] Implement non-blocking OLED menu state machine with context-sensitive softkey handling in firmware (and mirrored in Python offline mode).
-- [ ] Integrate boot-time and on-demand diagnostics.
+- [x] Implement non-blocking OLED menu state machine with context-sensitive softkey handling in firmware (and mirrored in Python offline mode).
+- [x] Integrate boot-time and on-demand diagnostics.
 - [ ] Test all menu flows both on the physical OLED and via the GUI mirror.
 
 ---

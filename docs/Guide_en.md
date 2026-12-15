@@ -370,3 +370,47 @@ The bottom bar provides two critical status indicators:
 2. **Connection & Refresh Rate**:
    * **Green**: Arduino connected and synchronized on serial port (e.g., `COM3 at 115200 baud`).
    * **Orange / Offline Mode**: standalone 50 Hz physics simulation running on the PC when hardware is not plugged in, allowing complete sound and movement testing anytime.
+
+---
+
+## 8. 0.96" OLED Display and Built-in Diagnostics
+
+The **0.96" OLED panel** (physically wired over I²C on `D20/D21` with 4 menu buttons on `D18, D19, D22, D23`) is also mirrored live in the main application window alongside the 6 bell panels—working both with an Arduino connected (**`MEGA` mode**) and in standalone simulation (**`SIM` mode**), scaling smoothly with the **Zoom** slider.
+
+### 🖥️ How the Screen and 4 Context-Sensitive Softkeys Work
+The 4 buttons below the screen dynamically adapt their labels and actions to the active screen:
+
+1. **Home / Live Status (`HOME`)**:
+   * Displays live 3-letter state abbreviations for all bells (`RIP` = Rest, `DIS` = Swing, `SAL` = Raise, `BIC` = Inverted Hold, `CON` = Concert, `CAL` = Lower), active microstepping (`uStep:1/8`), and Emergency Stop status (`E:OK` or `E:SGAN`).
+   * **Softkeys**: `BELL` (Bell Control), `DIAG` (Diagnostics), `SD` (SD Archive, Phase 5 preview), `SYS` (System & Config).
+2. **Bell Control (`BELL`)**:
+   * Lets you control an individual bell or all bells directly from the OLED:
+     * `BELL+`: cycles the target (`Campana 1..6` or `TUTTE` / All).
+     * `CMD+`: cycles the command (`P1:Distesa` / Swing, `P2:Salita` / Raise, `P3:Concerto` / Concert, `P4:Calata` / Lower).
+     * `INVIA`: executes the selected command on the chosen target.
+     * `BACK`: returns to `HOME`.
+3. **System & Config (`SYS`)**:
+   * Shows firmware version (`EBells26 v2.0`), microstepping, and active bell count.
+   * **Softkeys**: `SAVE` (saves pinout & parameters to EEPROM), `RST_P` (resets parameters to factory defaults), `BOOT` (re-opens Boot Auto-Check), `BACK`.
+4. **Emergency Screen (`EMERGENZA`)**:
+   * Appears automatically when the Emergency Stop switch (`A4`) is triggered, showing re-engagement instructions and quick access to `DIAG` and `HOME`.
+
+### 🔍 How the Diagnostic Functions Work
+The system includes automatic startup checks and on-demand manual verification tools:
+
+1. **Boot Auto-Check (`BOOT AUTO-CHECK`)**:
+   * Runs automatically when the Arduino Mega boots (and can be opened anytime via `DIAG → BOOT` or `SYS → BOOT`), verifying four key subsystems:
+     * **EEPROM (`EEP`)**: `OK` if saved configuration and checksum are valid, `DEF` if factory defaults are active.
+     * **Timer1 (`T1`)**: `OK` if the 10 kHz step-generator interrupt is running (`ERR` otherwise).
+     * **Pushbuttons (`Pulsanti`)**: scans all bell and OLED `INPUT_PULLUP` inputs for stuck or shorted (`LOW`) buttons (`OK` or `BLK(n)`).
+     * **E-Stop (`E-Stop`)**: reports whether the emergency switch is clear (`OK`) or engaged (`SGANC`).
+   * If all checks pass at startup, the display automatically advances to `HOME` after ~**2.5 seconds**; if an issue is detected, it waits for operator action.
+   * **Softkeys**: `SKIP` (go to `HOME`), `RETRY` (re-scan), `MOT` (start Guided Motor Check), `OK` (confirm and go to `HOME`).
+2. **On-Demand Diagnostics (`DIAGNOSTICA`)**:
+   * Shows the live summary of EEPROM, Timer1, pushbuttons, and E-Stop.
+   * **Softkeys**: `SCAN` (re-run hardware scan immediately), `MOTORI` (launch Guided Motor Check), `BOOT` (open Boot Auto-Check), `BACK`.
+3. **Guided Motor Check (`TEST MOTORI`)**:
+   * Steps through each bell motor one by one (`Motore 1 / N` ... `N / N`) in a non-blocking sequence:
+     * When the bell is at rest (`RIPOSO`) and motors are engaged, it sends a small nudge (`+16` then `-16` microsteps, returning to `0`).
+     * It then prompts the operator to confirm: `OK` (pass, advance to next motor), `SKIP` (skip this motor), `RETRY` (repeat nudge on current motor), or `BACK` (return to `DIAGNOSTICA`).
+     * At the end, it displays a summary (`OK: X  Saltati: Y`).

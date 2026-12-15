@@ -1652,6 +1652,9 @@ class MainWindow(QMainWindow):
                     dati['ampiezza'], 
                     dati['stato']
                 )
+        if self.is_offline and hasattr(self, 'pannello_oled'):
+            stati_list = [stati_dict[i]['stato'] for i in sorted(stati_dict.keys())]
+            self.pannello_oled.aggiorna_stati_offline(stati_list, bool(sganciato))
 
     def aggiorna_led_sgancio(self, attivo):
         """Imposta lo stile grafico per il LED di sgancio globale."""
