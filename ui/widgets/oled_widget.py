@@ -348,12 +348,10 @@ class PannelloOledWidget(QFrame):
                 self._bells_locked = True
                 self._screen_id = self.OLED_SD
                 self._cursor = 0
-            elif idx == 2:
-                if not self._sganciato and self._tutte_campane_a_riposo():
-                    self._motor_test_passed = 0
-                    self._motor_test_skipped = 0
-                    self._screen_id = self.OLED_MOTOR_TEST
-                    self._avvia_test_motore_bell(0)
+            elif idx == 3:
+                self._bells_locked = True
+                self._screen_id = self.OLED_BOOT_CHECK
+                self._cursor = 0
         elif self._screen_id == self.OLED_HOME:
             if idx == 0:
                 self._screen_id = self.OLED_BELLS
@@ -461,7 +459,7 @@ class PannelloOledWidget(QFrame):
                 "2: Brani SD (Fase5)",
                 "Campane bloccate",
             ]
-            buttons = ["LIBERA", "BRANI", "DEEP", "---"]
+            buttons = ["LIBERA", "BRANI", "---", "BACK"]
             cursor = -1
             flags = 0
         elif self._screen_id == self.OLED_HOME:

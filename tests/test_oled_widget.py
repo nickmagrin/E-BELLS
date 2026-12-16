@@ -22,15 +22,21 @@ def test_oled_widget_offline_softkeys(qtbot):
     assert "Test completato!" in w.canvas._lines[0]
     qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK -> SELEZIONA MODO
 
-    # 2) Scelta 2: LIBERA / BRANI / DEEP
-    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "DEEP", "---"]
+    # 2) Scelta 2: LIBERA / BRANI / --- / BACK
+    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "---", "BACK"]
     assert w._bells_locked is True
+
+    # Premo BACK -> torna a BOOT AUTO-CHECK, poi SKIP per tornare a SELEZIONA MODO
+    qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
+    assert [b.text() for b in w.softkeys] == ["DEEP", "SKIP", "RETRY", "---"]
+    qtbot.mouseClick(w.softkeys[1], Qt.MouseButton.LeftButton)
+    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "---", "BACK"]
 
     # Provo BRANI -> apre ARCHIVIO SD e torna a SELEZIONA MODO
     qtbot.mouseClick(w.softkeys[1], Qt.MouseButton.LeftButton)
     assert w.canvas._title == "ARCHIVIO SD"
     qtbot.mouseClick(w.softkeys[3], Qt.MouseButton.LeftButton)
-    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "DEEP", "---"]
+    assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "---", "BACK"]
 
     # Scelgo LIBERA -> sblocca campane e apre HOME (Musica Libera)
     qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)

@@ -389,7 +389,7 @@ Screen flow:
    * Shown after `SKIP` or when `DEEP` finishes:
      * `LIBERA` (**Free Music**): unlocks the bells and opens `HOME`.
      * `BRANI` (**Recorded Songs / SD**): opens the SD archive placeholder (Phase 5, physical bell buttons remain locked; `BACK` returns to mode selection).
-     * `DEEP`: runs or repeats the guided motor check.
+     * `BACK`: returns to `BOOT AUTO-CHECK` so you can re-scan or launch `DEEP`.
 3. **Home / Live Status (`HOME` — Free Music)**:
    * Displays live 3-letter state abbreviations for all bells (`RIP` = Rest, `DIS` = Swing, `SAL` = Raise, `BIC` = Inverted Hold, `CON` = Concert, `CAL` = Lower), active microstepping (`uStep:1/8`), and Emergency Stop status (`E:OK` or `E:SGAN`).
    * **Softkeys**: `BELL` (Bell Control), `DIAG` (Diagnostics), `MODE` (return to `SELEZIONA MODO` when all bells are at `RIPOSO`), `SYS` (System & Config).

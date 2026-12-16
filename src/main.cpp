@@ -483,8 +483,8 @@ static void compilaSchermoOled(char* title, char lines[3][22], char btns[4][8], 
         snprintf(lines[2], 22, "Campane bloccate");
         snprintf(btns[0], 8, "LIBERA");
         snprintf(btns[1], 8, "BRANI");
-        snprintf(btns[2], 8, "DEEP");
-        snprintf(btns[3], 8, "---");
+        snprintf(btns[2], 8, "---");
+        snprintf(btns[3], 8, "BACK");
     } else if (oledScreenId == OLED_HOME) {
         snprintf(title, 22, "EBells26 [%d] %s", N_GRUPPI_ATTIVI, motoreSganciato ? "SGAN" : "OK");
         char buf0[22] = "";
@@ -700,13 +700,11 @@ static void gestisciPulsanteOled(uint8_t btn) {
             bellsLocked = true;
             oledScreenId = OLED_SD;
             oledCursor = 0;
-        } else if (btn == 2) {
-            if (!motoreSganciato && tutteCampaneARiposo()) {
-                motorTestPassed = 0;
-                motorTestSkipped = 0;
-                oledScreenId = OLED_MOTOR_TEST;
-                avviaTestMotoreBell(0);
-            }
+        } else if (btn == 3) {
+            eseguiScanDiagnostica();
+            bellsLocked = true;
+            oledScreenId = OLED_BOOT_CHECK;
+            oledCursor = 0;
         }
     } else if (oledScreenId == OLED_HOME) {
         if (btn == 0) { oledScreenId = OLED_BELLS; oledCursor = 0; }

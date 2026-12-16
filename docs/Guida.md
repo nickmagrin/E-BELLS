@@ -392,7 +392,7 @@ Flusso delle schermate:
    * Dopo `SKIP` o al termine del controllo approfondito, permette di scegliere:
      * `LIBERA` (**Musica Libera**): sblocca le campane e apre la schermata principale `HOME`.
      * `BRANI` (**Brani Registrati SD**): apre l'anteprima dell'archivio SD (Fase 5, campane fisiche bloccate; `BACK` torna alla scelta modalità).
-     * `DEEP`: avvia o ripete il controllo approfondito dei motori.
+     * `BACK`: torna alla schermata `BOOT AUTO-CHECK` per ripetere la scansione o avviare `DEEP`.
 3. **Schermata Principale (`HOME` — Musica Libera)**:
    * Mostra in tempo reale lo stato abbreviato di tutte le campane (`RIP` = Riposo, `DIS` = Distesa, `SAL` = Salita, `BIC` = Bicchiere, `CON` = Concerto, `CAL` = Calata), il microstepping attivo (`uStep:1/8`) e lo stato dell'arresto di emergenza (`E:OK` o `E:SGAN`).
    * **Pulsanti**: `BELL` (Controllo Campane), `DIAG` (Diagnostica), `MODE` (torna a `SELEZIONA MODO` se tutte le campane sono a `RIPOSO`), `SYS` (Sistema & Configurazione).
