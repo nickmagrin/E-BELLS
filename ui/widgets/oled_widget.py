@@ -154,9 +154,24 @@ class PannelloOledWidget(QFrame):
     _BELL_CMDS = ("P1", "P2", "P3", "P4")
     _BELL_CMD_NAMES = ("P1:Distesa", "P2:Salita", "P3:Concerto", "P4:Calata")
 
-    @staticmethod
-    def _stato_sigla(stato):
+    _STATO_MAP = {
+        config.RIPOSO: "RIP",
+        config.SALITA: "SAL",
+        config.BICCHIERE: "BIC",
+        config.CONCERTO: "CON",
+        config.CALATA: "CAL",
+        config.DISTESA_SALITA: "DIS",
+        config.DISTESA_DISCESA: "DIS",
+        config.DISTESA_REGIME: "DIS",
+    }
+
+    @classmethod
+    def _stato_sigla(cls, stato):
+        if isinstance(stato, int) and stato in cls._STATO_MAP:
+            return cls._STATO_MAP[stato]
         s = str(stato).upper()
+        if s.isdigit() and int(s) in cls._STATO_MAP:
+            return cls._STATO_MAP[int(s)]
         if "RIPOS" in s:
             return "RIP"
         if "SALIT" in s and "DISTESA" not in s:
@@ -224,6 +239,11 @@ class PannelloOledWidget(QFrame):
             btn_row.addWidget(btn)
             self.softkeys.append(btn)
         layout.addLayout(btn_row)
+
+        self.lbl_nota = QLabel("")
+        self.lbl_nota.setWordWrap(True)
+        self.lbl_nota.setVisible(False)
+        layout.addWidget(self.lbl_nota)
 
         self._scala = 1.0
         self.setFixedWidth(245)
@@ -299,11 +319,15 @@ class PannelloOledWidget(QFrame):
         """Aggiorna il display virtuale dai pacchetti MSG_OLED ricevuti da Arduino."""
         if not isinstance(data, dict):
             return
+        screen_id = data.get("screen_id", 0)
         title = data.get("title", "")
         lines = data.get("lines", ["", "", ""])
         buttons = data.get("buttons", ["", "", "", ""])
         cursor = data.get("cursor", -1)
         flags = data.get("flags", 0)
+        self._screen_id = screen_id
+        if screen_id != self.OLED_MOTOR_TEST:
+            self.lbl_nota.setVisible(False)
         self.canvas.set_state(title, lines, buttons, cursor=cursor, flags=flags)
         self._aggiorna_etichette_softkey(buttons)
 
@@ -315,11 +339,22 @@ class PannelloOledWidget(QFrame):
             btn.setEnabled(attivo)
 
     def _on_softkey_clicked(self, idx):
+        is_deep_btn = (
+            (self._screen_id == self.OLED_BOOT_CHECK and idx == 0)
+            or (self._screen_id == self.OLED_DIAG and idx == 1)
+        )
         self.softkey_pressed.emit(idx)
         if self._online_mode:
+            if is_deep_btn:
+                self.lbl_nota.setText(
+                    "Nota (MEGA): l'impulso +/-16 step muove solo i motori fisici "
+                    "(richiede firmware aggiornato)."
+                )
+                self.lbl_nota.setVisible(True)
             return
 
         # Simulazione offline identica alla macchina a stati del firmware
+        self.lbl_nota.setVisible(False)
         if self._sganciato and self._screen_id not in (self.OLED_BOOT_CHECK, self.OLED_DIAG):
             if idx == 2:
                 self._screen_id = self.OLED_DIAG
@@ -335,6 +370,14 @@ class PannelloOledWidget(QFrame):
                     self._motor_test_skipped = 0
                     self._screen_id = self.OLED_MOTOR_TEST
                     self._avvia_test_motore_bell(0)
+                    self.lbl_nota.setText(
+                        "Nota (SIM): in simulazione il test motori e' solo dimostrativo "
+                        "(nessun movimento fisico)."
+                    )
+                    self.lbl_nota.setVisible(True)
+                else:
+                    self.lbl_nota.setText("Nota: riaggancia E-Stop e ferma le campane prima di DEEP.")
+                    self.lbl_nota.setVisible(True)
             elif idx == 1:
                 self._bells_locked = True
                 self._screen_id = self.OLED_MODE_SELECT
@@ -391,6 +434,14 @@ class PannelloOledWidget(QFrame):
                     self._motor_test_skipped = 0
                     self._screen_id = self.OLED_MOTOR_TEST
                     self._avvia_test_motore_bell(0)
+                    self.lbl_nota.setText(
+                        "Nota (SIM): in simulazione il test motori e' solo dimostrativo "
+                        "(nessun movimento fisico)."
+                    )
+                    self.lbl_nota.setVisible(True)
+                else:
+                    self.lbl_nota.setText("Nota: riaggancia E-Stop e ferma le campane prima di DEEP.")
+                    self.lbl_nota.setVisible(True)
             elif idx == 2:
                 self._screen_id = self.OLED_BOOT_CHECK
             elif idx == 3:

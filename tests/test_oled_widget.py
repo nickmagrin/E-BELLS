@@ -10,17 +10,21 @@ def test_oled_widget_offline_softkeys(qtbot):
     qtbot.addWidget(w)
 
     # 1) Schermata iniziale BOOT AUTO-CHECK con campane bloccate -> Scelta 1: DEEP / SKIP / RETRY
+    w.aggiorna_stati_offline([0, 0, 0, 0, 0, 0], sganciato=False)
     assert [b.text() for b in w.softkeys] == ["DEEP", "SKIP", "RETRY", "---"]
     assert w._bells_locked is True
 
-    # Premo DEEP -> avvia TEST MOTORI; confermo OK sul primo e SKIP sul resto -> va a SELEZIONA MODO
+    # Premo DEEP -> avvia TEST MOTORI e mostra nota visiva; confermo OK sul primo e SKIP sul resto -> va a SELEZIONA MODO
     qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)
+    assert not w.lbl_nota.isHidden()
+    assert "SIM" in w.lbl_nota.text()
     assert [b.text() for b in w.softkeys] == ["SKIP", "RETRY", "OK", "BACK"]
     qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK motore 1
     for _ in range(w._num_campane - 1):
         qtbot.mouseClick(w.softkeys[0], Qt.MouseButton.LeftButton)  # SKIP
     assert "Test completato!" in w.canvas._lines[0]
     qtbot.mouseClick(w.softkeys[2], Qt.MouseButton.LeftButton)  # OK -> SELEZIONA MODO
+    assert w.lbl_nota.isHidden()
 
     # 2) Scelta 2: LIBERA / BRANI / --- / BACK
     assert [b.text() for b in w.softkeys] == ["LIBERA", "BRANI", "---", "BACK"]
