@@ -27,14 +27,12 @@ _CACHE_SUONI_PYGAME = {}
 # Comprende: Hum note (sub-ottava), Prime/Strike tone, Tierce (terza minore tipica del bronzo),
 # Quint, Nominal (ottava superiore), Decima, Superquinta e transient d'impatto metallico iniziale.
 PARZIALI_CAMPANA = [
-    (0.5,  0.40, 2.50),   # Hum note (sub-ottava: profonda e lunga persistenza)
-    (1.0,  1.00, 1.80),   # Strike tone / Prime (frequenza fondamentale percepita)
-    (1.19, 0.45, 1.35),   # Tierce (terza minore: timbro inconfondibile delle campane in bronzo)
-    (1.50, 0.30, 1.10),   # Quint (quinta)
-    (2.00, 0.55, 0.85),   # Nominal (ottava acuta: brillantezza iniziale)
-    (2.40, 0.20, 0.60),   # Decima minore
-    (3.00, 0.16, 0.45),   # Superquinta (duodecima)
-    (4.15, 0.25, 0.035),  # Strike transient metallico (clapper strike iniziale)
+    (0.5,  0.28, 3.20),   # Hum note (sub-ottava: profonda e lunga persistenza)
+    (1.0,  1.00, 2.40),   # Strike tone / Prime (fondamentale pulita e cantante)
+    (1.19, 0.15, 0.55),   # Tierce (accenno morbido di bronzo senza battimenti fangosi)
+    (1.50, 0.14, 0.70),   # Quint (quinta armonica)
+    (2.00, 0.28, 0.90),   # Nominal (ottava acuta: brillantezza pulita)
+    (4.15, 0.08, 0.015),  # Strike transient iniziale breve (tocco battacchio)
 ]
 
 
@@ -48,7 +46,7 @@ class DummySound:
         pass
 
 
-def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
+def sintetizza_campioni_campana(freq_hz, durata_sec=4.5, sample_rate=44100):
     """
     Sintetizza una lista di campioni audio normalizzati float [-1.0, 1.0] per una campana di bronzo
     accordata sulla frequenza fondamentale freq_hz.
@@ -66,7 +64,8 @@ def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
     try:
         import numpy as np
         t = np.linspace(0, durata_sec, num_samples, endpoint=False, dtype=np.float32)
-        attacco = np.clip(t / 0.0025, 0.0, 1.0)
+        attacco = np.clip(t / 0.004, 0.0, 1.0)
+        fade_tail = np.clip((durata_sec - t) / min(0.45, durata_sec * 0.2), 0.0, 1.0)
         segnale = np.zeros(num_samples, dtype=np.float32)
 
         for molt_f, amp, tau in PARZIALI_CAMPANA:
@@ -76,7 +75,7 @@ def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
                 fase = 2.0 * np.pi * f_part * t
                 segnale += (amp * np.sin(fase) * decadimento).astype(np.float32)
 
-        segnale = segnale * attacco
+        segnale = segnale * attacco * fade_tail
         max_val = float(np.max(np.abs(segnale)))
         if max_val > 1e-6:
             segnale = segnale * (0.92 / max_val)
@@ -90,7 +89,8 @@ def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
     # Sintesi in Python puro
     campioni = [0.0] * num_samples
     parziali_validi = [(f0 * m, a, tau) for m, a, tau in PARZIALI_CAMPANA if f0 * m < sample_rate * 0.48]
-    attacco_samples = max(1, int(0.0025 * sample_rate))
+    attacco_samples = max(1, int(0.004 * sample_rate))
+    fade_samples = max(1, int(min(0.45, durata_sec * 0.2) * sample_rate))
 
     max_val = 0.0
     for n in range(num_samples):
@@ -103,6 +103,9 @@ def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
 
         if n < attacco_samples:
             val *= (n / attacco_samples)
+        rem = num_samples - 1 - n
+        if rem < fade_samples:
+            val *= (rem / fade_samples)
 
         campioni[n] = val
         abs_v = abs(val)
@@ -118,7 +121,7 @@ def sintetizza_campioni_campana(freq_hz, durata_sec=2.8, sample_rate=44100):
     return campioni
 
 
-def crea_suono_pygame_per_frequenza(freq_hz, durata_sec=2.8, sample_rate=44100):
+def crea_suono_pygame_per_frequenza(freq_hz, durata_sec=4.5, sample_rate=44100):
     """
     Crea e memorizza in cache un oggetto pygame.mixer.Sound sintetizzato proceduralmente
     per la frequenza specificata (in Hz).

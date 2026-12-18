@@ -574,7 +574,7 @@ class PannelloOledWidget(QFrame):
             title = "SELEZIONA MODO"
             lines = [
                 "1: Musica Libera",
-                "2: Brani SD (Fase5)",
+                "2: Brani su SD",
                 "Campane bloccate",
             ]
             buttons = ["LIBERA", "BRANI", "---", "BACK"]

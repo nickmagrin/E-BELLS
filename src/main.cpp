@@ -691,7 +691,7 @@ static void compilaSchermoOled(char* title, char lines[3][22], char btns[4][8], 
     } else if (oledScreenId == OLED_MODE_SELECT) {
         snprintf(title, 22, "SELEZIONA MODO");
         snprintf(lines[0], 22, "1: Musica Libera");
-        snprintf(lines[1], 22, "2: Brani SD (Fase5)");
+        snprintf(lines[1], 22, "2: Brani su SD");
         snprintf(lines[2], 22, "Campane bloccate");
         snprintf(btns[0], 8, "LIBERA");
         snprintf(btns[1], 8, "BRANI");
