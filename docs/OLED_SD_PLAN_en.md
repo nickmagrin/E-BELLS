@@ -113,8 +113,8 @@ Enable standalone recording storage and playback without needing a PC connected.
 ### 5.2 GUI SD File Manager & Tasks
 * Add a **GUI SD Manager** interface (working both with Arduino connected and in offline/graphical mode) to organize SD contents: browse folders, **rename files**, **create folders**, and export `.ebells` → `.ebc`.
 
-- [ ] Relocate Bell 6 pins in `src/main.cpp` and wire the SD module to `D50–D53`.
-- [ ] Add `SD` library support in firmware with graceful handling if no SD card is inserted.
-- [ ] Add **SD Playback** menu screens on the OLED (`Browse Folders/Files`, `Play`, `Stop`) using context-sensitive softkeys.
-- [ ] Build the **GUI SD File Manager** (create folders, rename files, organize recordings, export `.ebells` ↔ `.ebc`, with full offline/graphical support).
-- [ ] *(Optional / Final step)* Add standalone **Record without PC** directly to the SD card from the OLED + physical bell buttons.
+- [x] Relocate Bell 6 pins in `src/main.cpp` and wire the SD module to `D50–D53`.
+- [x] Add `SD` library support in firmware with graceful handling if no SD card is inserted.
+- [x] Add **SD Playback** menu screens on the OLED (`Browse Folders/Files`, `Play`, `Stop`) using context-sensitive softkeys.
+- [x] Build the **GUI SD File Manager** (create folders, rename files, organize recordings, export `.ebells` ↔ `.ebc`, with full offline/graphical support).
+- [x] *(Optional / Final step)* Add standalone **Record without PC** directly to the SD card from the OLED + physical bell buttons.

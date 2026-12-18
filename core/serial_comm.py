@@ -14,6 +14,7 @@ class SerialThread(QThread):
     tocco_received = pyqtSignal(int)
     pulsante_received = pyqtSignal(int, str)
     oled_received = pyqtSignal(dict)
+    sd_response = pyqtSignal(str)
 
     def __init__(self, port, baudrate=115200):
         super().__init__()
@@ -44,6 +45,15 @@ class SerialThread(QThread):
         """Scansiona il buffer cercando header 0xAA 0x55, verifica checksum ed estrae i frame."""
         while len(self._buffer) >= 4:
             if self._buffer[0] != SYNC1 or self._buffer[1] != SYNC2:
+                # Se e' una riga ASCII SD* (terminata da \n), estraila prima di scartare byte
+                nl_idx = self._buffer.find(b'\n')
+                sync_idx = self._buffer.find(bytes([SYNC1, SYNC2]))
+                if nl_idx != -1 and (sync_idx == -1 or nl_idx < sync_idx):
+                    raw_line = bytes(self._buffer[:nl_idx]).decode('utf-8', errors='ignore').strip()
+                    del self._buffer[:nl_idx + 1]
+                    if raw_line.startswith('SD'):
+                        self.sd_response.emit(raw_line)
+                    continue
                 self._buffer.pop(0)
                 continue
 

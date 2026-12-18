@@ -319,6 +319,11 @@ class MainWindow(QMainWindow):
         self.azione_esporta_completa.setToolTip("Esporta tutti e 3 i file .json (Luci LED, Parametri Campane, Tema) in una cartella a scelta")
         self.azione_esporta_completa.triggered.connect(self.esporta_configurazione_completa)
 
+        self.menu_file.addSeparator()
+        self.azione_gestione_sd = self.menu_file.addAction("Gestione SD Card (.ebc)")
+        self.azione_gestione_sd.setToolTip("Gestisci cartelle/file .ebc su SD (online o offline) ed esporta .ebells")
+        self.azione_gestione_sd.triggered.connect(self.apri_gestione_sd)
+
         self.btn_file.setMenu(self.menu_file)
         layout_top.addWidget(self.btn_file)
 
@@ -520,6 +525,9 @@ class MainWindow(QMainWindow):
         self.pannello_oled = PannelloOledWidget(self)
         self.pannello_oled.softkey_pressed.connect(self._on_oled_softkey)
         self.pannello_oled.offline_bell_command.connect(self.dispatch_comando)
+        self.pannello_oled.offline_sd_play_requested.connect(self._riproduci_ebc_offline)
+        self.pannello_oled.offline_sd_stop_requested.connect(self._ferma_ebc_offline)
+        self._sd_play_timers = []
         layout_oled = QVBoxLayout()
         layout_oled.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         layout_oled.addWidget(self.pannello_oled)
@@ -2888,6 +2896,40 @@ class MainWindow(QMainWindow):
             self.timer_fisica.timeout.connect(self.tick_fisica_simulata)
         if not self.timer_fisica.isActive():
             self.timer_fisica.start(20)
+
+    def apri_gestione_sd(self):
+        """Apre il gestore file SD (.ebc) in modalita' online o offline."""
+        from ui.dialogs.sd_manager_dialog import SdManagerDialog
+        dlg = SdManagerDialog(
+            self,
+            serial_thread=getattr(self, "serial_thread", None),
+            is_online=not getattr(self, "is_offline", True),
+        )
+        dlg.offline_play_requested.connect(self._riproduci_ebc_offline)
+        dlg.offline_stop_requested.connect(self._ferma_ebc_offline)
+        dlg.exec()
+
+    def _ferma_ebc_offline(self):
+        for t in getattr(self, "_sd_play_timers", []):
+            t.stop()
+        self._sd_play_timers = []
+        for i in range(len(getattr(self, "campane_simulate", {}))):
+            self.dispatch_comando(i, "P4")
+
+    def _riproduci_ebc_offline(self, _name, ebc_text):
+        from core.sd_manager import ebc_to_ebells
+        self._ferma_ebc_offline()
+        data = ebc_to_ebells(ebc_text, num_campane=len(getattr(self, "campane_simulate", {})) or 6)
+        self._sd_play_timers = []
+        for ev in data.get("eventi_comandi", []):
+            delay_ms = max(0, int(round(float(ev["tempo"]) * 1000.0)))
+            ig = int(ev["campana"])
+            cmd = str(ev["comando"])
+            t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(lambda b=ig, c=cmd: self.dispatch_comando(b, c))
+            t.start(delay_ms)
+            self._sd_play_timers.append(t)
 
     def avvia_caricamento_codice(self, tipo_scheda="MEGA"):
         """Avvia la procedura di compilazione e caricamento del firmware per la scheda specificata."""

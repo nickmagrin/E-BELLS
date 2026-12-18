@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <EEPROM.h>
 #include <Wire.h>
+#include <SPI.h>
+#include <SD.h>
 #include <U8g2lib.h>
 #include "motore_stepper.h"
 #include "pulsanti.h"
@@ -276,11 +278,13 @@ static void aggiornaSwitchEmergenza() {
 
 static bool bellsLocked = false;
 static bool oledPresent = false;
+static void sdLogEvento(uint8_t ig, const char* cmdStr);
 
 // Gestisce la pressione del pulsante P1: avvia o interrompe la sonata a distesa.
 void onPulsante1(uint8_t ig) { // P1 - DISTESA
     inviaPulsanteSeriale(ig, 1);
     if (motoreSganciato || bellsLocked) return;
+    sdLogEvento(ig, "P1");
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO: setFaseOperativa(&motori[ic], SPINTA); ist.stato = DISTESA_SALITA; break;
@@ -293,6 +297,7 @@ void onPulsante1(uint8_t ig) { // P1 - DISTESA
 void onPulsante2(uint8_t ig) { // P2 - SALITA
     inviaPulsanteSeriale(ig, 2);
     if (motoreSganciato || bellsLocked) return;
+    sdLogEvento(ig, "P2");
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO: case DISTESA_SALITA: case DISTESA_REGIME:
@@ -305,6 +310,7 @@ void onPulsante2(uint8_t ig) { // P2 - SALITA
 void onPulsante3(uint8_t ig) { // P3 - CONCERTO
     inviaPulsanteSeriale(ig, 3);
     if (motoreSganciato || bellsLocked) return;
+    sdLogEvento(ig, "P3");
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case BICCHIERE: setFaseOperativa(&motori[ic], REGIME); ist.concertoPassatoZero = false; ist.stato = CONCERTO; break;
@@ -316,6 +322,7 @@ void onPulsante3(uint8_t ig) { // P3 - CONCERTO
 void onPulsante4(uint8_t ig) { // P4 - CALATA
     inviaPulsanteSeriale(ig, 4);
     if (motoreSganciato || bellsLocked) return;
+    sdLogEvento(ig, "P4");
     uint8_t ic = campanaPerGruppo[ig]; IstanzaCampana& ist = istanze[ic];
     switch (ist.stato) {
         case RIPOSO: break;
@@ -398,6 +405,211 @@ static uint8_t       motorTestPassed  = 0;
 static uint8_t       motorTestSkipped = 0;
 
 static char          sysStatusMsg[22] = "EEPROM: Pronta";
+
+// ============================================================================
+// GESTIONE SD CARD (D50-D53) — RIPRODUZIONE & REGISTRAZIONE AUTONOMA .EBC
+// ============================================================================
+static const uint8_t SD_MAX_ENTRIES = 24;
+static bool          sdPresent      = false;
+static char          sdCurrentDir[40] = "/";
+static char          sdEntries[SD_MAX_ENTRIES][13];
+static uint8_t       sdEntryType[SD_MAX_ENTRIES];  // 0=file, 1=dir, 2=parent(..), 3=rec(<REC>)
+static uint8_t       sdEntryCount   = 0;
+
+static bool          sdPlaying      = false;
+static File          sdPlayFile;
+static unsigned long sdPlayStartMs  = 0;
+static unsigned long sdNextEventMs  = 0;
+static int8_t        sdNextBell     = -1;  // -1 = ALL
+static char          sdNextCmd[8]   = "";
+static bool          sdHasNextEvent = false;
+static char          sdActiveFile[13] = "";
+
+static bool          sdRecording    = false;
+static File          sdRecFile;
+static unsigned long sdRecStartMs   = 0;
+static char          sdRecName[13]  = "";
+
+static File          sdWriteFile;
+void segnaOledDirty();
+
+static void sdBuildPath(const char* name, char* out, size_t outSz) {
+    if (strcmp(sdCurrentDir, "/") == 0) {
+        snprintf(out, outSz, "/%s", name);
+    } else {
+        snprintf(out, outSz, "%s/%s", sdCurrentDir, name);
+    }
+}
+
+static bool sdIsEbcFile(const char* name) {
+    size_t len = strlen(name);
+    if (len < 4) return false;
+    const char* ext = name + len - 4;
+    return (strcasecmp(ext, ".ebc") == 0);
+}
+
+static void sdScansionaDir() {
+    sdEntryCount = 0;
+    if (!sdPresent) {
+        sdPresent = SD.begin(PIN_SD_CS);
+    }
+    if (!sdPresent) return;
+
+    if (strcmp(sdCurrentDir, "/") != 0) {
+        snprintf(sdEntries[sdEntryCount], 13, "..");
+        sdEntryType[sdEntryCount++] = 2;
+    }
+    snprintf(sdEntries[sdEntryCount], 13, "+ REGISTRA");
+    sdEntryType[sdEntryCount++] = 3;
+
+    File dir = SD.open(sdCurrentDir);
+    if (!dir) return;
+    while (sdEntryCount < SD_MAX_ENTRIES) {
+        File entry = dir.openNextFile();
+        if (!entry) break;
+        const char* nm = entry.name();
+        if (nm && nm[0] != '.') {
+            if (entry.isDirectory()) {
+                snprintf(sdEntries[sdEntryCount], 13, "%s", nm);
+                sdEntryType[sdEntryCount++] = 1;
+            } else if (sdIsEbcFile(nm)) {
+                snprintf(sdEntries[sdEntryCount], 13, "%s", nm);
+                sdEntryType[sdEntryCount++] = 0;
+            }
+        }
+        entry.close();
+    }
+    dir.close();
+}
+
+static bool sdCaricaProssimoEvento() {
+    sdHasNextEvent = false;
+    if (!sdPlayFile) return false;
+    char line[36];
+    while (sdPlayFile.available()) {
+        uint8_t pos = 0;
+        while (sdPlayFile.available() && pos < sizeof(line) - 1) {
+            char c = (char)sdPlayFile.read();
+            if (c == '\r') continue;
+            if (c == '\n') break;
+            line[pos++] = c;
+        }
+        line[pos] = '\0';
+        char* p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '\0' || *p == '#') continue;
+
+        char* c1 = strchr(p, ',');
+        if (!c1) continue;
+        *c1 = '\0';
+        char* pBell = c1 + 1;
+        char* c2 = strchr(pBell, ',');
+        if (!c2) continue;
+        *c2 = '\0';
+        char* pCmd = c2 + 1;
+
+        sdNextEventMs = (unsigned long)atol(p);
+        sdNextBell = (strcasecmp(pBell, "ALL") == 0) ? -1 : (int8_t)atoi(pBell);
+        snprintf(sdNextCmd, sizeof(sdNextCmd), "%s", pCmd);
+        sdHasNextEvent = true;
+        return true;
+    }
+    return false;
+}
+
+static void sdFermaPlay(bool fermaCampane = true) {
+    if (sdPlayFile) sdPlayFile.close();
+    sdPlaying = false;
+    sdHasNextEvent = false;
+    sdActiveFile[0] = '\0';
+    if (fermaCampane && !motoreSganciato) {
+        bool prevLock = bellsLocked;
+        bellsLocked = false;
+        for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) onPulsante4(i);
+        bellsLocked = prevLock;
+    }
+    segnaOledDirty();
+}
+
+static bool sdAvviaPlay(const char* fullPath, const char* shortName) {
+    if (!sdPresent) return false;
+    if (sdPlaying) sdFermaPlay(false);
+    sdPlayFile = SD.open(fullPath, FILE_READ);
+    if (!sdPlayFile) return false;
+    snprintf(sdActiveFile, sizeof(sdActiveFile), "%s", shortName);
+    sdPlaying = true;
+    bellsLocked = false;
+    sdPlayStartMs = millis();
+    if (!sdCaricaProssimoEvento()) {
+        sdFermaPlay(false);
+        return false;
+    }
+    segnaOledDirty();
+    return true;
+}
+
+static void sdAvviaRec() {
+    if (!sdPresent) return;
+    if (sdPlaying) sdFermaPlay(false);
+    char path[56];
+    for (uint16_t n = 1; n <= 999; n++) {
+        snprintf(sdRecName, sizeof(sdRecName), "REC_%03u.EBC", n);
+        sdBuildPath(sdRecName, path, sizeof(path));
+        if (!SD.exists(path)) break;
+    }
+    sdRecFile = SD.open(path, FILE_WRITE);
+    if (!sdRecFile) return;
+    sdRecFile.println("# EBells26 EBC v1");
+    sdRecStartMs = millis();
+    sdRecording = true;
+    bellsLocked = false;
+    segnaOledDirty();
+}
+
+static void sdFermaRec() {
+    if (sdRecFile) {
+        sdRecFile.flush();
+        sdRecFile.close();
+    }
+    sdRecording = false;
+    bellsLocked = true;
+    sdScansionaDir();
+    segnaOledDirty();
+}
+
+static void sdLogEvento(uint8_t ig, const char* cmdStr) {
+    if (!sdRecording || !sdRecFile) return;
+    unsigned long tMs = millis() - sdRecStartMs;
+    sdRecFile.print(tMs);
+    sdRecFile.print(',');
+    sdRecFile.print(ig);
+    sdRecFile.print(',');
+    sdRecFile.println(cmdStr);
+}
+
+static void aggiornaSdPlayback() {
+    if (!sdPlaying) return;
+    if (motoreSganciato) {
+        sdFermaPlay(false);
+        return;
+    }
+    unsigned long elapsed = millis() - sdPlayStartMs;
+    while (sdHasNextEvent && elapsed >= sdNextEventMs) {
+        if (sdNextBell < 0) {
+            for (uint8_t i = 0; i < N_GRUPPI_ATTIVI; i++) onPulsante4(i);
+        } else if ((uint8_t)sdNextBell < N_GRUPPI_ATTIVI) {
+            uint8_t ig = (uint8_t)sdNextBell;
+            if (strcmp(sdNextCmd, "P1") == 0) onPulsante1(ig);
+            else if (strcmp(sdNextCmd, "P2") == 0) onPulsante2(ig);
+            else if (strcmp(sdNextCmd, "P3") == 0) onPulsante3(ig);
+            else if (strcmp(sdNextCmd, "P4") == 0) onPulsante4(ig);
+        }
+        if (!sdCaricaProssimoEvento()) {
+            sdFermaPlay(false);
+            break;
+        }
+    }
+}
 
 static const char* statoCampanaSigla(StatoCampana s) {
     switch (s) {
@@ -578,13 +790,52 @@ static void compilaSchermoOled(char* title, char lines[3][22], char btns[4][8], 
         snprintf(btns[3], 8, "BACK");
     } else {
         snprintf(title, 22, "ARCHIVIO SD");
-        snprintf(lines[0], 22, "SPI: D50-D53");
-        snprintf(lines[1], 22, "Nessuna SD/Fase5");
-        snprintf(lines[2], 22, "Solo anteprima");
-        snprintf(btns[0], 8, "UP");
-        snprintf(btns[1], 8, "DOWN");
-        snprintf(btns[2], 8, "PLAY");
-        snprintf(btns[3], 8, "BACK");
+        if (!sdPresent) {
+            snprintf(lines[0], 22, "Nessuna SD rilevata");
+            snprintf(lines[1], 22, "Inserisci scheda FAT");
+            snprintf(lines[2], 22, "SPI: D50-D53 (CS 53)");
+            snprintf(btns[0], 8, "---");
+            snprintf(btns[1], 8, "RETRY");
+            snprintf(btns[2], 8, "---");
+            snprintf(btns[3], 8, "BACK");
+        } else if (sdPlaying) {
+            snprintf(lines[0], 22, "Riproduzione:");
+            snprintf(lines[1], 22, "> %s", sdActiveFile);
+            snprintf(lines[2], 22, "Premi STOP per ferm.");
+            snprintf(btns[0], 8, "---");
+            snprintf(btns[1], 8, "---");
+            snprintf(btns[2], 8, "STOP");
+            snprintf(btns[3], 8, "BACK");
+        } else if (sdRecording) {
+            snprintf(lines[0], 22, "Registrazione:");
+            snprintf(lines[1], 22, "> %s", sdRecName);
+            snprintf(lines[2], 22, "Usa i tasti campane");
+            snprintf(btns[0], 8, "---");
+            snprintf(btns[1], 8, "---");
+            snprintf(btns[2], 8, "STOP");
+            snprintf(btns[3], 8, "BACK");
+        } else if (sdEntryCount == 0) {
+            snprintf(lines[0], 22, "Dir: %s", sdCurrentDir);
+            snprintf(lines[1], 22, "Nessun file .EBC");
+            snprintf(lines[2], 22, "Esporta da PC GUI");
+            snprintf(btns[0], 8, "---");
+            snprintf(btns[1], 8, "RETRY");
+            snprintf(btns[2], 8, "---");
+            snprintf(btns[3], 8, "BACK");
+        } else {
+            uint8_t idx = (uint8_t)((oledCursor % sdEntryCount + sdEntryCount) % sdEntryCount);
+            cursorOut = 0;
+            if (sdEntryType[idx] == 1) snprintf(lines[0], 22, "> [%s]", sdEntries[idx]);
+            else snprintf(lines[0], 22, "> %s", sdEntries[idx]);
+            snprintf(lines[1], 22, "Dir: %s", sdCurrentDir);
+            snprintf(lines[2], 22, "Elemento %u/%u", idx + 1, sdEntryCount);
+            snprintf(btns[0], 8, "UP");
+            snprintf(btns[1], 8, "DOWN");
+            if (sdEntryType[idx] == 3) snprintf(btns[2], 8, "REC");
+            else if (sdEntryType[idx] == 1 || sdEntryType[idx] == 2) snprintf(btns[2], 8, "OPEN");
+            else snprintf(btns[2], 8, "PLAY");
+            snprintf(btns[3], 8, "BACK");
+        }
     }
 }
 
@@ -698,6 +949,7 @@ static void gestisciPulsanteOled(uint8_t btn) {
             oledCursor = 0;
         } else if (btn == 1) {
             bellsLocked = true;
+            sdScansionaDir();
             oledScreenId = OLED_SD;
             oledCursor = 0;
         } else if (btn == 3) {
@@ -807,10 +1059,47 @@ static void gestisciPulsanteOled(uint8_t btn) {
             oledCursor = 0;
         }
     } else {
-        if (btn == 3 || btn == 0) {
-            bellsLocked = true;
-            oledScreenId = OLED_MODE_SELECT;
-            oledCursor = 0;
+        if (!sdPresent) {
+            if (btn == 1) sdScansionaDir();
+            else if (btn == 3) { bellsLocked = true; oledScreenId = OLED_MODE_SELECT; oledCursor = 0; }
+        } else if (sdPlaying) {
+            if (btn == 2) sdFermaPlay(true);
+            else if (btn == 3) { sdFermaPlay(true); bellsLocked = true; oledScreenId = OLED_MODE_SELECT; oledCursor = 0; }
+        } else if (sdRecording) {
+            if (btn == 2) sdFermaRec();
+            else if (btn == 3) { sdFermaRec(); oledScreenId = OLED_MODE_SELECT; oledCursor = 0; }
+        } else if (sdEntryCount == 0) {
+            if (btn == 1) sdScansionaDir();
+            else if (btn == 3) { bellsLocked = true; oledScreenId = OLED_MODE_SELECT; oledCursor = 0; }
+        } else {
+            if (btn == 0) oledCursor = (oledCursor + sdEntryCount - 1) % sdEntryCount;
+            else if (btn == 1) oledCursor = (oledCursor + 1) % sdEntryCount;
+            else if (btn == 2) {
+                uint8_t idx = (uint8_t)(oledCursor % sdEntryCount);
+                if (sdEntryType[idx] == 3) {
+                    sdAvviaRec();
+                } else if (sdEntryType[idx] == 2) {
+                    char* slash = strrchr(sdCurrentDir, '/');
+                    if (slash && slash != sdCurrentDir) *slash = '\0';
+                    else strcpy(sdCurrentDir, "/");
+                    oledCursor = 0;
+                    sdScansionaDir();
+                } else if (sdEntryType[idx] == 1) {
+                    char nextDir[40];
+                    sdBuildPath(sdEntries[idx], nextDir, sizeof(nextDir));
+                    snprintf(sdCurrentDir, sizeof(sdCurrentDir), "%s", nextDir);
+                    oledCursor = 0;
+                    sdScansionaDir();
+                } else {
+                    char fullPath[56];
+                    sdBuildPath(sdEntries[idx], fullPath, sizeof(fullPath));
+                    sdAvviaPlay(fullPath, sdEntries[idx]);
+                }
+            } else if (btn == 3) {
+                bellsLocked = true;
+                oledScreenId = OLED_MODE_SELECT;
+                oledCursor = 0;
+            }
         }
     }
     segnaOledDirty();
@@ -1135,6 +1424,7 @@ void setup() {
     if (oledPresent) {
         u8g2.begin();
     }
+    sdPresent = SD.begin(PIN_SD_CS);
     eseguiScanDiagnostica();
     bootCheckStartMs = millis();
     bootAutoAdvance = false;
@@ -1319,6 +1609,124 @@ void eseguiComandoSeriale(const char* cmd) {
                 gruppi[idx].pinBtn[3] = decodificaPin(tokens[7]);
             }
         }
+    } else if (strncmp(cmd, "SD:", 3) == 0) {
+        const char* sub = cmd + 3;
+        if (!sdPresent) sdPresent = SD.begin(PIN_SD_CS);
+        if (strcmp(sub, "STATUS") == 0) {
+            Serial.print("SDSTATUS:");
+            Serial.print(sdPresent ? 1 : 0);
+            Serial.print(',');
+            Serial.println(sdCurrentDir);
+        } else if (strcmp(sub, "LS") == 0 || strncmp(sub, "LS:", 3) == 0) {
+            const char* pDir = (strncmp(sub, "LS:", 3) == 0) ? (sub + 3) : sdCurrentDir;
+            Serial.print("SDLIST:");
+            Serial.println(pDir);
+            if (sdPresent) {
+                File dir = SD.open(pDir);
+                if (dir) {
+                    while (true) {
+                        File entry = dir.openNextFile();
+                        if (!entry) break;
+                        const char* nm = entry.name();
+                        if (nm && nm[0] != '.') {
+                            Serial.print("SDITEM:");
+                            Serial.print(entry.isDirectory() ? 'D' : 'F');
+                            Serial.print(',');
+                            Serial.print(nm);
+                            Serial.print(',');
+                            Serial.println(entry.isDirectory() ? 0UL : (unsigned long)entry.size());
+                        }
+                        entry.close();
+                    }
+                    dir.close();
+                }
+            }
+            Serial.println("SDEND");
+        } else if (strncmp(sub, "MKDIR:", 6) == 0) {
+            bool ok = sdPresent && SD.mkdir(sub + 6);
+            Serial.println(ok ? "SDOK:MKDIR" : "SDERR:MKDIR");
+        } else if (strncmp(sub, "RM:", 3) == 0) {
+            const char* target = sub + 3;
+            bool ok = false;
+            if (sdPresent) {
+                File f = SD.open(target);
+                if (f) {
+                    bool isD = f.isDirectory();
+                    f.close();
+                    ok = isD ? SD.rmdir(target) : SD.remove(target);
+                }
+            }
+            Serial.println(ok ? "SDOK:RM" : "SDERR:RM");
+        } else if (strncmp(sub, "RENAME:", 7) == 0) {
+            char tmp[80];
+            snprintf(tmp, sizeof(tmp), "%s", sub + 7);
+            char* comma = strchr(tmp, ',');
+            bool ok = false;
+            if (sdPresent && comma) {
+                *comma = '\0';
+                const char* srcPath = tmp;
+                const char* dstPath = comma + 1;
+                File srcF = SD.open(srcPath, FILE_READ);
+                if (srcF && !srcF.isDirectory()) {
+                    if (SD.exists(dstPath)) SD.remove(dstPath);
+                    File dstF = SD.open(dstPath, FILE_WRITE);
+                    if (dstF) {
+                        uint8_t buf[64];
+                        int n;
+                        while ((n = srcF.read(buf, sizeof(buf))) > 0) dstF.write(buf, (size_t)n);
+                        dstF.close();
+                        ok = true;
+                    }
+                    srcF.close();
+                    if (ok) SD.remove(srcPath);
+                } else if (srcF) {
+                    srcF.close();
+                }
+            }
+            Serial.println(ok ? "SDOK:RENAME" : "SDERR:RENAME");
+        } else if (strncmp(sub, "READ:", 5) == 0) {
+            if (sdPresent) {
+                File f = SD.open(sub + 5, FILE_READ);
+                if (f) {
+                    char lbuf[48];
+                    while (f.available()) {
+                        uint8_t p = 0;
+                        while (f.available() && p < sizeof(lbuf) - 1) {
+                            char ch = (char)f.read();
+                            if (ch == '\r') continue;
+                            if (ch == '\n') break;
+                            lbuf[p++] = ch;
+                        }
+                        lbuf[p] = '\0';
+                        Serial.print("SDDATA:");
+                        Serial.println(lbuf);
+                    }
+                    f.close();
+                }
+            }
+            Serial.println("SDDATAEND");
+        } else if (strncmp(sub, "WRITE_START:", 12) == 0) {
+            if (sdWriteFile) sdWriteFile.close();
+            if (sdPresent) {
+                if (SD.exists(sub + 12)) SD.remove(sub + 12);
+                sdWriteFile = SD.open(sub + 12, FILE_WRITE);
+            }
+            Serial.println(sdWriteFile ? "SDOK:WRITE_START" : "SDERR:WRITE_START");
+        } else if (strncmp(sub, "WRITE_LINE:", 11) == 0) {
+            if (sdWriteFile) sdWriteFile.println(sub + 11);
+        } else if (strcmp(sub, "WRITE_END") == 0) {
+            if (sdWriteFile) { sdWriteFile.flush(); sdWriteFile.close(); }
+            Serial.println("SDOK:WRITE_END");
+        } else if (strncmp(sub, "PLAY:", 5) == 0) {
+            const char* p = sub + 5;
+            const char* slash = strrchr(p, '/');
+            const char* shortN = slash ? (slash + 1) : p;
+            bool ok = sdAvviaPlay(p, shortN);
+            Serial.println(ok ? "SDOK:PLAY" : "SDERR:PLAY");
+        } else if (strcmp(sub, "STOP") == 0) {
+            sdFermaPlay(true);
+            Serial.println("SDOK:STOP");
+        }
     } else if (strncmp(cmd, "SETOLEDPINS:", 12) == 0) {
         // Formato: SETOLEDPINS:<b1>,<b2>,<b3>,<b4>
         char temp[40];
@@ -1452,6 +1860,7 @@ void loop() {
     aggiornaPulsanti();
     aggiornaPulsantiOled();
     aggiornaMacchinaDiagnosticaOled();
+    aggiornaSdPlayback();
     aggiornaOledFisico();
     leggiComandiSeriali();
     inviaStatoSeriale();

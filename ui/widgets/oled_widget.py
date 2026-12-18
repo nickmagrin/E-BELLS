@@ -5,6 +5,8 @@ Riproduce graficamente lo schermo OLED fisico e i 4 pulsanti di comando:
 - In modalita' offline/simulata: esegue localmente la stessa macchina a stati dei menu.
 """
 
+import os
+
 from PyQt6.QtCore import Qt, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 from PyQt6.QtWidgets import (
@@ -12,6 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import config
+from core.sd_manager import OfflineSdStorage
 
 
 class OledCanvasWidget(QWidget):
@@ -141,6 +144,8 @@ class PannelloOledWidget(QFrame):
 
     softkey_pressed = pyqtSignal(int)
     offline_bell_command = pyqtSignal(int, str)
+    offline_sd_play_requested = pyqtSignal(str, str)
+    offline_sd_stop_requested = pyqtSignal()
 
     OLED_HOME = 0
     OLED_BELLS = 1
@@ -210,6 +215,13 @@ class PannelloOledWidget(QFrame):
         self._motor_timer = QTimer(self)
         self._motor_timer.setSingleShot(True)
         self._motor_timer.timeout.connect(self._on_motor_nudge_done)
+
+        # Stato SD simulata offline
+        self._sd_storage = OfflineSdStorage(os.path.join(os.getcwd(), "Registrazioni", "SD_Sim"))
+        self._sd_dir = "/"
+        self._sd_entries = []
+        self._sd_playing = False
+        self._sd_active_file = ""
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -296,6 +308,18 @@ class PannelloOledWidget(QFrame):
 
     def _tutte_campane_a_riposo(self):
         return all(st == "RIP" for st in self._bell_states)
+
+    def _sd_scansiona_dir(self):
+        entries = []
+        if self._sd_dir != "/":
+            entries.append({"name": "..", "is_dir": True, "type": "parent"})
+        for e in self._sd_storage.list_dir(self._sd_dir):
+            entries.append({
+                "name": e["name"],
+                "is_dir": e["is_dir"],
+                "type": "dir" if e["is_dir"] else "file",
+            })
+        self._sd_entries = entries
 
     def _avvia_test_motore_bell(self, bell_idx):
         self._motor_timer.stop()
@@ -389,6 +413,7 @@ class PannelloOledWidget(QFrame):
                 self._cursor = 0
             elif idx == 1:
                 self._bells_locked = True
+                self._sd_scansiona_dir()
                 self._screen_id = self.OLED_SD
                 self._cursor = 0
             elif idx == 3:
@@ -479,10 +504,52 @@ class PannelloOledWidget(QFrame):
                 self._screen_id = self.OLED_HOME
                 self._cursor = 0
         else:
-            if idx in (0, 3):
-                self._bells_locked = True
-                self._screen_id = self.OLED_MODE_SELECT
-                self._cursor = 0
+            if self._sd_playing:
+                if idx == 2:
+                    self._sd_playing = False
+                    self._sd_active_file = ""
+                    self.offline_sd_stop_requested.emit()
+                elif idx == 3:
+                    self._sd_playing = False
+                    self._sd_active_file = ""
+                    self.offline_sd_stop_requested.emit()
+                    self._bells_locked = True
+                    self._screen_id = self.OLED_MODE_SELECT
+                    self._cursor = 0
+            elif not self._sd_entries:
+                if idx == 1:
+                    self._sd_scansiona_dir()
+                elif idx == 3:
+                    self._bells_locked = True
+                    self._screen_id = self.OLED_MODE_SELECT
+                    self._cursor = 0
+            else:
+                n = len(self._sd_entries)
+                if idx == 0:
+                    self._cursor = (self._cursor - 1) % n
+                elif idx == 1:
+                    self._cursor = (self._cursor + 1) % n
+                elif idx == 2:
+                    entry = self._sd_entries[self._cursor % n]
+                    if entry["type"] == "parent":
+                        parent = os.path.dirname(self._sd_dir.rstrip("/")) or "/"
+                        self._sd_dir = parent
+                        self._cursor = 0
+                        self._sd_scansiona_dir()
+                    elif entry["type"] == "dir":
+                        self._sd_dir = f"{self._sd_dir.rstrip('/')}/{entry['name']}"
+                        self._cursor = 0
+                        self._sd_scansiona_dir()
+                    else:
+                        sd_path = f"{self._sd_dir.rstrip('/')}/{entry['name']}"
+                        ebc_text = self._sd_storage.read_file(sd_path)
+                        self._sd_playing = True
+                        self._sd_active_file = entry["name"]
+                        self.offline_sd_play_requested.emit(entry["name"], ebc_text)
+                elif idx == 3:
+                    self._bells_locked = True
+                    self._screen_id = self.OLED_MODE_SELECT
+                    self._cursor = 0
 
         self._render_offline()
 
@@ -587,9 +654,22 @@ class PannelloOledWidget(QFrame):
             flags = 0
         else:
             title = "ARCHIVIO SD"
-            lines = ["SPI: D50-D53", "Modalita' offline", "Fase 5 in arrivo"]
-            buttons = ["UP", "DOWN", "PLAY", "BACK"]
-            cursor = -1
+            if self._sd_playing:
+                lines = ["Riproduzione:", f"> {self._sd_active_file}", "Premi STOP per ferm."]
+                buttons = ["---", "---", "STOP", "BACK"]
+                cursor = -1
+            elif not self._sd_entries:
+                lines = [f"Dir: {self._sd_dir}", "Nessun file .EBC", "Usa Gestione SD"]
+                buttons = ["---", "RETRY", "---", "BACK"]
+                cursor = -1
+            else:
+                idx = self._cursor % len(self._sd_entries)
+                entry = self._sd_entries[idx]
+                line0 = f"> [{entry['name']}]" if entry["is_dir"] else f"> {entry['name']}"
+                lines = [line0, f"Dir: {self._sd_dir}", f"Elemento {idx + 1}/{len(self._sd_entries)}"]
+                act = "OPEN" if entry["is_dir"] else "PLAY"
+                buttons = ["UP", "DOWN", act, "BACK"]
+                cursor = 0
             flags = 0
 
         self.canvas.set_state(title, lines, buttons, cursor=cursor, flags=flags)
